@@ -4,6 +4,12 @@ using Renaissance.Web.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// LAN mode runs straight from the build output (dotnet run), which only serves static web assets in Development by default.
+if (builder.Environment.IsEnvironment("Lan"))
+{
+    builder.WebHost.UseStaticWebAssets();
+}
+
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 

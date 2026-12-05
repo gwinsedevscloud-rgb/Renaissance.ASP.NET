@@ -50,3 +50,6 @@ TestResults/
 
 # Local database backups
 **/App_Data/backups/
+
+# Machine-only settings (connection strings, keys)
+**/appsettings.*.Local.json

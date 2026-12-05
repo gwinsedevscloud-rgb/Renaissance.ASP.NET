@@ -20,6 +20,20 @@ using Renaissance.Infrastructure.Security;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Machine-only secrets (connection strings, JWT keys) live in a git-ignored file per environment;
+// environment variables and command-line arguments still take precedence.
+builder.Configuration
+    .AddJsonFile($"appsettings.{builder.Environment.EnvironmentName}.Local.json", optional: true, reloadOnChange: true)
+    .AddEnvironmentVariables()
+    .AddCommandLine(args);
+
+if (string.IsNullOrWhiteSpace(builder.Configuration.GetConnectionString("DefaultConnection")))
+{
+    throw new InvalidOperationException(
+        $"ConnectionStrings:DefaultConnection is not set. Put it in appsettings.{builder.Environment.EnvironmentName}.Local.json " +
+        "next to the API, or set the ConnectionStrings__DefaultConnection environment variable.");
+}
+
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
     {

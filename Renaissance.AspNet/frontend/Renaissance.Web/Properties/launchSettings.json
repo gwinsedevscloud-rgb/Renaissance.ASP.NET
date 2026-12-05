@@ -16,7 +16,7 @@
       "launchBrowser": false,
       "applicationUrl": "http://0.0.0.0:5281",
       "environmentVariables": {
-        "ASPNETCORE_ENVIRONMENT": "Production"
+        "ASPNETCORE_ENVIRONMENT": "Lan"
       }
     },
     "https": {

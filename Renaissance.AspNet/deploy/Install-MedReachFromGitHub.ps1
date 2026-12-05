@@ -5,6 +5,10 @@
 #   Set-ExecutionPolicy Bypass -Scope Process -Force
 #   .\Install-MedReachFromGitHub.ps1
 #   .\Install-MedReachFromGitHub.ps1 -Repo "gwinsedevscloud-rgb/Renaissance.ASP.NET" -SitePath "C:\inetpub\MedReach"
+#   .\Install-MedReachFromGitHub.ps1 -RotateJwtKey     # issue a new login signing key (everyone signs in again)
+#
+# Server secrets (database connection string, JWT key) are kept in <SitePath>\config\api-secrets.json,
+# readable by Administrators only, and injected into the API's web.config on every deploy.
 
 param(
     [string]$Repo = "gwinsedevscloud-rgb/Renaissance.ASP.NET",
@@ -12,7 +16,8 @@ param(
     [string]$SitePath = "C:\inetpub\MedReach",
     [string]$SiteName = "MedReach",
     [string]$HostName = "medreach.ecews.org",
-    [string]$JwtKey = "HLwsqGur39c8mV1PtfjyaglJITdAiNxCRX75BSFhOQvM2UEn"
+    [string]$JwtKey = "",
+    [switch]$RotateJwtKey
 )
 
 $ErrorActionPreference = "Stop"
@@ -26,6 +31,63 @@ function Assert-Admin {
 }
 
 Assert-Admin
+
+function New-RandomKey {
+    $bytes = New-Object byte[] 48
+    [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+    return [Convert]::ToBase64String($bytes)
+}
+
+function Get-DeployedApiSecrets([string]$ApiRoot) {
+    # Recover secrets from an existing install (older releases shipped them in appsettings / web.config).
+    $found = @{ ConnectionString = ""; JwtKey = "" }
+    $prodJson = Join-Path $ApiRoot "appsettings.Production.json"
+    if (Test-Path $prodJson) {
+        $json = Get-Content $prodJson -Raw | ConvertFrom-Json
+        if ($json.ConnectionStrings.DefaultConnection) { $found.ConnectionString = $json.ConnectionStrings.DefaultConnection }
+        if ($json.Jwt.Key) { $found.JwtKey = $json.Jwt.Key }
+    }
+    $webConfig = Join-Path $ApiRoot "web.config"
+    if (Test-Path $webConfig) {
+        [xml]$xml = Get-Content $webConfig
+        foreach ($node in $xml.SelectNodes("//aspNetCore/environmentVariables/environmentVariable")) {
+            if ($node.name -eq "ConnectionStrings__DefaultConnection" -and $node.value) { $found.ConnectionString = $node.value }
+            if ($node.name -eq "RENAISSANCE_JWT_KEY" -and $node.value) { $found.JwtKey = $node.value }
+        }
+    }
+    return $found
+}
+
+function Get-ServerSecrets([string]$ApiRoot) {
+    $configDir = Join-Path $SitePath "config"
+    $secretsFile = Join-Path $configDir "api-secrets.json"
+    $secrets = @{ ConnectionString = ""; JwtKey = "" }
+
+    if (Test-Path $secretsFile) {
+        $stored = Get-Content $secretsFile -Raw | ConvertFrom-Json
+        $secrets.ConnectionString = [string]$stored.ConnectionString
+        $secrets.JwtKey = [string]$stored.JwtKey
+    } else {
+        $secrets = Get-DeployedApiSecrets $ApiRoot
+    }
+
+    if ($JwtKey) { $secrets.JwtKey = $JwtKey }
+    if ($RotateJwtKey -or -not $secrets.JwtKey) {
+        Write-Host "Generating a new JWT signing key (users will need to sign in again)."
+        $secrets.JwtKey = New-RandomKey
+    }
+    if (-not $secrets.ConnectionString) {
+        throw "No database connection string found. Create $secretsFile with {""ConnectionString"": ""..."", ""JwtKey"": """"} and rerun."
+    }
+
+    New-Item -ItemType Directory -Force -Path $configDir | Out-Null
+    [pscustomobject]$secrets | ConvertTo-Json | Set-Content -Path $secretsFile -Encoding utf8
+    icacls $secretsFile /inheritance:r /grant:r "*S-1-5-32-544:F" "*S-1-5-18:F" | Out-Null
+    Write-Host "Server secrets: $secretsFile (Administrators only)"
+    return $secrets
+}
+
+$serverSecrets = Get-ServerSecrets (Join-Path $SitePath "api")
 
 Write-Host "Downloading release $Tag from $Repo ..."
 $api = "https://api.github.com/repos/$Repo/releases/tags/$Tag"
@@ -78,7 +140,7 @@ Start-Sleep -Seconds 2
 
 Write-Host "Copying published files to $SitePath ..."
 robocopy $webSrc $webPath /MIR /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null
-robocopy $apiSrc $apiPath /MIR /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null
+robocopy $apiSrc $apiPath /MIR /XD App_Data /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null
 if (Test-Path $fieldSrc) {
     robocopy $fieldSrc $fieldPath /MIR /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null
 }
@@ -139,8 +201,9 @@ Ensure-AspNetCoreEnv $webPath @{
     ASPNETCORE_ENVIRONMENT = "Production"
 }
 Ensure-AspNetCoreEnv $apiPath @{
-    ASPNETCORE_ENVIRONMENT = "Production"
-    RENAISSANCE_JWT_KEY    = $JwtKey
+    ASPNETCORE_ENVIRONMENT              = "Production"
+    RENAISSANCE_JWT_KEY                 = $serverSecrets.JwtKey
+    ConnectionStrings__DefaultConnection = $serverSecrets.ConnectionString
 }
 
 if (-not (Get-Website -Name $SiteName -ErrorAction SilentlyContinue)) {

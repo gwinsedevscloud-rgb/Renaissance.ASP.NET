@@ -8,8 +8,9 @@ var builder = WebAssemblyHostBuilder.CreateDefault(args);
 builder.RootComponents.Add<App>("#app");
 builder.RootComponents.Add<HeadOutlet>("head::after");
 
-var apiBase = builder.Configuration["ApiBaseUrl"]
-              ?? "http://localhost:5280/";
+// "{host}" resolves to the machine the tablet loaded Field from, so one build works on localhost and on a LAN server.
+var apiBase = (builder.Configuration["ApiBaseUrl"] ?? "http://{host}:5280/")
+    .Replace("{host}", new Uri(builder.HostEnvironment.BaseAddress).Host, StringComparison.OrdinalIgnoreCase);
 if (!apiBase.EndsWith('/'))
 {
     apiBase += "/";

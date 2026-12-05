@@ -17,6 +17,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Content Update="appsettings.*.Local.json" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Renaissance.Application\Renaissance.Application.csproj" />
     <ProjectReference Include="..\Renaissance.Infrastructure\Renaissance.Infrastructure.csproj" />
   </ItemGroup>
