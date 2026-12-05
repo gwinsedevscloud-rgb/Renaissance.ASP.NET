@@ -35,7 +35,7 @@ public static class IdentitySeeder
             Role(NurseRoleId, "Nurse", "Patient registration and triage.", false, now,
                 [AppModule.Clients, AppModule.Triage, AppModule.ClientDashboard]),
             Role(ClinicianRoleId, "Clinician", "Consultations and patient care.", false, now,
-                [AppModule.Clients, AppModule.Triage, AppModule.Consultations, AppModule.ClientDashboard, AppModule.Pharmacy, AppModule.Laboratory]),
+                [AppModule.Clients, AppModule.Triage, AppModule.Consultations, AppModule.ClientDashboard, AppModule.Pharmacy, AppModule.Laboratory, AppModule.Optometrists, AppModule.Ophthalmologists]),
             Role(PharmacistRoleId, "Pharmacist", "Prescriptions and dispensation.", false, now,
                 [AppModule.Clients, AppModule.Pharmacy, AppModule.ClientDashboard]),
             Role(LabRoleId, "Lab Technician", "Laboratory tests and results.", false, now,

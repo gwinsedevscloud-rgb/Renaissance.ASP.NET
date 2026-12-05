@@ -181,13 +181,13 @@
                                     <div class="care-id-mode-grid">
                                         <button type="button"
                                                 class="care-clinic-chip @(_form.PatientIdMode == PatientIdMode.AutoSerial ? "selected" : "")"
-                                                @onclick="() => _form.PatientIdMode = PatientIdMode.AutoSerial">
+                                                @onclick="() => SetIdMode(PatientIdMode.AutoSerial)">
                                             <i class="bi bi-magic"></i> Auto serial
                                         </button>
                                         <button type="button"
                                                 class="care-clinic-chip @(_form.PatientIdMode == PatientIdMode.PreGenerated ? "selected" : "")"
-                                                @onclick="() => _form.PatientIdMode = PatientIdMode.PreGenerated">
-                                            <i class="bi bi-printer"></i> Pre-printed batch
+                                                @onclick="() => SetIdMode(PatientIdMode.PreGenerated)">
+                                            <i class="bi bi-printer"></i> Queue tags (print)
                                         </button>
                                     </div>
                                 </div>
@@ -202,8 +202,9 @@
                                 @if (_form.PatientIdMode == PatientIdMode.PreGenerated)
                                 {
                                     <div class="col-md-4">
-                                        <FormLabel Text="Batch size" />
-                                        <InputNumber class="form-control" @bind-Value="_form.BatchSize" />
+                                        <FormLabel Text="Printed queue tags (max 500)" />
+                                        <InputNumber class="form-control" @bind-Value="_form.BatchSize" min="1" max="500" />
+                                        <div class="form-text">Extra patients without cards continue from the next serial after the last tag.</div>
                                     </div>
                                 }
                             </div>
@@ -266,24 +267,32 @@
 
                     @if (_isEdit && _existing?.PatientIdMode == PatientIdMode.PreGenerated)
                     {
-                        <FormSection Title="Pre-generated IDs"
-                                     Subtitle="Printable ID batch for field cards"
+                        <FormSection Title="Queue tags"
+                                     Subtitle="Print up to 500 cards for patients waiting in line"
                                      Icon="bi-printer"
                                      IconBgClass="feature-icon-violet">
                             <div class="care-id-stats">
                                 <div class="care-id-stat">
-                                    <span>Available</span>
+                                    <span>Available tags</span>
                                     <strong>@_existing.AvailableIdCount</strong>
                                 </div>
                                 <div class="care-id-stat">
                                     <span>Registered</span>
                                     <strong>@_existing.RegisteredCount</strong>
                                 </div>
+                                <div class="care-id-stat">
+                                    <span>Next overflow ID</span>
+                                    <strong>@OverflowSample</strong>
+                                </div>
                             </div>
+                            <p class="small text-muted mt-2 mb-0">
+                                Hand printed tags to the queue. At registration, enter the card number to assign that patient ID.
+                                After all tags are used (or for patients without a card), IDs continue automatically from @OverflowSample.
+                            </p>
                             <div class="d-flex flex-wrap gap-2 align-items-end mt-3">
                                 <div>
-                                    <FormLabel Text="Generate more IDs" />
-                                    <InputNumber class="form-control" @bind-Value="_generateCount" min="1" max="10000" />
+                                    <FormLabel Text="Generate more tags" />
+                                    <InputNumber class="form-control" @bind-Value="_generateCount" min="1" max="500" />
                                 </div>
                                 <button class="btn btn-outline-primary" type="button" disabled="@_generating" @onclick="GenerateIdsAsync">
                                     @if (_generating)
@@ -292,6 +301,9 @@
                                     }
                                     Generate
                                 </button>
+                                <a class="btn btn-dark" href="@($"/admin/care-programs/{Id}/print-tags")">
+                                    <i class="bi bi-printer me-1"></i> Print tags
+                                </a>
                             </div>
                         </FormSection>
                     }
@@ -315,7 +327,22 @@
     private bool _saving;
     private bool _generating;
     private bool _savingStaff;
-    private int _generateCount = 100;
+    private int _generateCount = 500;
+
+    private string OverflowSample
+    {
+        get
+        {
+            if (_existing is null)
+            {
+                return SamplePatientId;
+            }
+
+            var code = string.IsNullOrWhiteSpace(_existing.OutreachCode) ? "CODE" : _existing.OutreachCode;
+            var pad = Math.Clamp(_existing.SerialPadding, 1, 8);
+            return $"{code}-{_existing.NextSerialNumber.ToString().PadLeft(pad, '0')}";
+        }
+    }
     private string? _error;
     private List<UserDto> _allUsers = [];
     private HashSet<Guid> _selectedStaff = [];
@@ -460,6 +487,8 @@
             _form.OutreachCode = "OUT";
             _form.SerialPadding = 4;
             _form.SerialStartNumber = 1;
+            _form.PatientIdMode = PatientIdMode.PreGenerated;
+            _form.BatchSize = 500;
         }
 
         if (_isEdit)
@@ -510,6 +539,23 @@
         if (type == CareProgramType.Primary)
         {
             _form.LinkedClinicalModule = null;
+        }
+    }
+
+    private void SetIdMode(PatientIdMode mode)
+    {
+        _form.PatientIdMode = mode;
+        if (mode == PatientIdMode.PreGenerated)
+        {
+            _form.BatchSize ??= 500;
+            if (_form.BatchSize is <= 0 or > 500)
+            {
+                _form.BatchSize = 500;
+            }
+        }
+        else
+        {
+            _form.BatchSize = null;
         }
     }
 
@@ -601,7 +647,7 @@
         try
         {
             var result = await Api.GenerateProgramIdsAsync(Id.Value, new GenerateProgramIdsRequest { Count = _generateCount });
-            Notifications.ShowSuccess($"Generated {result.Generated} IDs ({result.TotalAvailable} available).");
+            Notifications.ShowSuccess($"Generated {result.Generated} tags ({result.TotalPrintedTags}/{result.MaxPrintedTags} printed · {result.TotalAvailable} available).");
             _existing = await Api.GetCareProgramAsync(Id.Value);
         }
         catch (Exception ex)

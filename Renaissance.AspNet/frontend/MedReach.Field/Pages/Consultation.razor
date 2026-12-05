@@ -2,13 +2,14 @@
 @using MedReach.Field.Models
 @using MedReach.Field.Services
 @inject AuthSessionService Auth
+@inject NavigationManager Nav
 @inject OutreachCacheService Cache
 @inject FieldQueueService Queue
 @inject NotificationService Notifications
 
 <PageTitle>Consultation - MedReach</PageTitle>
 
-<StationHeader Title="Consultation" Subtitle="Diagnoses and treatments · offline" Icon="bi-stethoscope" />
+<StationHeader Title="Consultation" Subtitle="Diagnoses and treatments · offline" Icon="bi-clipboard2-pulse" />
 <div class="field-hint"><i class="bi bi-journal-medical"></i><span>Tap chips to select diagnoses and treatments from the cached catalog.</span></div>
 
 @if (!Auth.IsAuthenticated)
@@ -53,7 +54,7 @@ else
             </div>
         </div>
 
-        <FormActions SaveLabel="Save offline" SaveIcon="bi-stethoscope" Saving="_busy" CancelHref="" />
+        <FormActions SaveLabel="Save offline" SaveIcon="bi-clipboard2-pulse" Saving="_busy" CancelHref="" />
     </EditForm>
 }
 
@@ -69,6 +70,11 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        if (!ModuleGate.AllowOrRedirect(Auth, Nav, "Consultations"))
+        {
+            return;
+        }
+
         if (Auth.IsAuthenticated) _patients = await Queue.GetLocalPatientsAsync();
     }
 

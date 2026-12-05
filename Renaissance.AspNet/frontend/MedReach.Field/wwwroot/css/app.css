@@ -26,41 +26,154 @@ html, body {
     top: 0.5rem;
 }
 
+/* Premium Field boot / loading splash ------------------------------------ */
+
+.field-boot {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: grid;
+    place-items: center;
+    padding: 1.5rem;
+    background:
+        radial-gradient(900px 420px at 12% -8%, rgba(11, 143, 78, 0.14), transparent 55%),
+        radial-gradient(700px 380px at 100% 0%, rgba(43, 182, 115, 0.12), transparent 50%),
+        linear-gradient(180deg, #f7fbf9 0%, #eef6f1 100%);
+    font-family: "DM Sans", "Segoe UI", sans-serif;
+    animation: field-boot-fade 0.55s ease both;
+}
+
+.field-boot-atmosphere {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image:
+        linear-gradient(rgba(11, 143, 78, 0.035) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(11, 143, 78, 0.035) 1px, transparent 1px);
+    background-size: 28px 28px;
+    mask-image: radial-gradient(circle at 50% 42%, #000 20%, transparent 72%);
+}
+
+.field-boot-card {
+    position: relative;
+    width: min(100%, 22rem);
+    padding: 2rem 1.6rem 1.75rem;
+    border-radius: 1.35rem;
+    background: rgba(255, 255, 255, 0.92);
+    border: 1px solid rgba(213, 232, 220, 0.95);
+    box-shadow:
+        0 18px 40px rgba(10, 46, 28, 0.08),
+        0 2px 0 rgba(255, 255, 255, 0.8) inset;
+    text-align: center;
+    backdrop-filter: blur(10px);
+    animation: field-boot-rise 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.field-boot-mark {
+    width: 3.4rem;
+    height: 3.4rem;
+    margin: 0 auto 0.95rem;
+    border-radius: 1rem;
+    display: grid;
+    place-items: center;
+    background: linear-gradient(145deg, #12a35c, #0b8f4e 55%, #066b3a);
+    color: #fff;
+    box-shadow: 0 12px 24px rgba(11, 143, 78, 0.28);
+    animation: field-boot-pulse 2.4s ease-in-out infinite;
+}
+
+.field-boot-kicker {
+    margin: 0 0 0.25rem;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: #0b8f4e;
+}
+
+.field-boot-title {
+    margin: 0 0 0.35rem;
+    font-family: Fraunces, "DM Sans", Georgia, serif;
+    font-size: clamp(1.45rem, 4vw, 1.75rem);
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    color: #0a2e1c;
+}
+
+.field-boot-lead {
+    margin: 0 0 1.25rem;
+    color: #5f7368;
+    font-size: 0.88rem;
+    line-height: 1.4;
+}
+
+.field-boot-ring {
+    position: relative;
+    width: 6.75rem;
+    height: 6.75rem;
+    margin: 0 auto;
+}
+
 .loading-progress {
     position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
     display: block;
-    width: 8rem;
-    height: 8rem;
-    inset: 20vh 0 auto 0;
-    margin: 0 auto;
 }
 
 .loading-progress circle {
     fill: none;
-    stroke: #007f7f;
-    stroke-width: 0.6rem;
+    stroke: #e3efe8;
+    stroke-width: 0.55rem;
     transform-origin: 50% 50%;
     transform: rotate(-90deg);
 }
 
 .loading-progress circle:last-child {
-    stroke: #d4a574;
+    stroke: #0b8f4e;
+    stroke-linecap: round;
     stroke-dasharray: calc(3.14159265359 * 10rem);
     stroke-dashoffset: calc(3.14159265359 * var(--blazor-load-percentage, 0%) * 1rem / 100);
-    transition: stroke-dashoffset 0.15s ease;
+    transition: stroke-dashoffset 0.18s ease;
 }
 
 .loading-progress-text {
-    text-align: center;
-    font-weight: 600;
-    color: #0a5555;
-    font-family: 'DM Sans', system-ui, sans-serif;
     position: absolute;
-    inset: calc(20vh + 8.5rem) 0 auto 0;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    margin: 0;
+    font-family: Fraunces, "DM Sans", Georgia, serif;
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: #054d2b;
+    letter-spacing: -0.02em;
 }
 
 .loading-progress-text:after {
-    content: var(--blazor-load-percentage-text, "Loading MedReach");
+    content: var(--blazor-load-percentage-text, "…");
+}
+
+@keyframes field-boot-fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes field-boot-rise {
+    from {
+        opacity: 0;
+        transform: translateY(12px) scale(0.98);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes field-boot-pulse {
+    0%, 100% { transform: translateY(0); box-shadow: 0 12px 24px rgba(11, 143, 78, 0.28); }
+    50% { transform: translateY(-2px); box-shadow: 0 16px 28px rgba(11, 143, 78, 0.34); }
 }
 
 .field-conn-chip {
@@ -164,7 +277,7 @@ html, body {
     margin-bottom: 1.25rem;
     padding: 1.15rem 1.25rem;
     border-radius: var(--ren-radius-lg);
-    background: linear-gradient(135deg, var(--ren-primary) 0%, #148080 45%, #1a9696 100%);
+    background: var(--ren-primary);
     color: #fff;
     box-shadow: var(--ren-shadow-lg);
 }

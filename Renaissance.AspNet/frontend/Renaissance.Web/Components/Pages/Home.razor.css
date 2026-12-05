@@ -1,0 +1,195 @@
+/* Welcome session summary — scoped so it always ships with the page */
+
+.home-welcome-side {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  min-width: 0;
+  padding: 0.9rem;
+  border-radius: 0.95rem;
+  background: #f4fbf7;
+  border: 1px solid #d7e7de;
+  box-sizing: border-box;
+}
+
+.home-welcome-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+
+.home-welcome-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0.8rem 0.85rem;
+  min-height: 3.5rem;
+  border-radius: 0.75rem;
+  background: #ffffff;
+  border: 1px solid #d7e7de;
+  box-sizing: border-box;
+  text-align: left;
+  min-width: 0;
+}
+
+.home-welcome-stat-queue {
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  width: 100%;
+  appearance: none;
+  -webkit-appearance: none;
+  background-color: #ffffff;
+}
+
+.home-welcome-stat-queue:hover,
+.home-welcome-stat-queue.is-open {
+  border-color: #0b8f4e;
+  box-shadow: 0 0 0 2px rgba(11, 143, 78, 0.12);
+}
+
+.home-welcome-stat-queue.has-pending {
+  background: #fff8eb;
+  border-color: #f0d7a8;
+}
+
+.home-welcome-stat-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #6b7c72;
+  line-height: 1.2;
+}
+
+.home-welcome-stat-label .bi {
+  color: #0b8f4e;
+  font-size: 0.8rem;
+}
+
+.home-welcome-stat-value {
+  font-family: Fraunces, "DM Sans", Georgia, serif;
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1;
+  color: #0a2e1c;
+}
+
+.home-welcome-queue-panel {
+  padding: 0.7rem 0.75rem;
+  border-radius: 0.75rem;
+  background: #ffffff;
+  border: 1px solid #d7e7de;
+  box-sizing: border-box;
+}
+
+.home-welcome-queue-title {
+  margin: 0 0 0.45rem;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #6b7c72;
+}
+
+.home-welcome-queue-empty {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: #054d2b;
+  font-size: 0.82rem;
+}
+
+.home-welcome-queue-empty .bi {
+  color: #0b8f4e;
+}
+
+.home-welcome-queue-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.home-welcome-queue-list a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.55rem;
+  border-radius: 0.55rem;
+  color: #054d2b;
+  text-decoration: none;
+  font-size: 0.86rem;
+  font-weight: 600;
+  background: #f4fbf7;
+}
+
+.home-welcome-queue-list a:hover {
+  background: #e7f7ee;
+  color: #054d2b;
+}
+
+.home-welcome-queue-list a > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.home-welcome-queue-list a .bi {
+  color: #0b8f4e;
+}
+
+.home-welcome-queue-count {
+  flex-shrink: 0;
+  min-width: 1.4rem;
+  padding: 0.15rem 0.45rem;
+  border-radius: 999px;
+  background: #0b8f4e;
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.2;
+}
+
+.home-welcome-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.home-welcome-meta-item {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+  padding: 0.5rem 0.65rem;
+  border-radius: 0.6rem;
+  background: #ffffff;
+  border: 1px solid #d7e7de;
+  color: #6b7c72;
+  font-size: 0.78rem;
+  box-sizing: border-box;
+}
+
+.home-welcome-meta-item i {
+  flex-shrink: 0;
+  color: #0b8f4e;
+  font-size: 0.9rem;
+}
+
+.home-welcome-meta-item span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

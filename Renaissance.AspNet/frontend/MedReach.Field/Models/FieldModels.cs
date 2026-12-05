@@ -26,6 +26,8 @@ public sealed class CurrentUserDto
     public string FullName { get; set; } = string.Empty;
     public string RoleName { get; set; } = string.Empty;
     public bool IsAdministrator { get; set; }
+    public bool IsTenantAdmin { get; set; }
+    public List<string> Modules { get; set; } = [];
 }
 
 public sealed class FieldSyncPullDto
@@ -123,6 +125,7 @@ public sealed class CareProgramSummaryDto
     public FieldPatientIdMode PatientIdMode { get; set; }
     public int RegisteredCount { get; set; }
     public int? BatchSize { get; set; }
+    public int AvailableIdCount { get; set; }
 
     public bool IsDentalClinic => LinkedClinicalModule == FieldAppModule.Dental;
     public bool IsEyeClinic => LinkedClinicalModule == FieldAppModule.Optometrists;
@@ -300,4 +303,6 @@ public sealed class LocalPatientOption
     public string DisplayName { get; set; } = string.Empty;
     public string Status { get; set; } = "pending";
     public string? ClientNumber { get; set; }
+    public DateTime CapturedAtUtc { get; set; }
+    public FieldPendingPatientDto? Patient { get; set; }
 }

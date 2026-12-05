@@ -1,6 +1,5 @@
 @page "/login"
 @layout LoginLayout
-@implements IAsyncDisposable
 @using MedReach.Field.Models
 @using MedReach.Field.Services
 @inject FieldApiClient Api
@@ -13,131 +12,162 @@
 
 <PageTitle>Sign in - MedReach Field</PageTitle>
 
-<div class="login-stage">
-    <div class="login-backdrop" aria-hidden="true">
-        <div class="login-carousel">
-            @for (var i = 0; i < _slides.Length; i++)
-            {
-                var slide = _slides[i];
-                <div class="login-slide @(_activeSlide == i ? "is-active" : null)">
-                    <div class="login-slide-photo" style="background-image: url('@slide.ImageUrl');"></div>
-                </div>
-            }
-        </div>
-        <div class="login-backdrop-wash"></div>
-    </div>
+<div class="field-login">
+    <LoginBackdrop />
 
-    <section class="login-panel" aria-labelledby="login-heading">
-        <div class="login-panel-shell">
-            <header class="login-brand">
-                <p class="login-kicker">
-                    <span class="login-kicker-pulse" aria-hidden="true"></span>
-                    Medical outreach for communities
+    <div class="field-login-frame">
+        <aside class="field-login-brand-pane">
+            <i class="bi bi-heart-pulse field-login-watermark" aria-hidden="true"></i>
+
+            <p class="field-login-kicker">
+                <span class="field-login-kicker-mark" aria-hidden="true">
+                    <i class="bi bi-heart-pulse-fill"></i>
+                </span>
+                ECEWS · Field
+            </p>
+            <h1 class="field-login-wordmark">MedReach</h1>
+            <p class="field-login-tagline">
+                Outreach capture for communities — register once online, then work offline on tablet.
+            </p>
+
+            <ul class="field-login-points">
+                <li>
+                    <span class="field-login-point-icon" aria-hidden="true"><i class="bi bi-wifi-off"></i></span>
+                    <span>
+                        <strong>Offline-ready after first sign-in</strong>
+                        <small>Keep capturing when the signal drops.</small>
+                    </span>
+                </li>
+                <li>
+                    <span class="field-login-point-icon" aria-hidden="true"><i class="bi bi-shield-check"></i></span>
+                    <span>
+                        <strong>Same hospital credentials</strong>
+                        <small>One ECEWS account for Web and Field.</small>
+                    </span>
+                </li>
+                <li>
+                    <span class="field-login-point-icon" aria-hidden="true"><i class="bi bi-tablet"></i></span>
+                    <span>
+                        <strong>Built for field tablets</strong>
+                        <small>Large touch targets that work on phones too.</small>
+                    </span>
+                </li>
+            </ul>
+
+            @if (!string.IsNullOrWhiteSpace(_facilityName))
+            {
+                <p class="field-login-facility">
+                    <i class="bi bi-hospital" aria-hidden="true"></i>
+                    @_facilityName
                 </p>
-                <h1 class="login-wordmark">MedReach</h1>
-                @if (!string.IsNullOrWhiteSpace(_facilityName))
-                {
-                    <p class="login-facility">@_facilityName</p>
-                }
+            }
+        </aside>
+
+        <section class="field-login-panel" aria-labelledby="login-heading">
+            <header class="field-login-panel-head">
+                <div class="field-login-head-text">
+                    <div class="field-login-title-row">
+                        <h2 id="login-heading">Welcome back</h2>
+                        <div class="field-login-status @(Connectivity.IsOnline ? null : "is-offline")">
+                            <span class="field-status-dot" aria-hidden="true"></span>
+                            @(Connectivity.IsOnline ? "Connected" : "Offline")
+                        </div>
+                    </div>
+                    <p>Sign in to continue Field outreach work.</p>
+                </div>
             </header>
 
-            <div class="login-card">
-                <header class="login-panel-head">
-                    <span class="login-mark" aria-hidden="true">
-                        <i class="bi bi-heart-pulse-fill"></i>
-                    </span>
-                    <div>
-                        <h2 id="login-heading">Welcome back</h2>
-                        <p>Sign in to continue Field outreach work.</p>
-                    </div>
-                </header>
-
-                @if (Auth.IsAuthenticated)
+            @if (Auth.IsAuthenticated)
+            {
+                <div class="field-login-alert is-success" role="status">
+                    Signed in as <strong>@(Auth.User?.FullName ?? Auth.User?.UserName)</strong>
+                </div>
+                <div class="field-login-actions">
+                    <a class="field-btn field-btn-primary" href="">Continue</a>
+                    <button class="field-btn field-btn-ghost" type="button" @onclick="LogoutAsync">Sign out</button>
+                </div>
+            }
+            else
+            {
+                @if (!string.IsNullOrEmpty(_error))
                 {
-                    <div class="login-alert login-alert-success" role="status">
-                        Signed in as <strong>@(Auth.User?.FullName ?? Auth.User?.UserName)</strong>
-                    </div>
-                    <div class="d-flex gap-2 flex-wrap">
-                        <a class="btn btn-primary login-submit flex-grow-1" href="">Continue</a>
-                        <button class="btn btn-outline-secondary" type="button" @onclick="LogoutAsync">Sign out</button>
-                    </div>
+                    <div class="field-login-alert" role="alert">@_error</div>
                 }
-                else
-                {
-                    @if (!string.IsNullOrEmpty(_error))
-                    {
-                        <div class="login-alert" role="alert">@_error</div>
-                    }
 
-                    <EditForm Model="_model" OnValidSubmit="LoginAsync" class="login-form">
-                        <div class="login-field">
-                            <label class="form-label" for="org">Organization code</label>
-                            <div class="form-input-group">
-                                <span class="form-input-icon"><i class="bi bi-buildings"></i></span>
-                                <InputText id="org" class="form-control" @bind-Value="_model.OrganizationCode" autocomplete="organization" />
-                            </div>
+                <EditForm Model="_model" OnValidSubmit="LoginAsync" class="field-login-form">
+                    <div class="field-login-field">
+                        <label for="org">Organization code</label>
+                        <div class="field-login-input">
+                            <i class="bi bi-buildings" aria-hidden="true"></i>
+                            <InputText id="org" @bind-Value="_model.OrganizationCode" autocomplete="organization" placeholder="ecews" />
                         </div>
-                        <div class="login-field">
-                            <label class="form-label" for="username">Username</label>
-                            <div class="form-input-group">
-                                <span class="form-input-icon"><i class="bi bi-person"></i></span>
-                                <InputText id="username" class="form-control" @bind-Value="_model.UserName" autocomplete="username" />
-                            </div>
+                    </div>
+                    <div class="field-login-field">
+                        <label for="username">Username</label>
+                        <div class="field-login-input">
+                            <i class="bi bi-person" aria-hidden="true"></i>
+                            <InputText id="username" @bind-Value="_model.UserName" autocomplete="username" placeholder="nurse" />
                         </div>
-                        <div class="login-field">
-                            <label class="form-label" for="password">Password</label>
-                            <div class="form-input-group">
-                                <span class="form-input-icon"><i class="bi bi-lock"></i></span>
-                                <InputText id="password" type="password" class="form-control" @bind-Value="_model.Password" autocomplete="current-password" />
-                            </div>
+                    </div>
+                    <div class="field-login-field">
+                        <label for="password">Password</label>
+                        <div class="field-login-input">
+                            <i class="bi bi-lock" aria-hidden="true"></i>
+                            <InputText id="password" type="@(_showPassword ? "text" : "password")" @bind-Value="_model.Password"
+                                       autocomplete="current-password" placeholder="••••••••"
+                                       aria-describedby="password-caps"
+                                       @onkeyup="CheckCapsLock" @onblur="() => _capsLockOn = false" />
+                            <button type="button" class="field-login-reveal" @onclick="() => _showPassword = !_showPassword"
+                                    aria-label="@(_showPassword ? "Hide password" : "Show password")"
+                                    aria-pressed="@(_showPassword ? "true" : "false")">
+                                <i class="bi @(_showPassword ? "bi-eye-slash" : "bi-eye")" aria-hidden="true"></i>
+                            </button>
                         </div>
-                        <button class="btn btn-primary login-submit" type="submit" disabled="@(_busy || !Connectivity.IsOnline)">
-                            @if (_busy)
-                            {
-                                <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
-                            }
-                            else
-                            {
-                                <i class="bi bi-box-arrow-in-right me-1" aria-hidden="true"></i>
-                            }
-                            Sign in
-                        </button>
-                    </EditForm>
+                        @if (_capsLockOn)
+                        {
+                            <p id="password-caps" class="field-login-caps" role="status">
+                                <i class="bi bi-capslock-fill" aria-hidden="true"></i>
+                                Caps Lock is on
+                            </p>
+                        }
+                    </div>
+                    <button class="field-btn field-btn-primary field-login-submit" type="submit" disabled="@(_busy || !Connectivity.IsOnline)">
+                        @if (_busy)
+                        {
+                            <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                        }
+                        else
+                        {
+                            <i class="bi bi-box-arrow-in-right" aria-hidden="true"></i>
+                        }
+                        Sign in
+                    </button>
+                </EditForm>
 
-                    @if (!Connectivity.IsOnline)
-                    {
-                        <p class="login-footnote text-danger"><i class="bi bi-wifi-off me-1"></i>Connect once to sign in, then work offline.</p>
-                    }
-                    else
-                    {
-                        <p class="login-footnote">Same hospital credentials as MedReach web</p>
-                    }
-                }
-            </div>
-        </div>
-    </section>
+                <div class="field-login-footnote">
+                    <p>
+                        <i class="bi @(Connectivity.IsOnline ? "bi-shield-lock" : "bi-wifi-off")" aria-hidden="true"></i>
+                        @(Connectivity.IsOnline
+                            ? "Use your ECEWS MedReach account"
+                            : "Connect to the network for the first sign-in, then continue offline.")
+                    </p>
+                    <p class="field-login-help">Forgot your password? Ask your facility admin.</p>
+                </div>
+            }
+        </section>
+    </div>
 </div>
 
 @code {
     private readonly LoginRequest _model = new()
     {
-        OrganizationCode = "medreach"
+        OrganizationCode = "ecews"
     };
     private bool _busy;
     private string? _error;
     private string? _facilityName;
-    private int _activeSlide;
-    private PeriodicTimer? _timer;
-    private CancellationTokenSource? _cts;
-    private Task? _carouselTask;
-
-    private static readonly OutreachSlide[] _slides =
-    [
-        new("Dental", "images/login/dental.png"),
-        new("Eye", "images/login/eye.png"),
-        new("Children Deworming", "https://images.unsplash.com/photo-1509099836639-18ba1795216d?auto=format&fit=crop&w=1600&q=80"),
-        new("Insecticide Treated Net", "images/login/itn.png")
-    ];
+    private bool _showPassword;
+    private bool _capsLockOn;
 
     protected override async Task OnInitializedAsync()
     {
@@ -160,34 +190,6 @@
         }
     }
 
-    protected override void OnAfterRender(bool firstRender)
-    {
-        if (!firstRender || _timer is not null)
-        {
-            return;
-        }
-
-        _cts = new CancellationTokenSource();
-        _timer = new PeriodicTimer(TimeSpan.FromSeconds(5.5));
-        _carouselTask = RunCarouselAsync(_cts.Token);
-    }
-
-    private async Task RunCarouselAsync(CancellationToken ct)
-    {
-        try
-        {
-            while (_timer is not null && await _timer.WaitForNextTickAsync(ct))
-            {
-                _activeSlide = (_activeSlide + 1) % _slides.Length;
-                await InvokeAsync(StateHasChanged);
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // Expected on dispose.
-        }
-    }
-
     private async Task LoginAsync()
     {
         _busy = true;
@@ -197,7 +199,7 @@
             var result = await Api.LoginAsync(_model);
             if (result is null || string.IsNullOrWhiteSpace(result.Token))
             {
-                _error = "Invalid username or password.";
+                _error = "Invalid organization, username, or password.";
                 Notifications.ToastError("Sign in failed", _error);
                 return;
             }
@@ -220,28 +222,19 @@
         }
     }
 
+    // Blazor's KeyboardEventArgs has no CapsLock modifier state, so infer it from letter case versus Shift.
+    private void CheckCapsLock(KeyboardEventArgs e)
+    {
+        if (e.Key is not { Length: 1 } key || !char.IsLetter(key[0]) || char.ToUpperInvariant(key[0]) == char.ToLowerInvariant(key[0]))
+        {
+            return;
+        }
+
+        _capsLockOn = char.IsUpper(key[0]) != e.ShiftKey;
+    }
+
     private async Task LogoutAsync()
     {
         await Auth.ClearAsync();
     }
-
-    public async ValueTask DisposeAsync()
-    {
-        if (_cts is not null)
-        {
-            await _cts.CancelAsync();
-            _cts.Dispose();
-            _cts = null;
-        }
-
-        _timer?.Dispose();
-        _timer = null;
-
-        if (_carouselTask is not null)
-        {
-            try { await _carouselTask; } catch { /* ignore */ }
-        }
-    }
-
-    private sealed record OutreachSlide(string Title, string ImageUrl);
 }

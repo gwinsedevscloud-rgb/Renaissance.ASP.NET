@@ -252,6 +252,29 @@
                                 <a class="btn btn-sm btn-outline-primary" href="/admin/care-programs/edit/@program.Id">
                                     <i class="bi bi-pencil me-1"></i> Edit
                                 </a>
+                                @if (!program.LinkedClinicalModule.HasValue)
+                                {
+                                    @if (program.PatientIdMode == PatientIdMode.PreGenerated)
+                                    {
+                                        <a class="btn btn-sm btn-outline-dark" href="/admin/care-programs/@program.Id/print-tags">
+                                            <i class="bi bi-printer me-1"></i> Print tags
+                                        </a>
+                                    }
+                                    else if (program.Status is CareProgramStatus.Draft or CareProgramStatus.Active)
+                                    {
+                                        <button class="btn btn-sm btn-outline-dark" type="button" disabled="@(_busyId == program.Id)" @onclick="() => SetupQueueTagsAsync(program.Id)">
+                                            @if (_busyId == program.Id)
+                                            {
+                                                <span class="spinner-border spinner-border-sm me-1"></span>
+                                            }
+                                            else
+                                            {
+                                                <i class="bi bi-upc me-1"></i>
+                                            }
+                                            Setup 500 queue tags
+                                        </button>
+                                    }
+                                }
                                 @if (program.Status == CareProgramStatus.Draft)
                                 {
                                     <button class="btn btn-sm btn-success" type="button" disabled="@(_busyId == program.Id)" @onclick="() => ActivateAsync(program.Id)">
@@ -359,6 +382,28 @@
             await Outreach.LoadAsync(Api);
             Notifications.ShowSuccess("Care program ended.");
             await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busyId = null;
+        }
+    }
+
+    private async Task SetupQueueTagsAsync(Guid id)
+    {
+        _busyId = id;
+        _error = null;
+        try
+        {
+            var program = await Api.SetupQueueTagsAsync(id, 500);
+            await Outreach.LoadAsync(Api);
+            Notifications.ShowSuccess($"Created {program.AvailableIdCount} printable queue tags (max 500). Print and hand them to patients in line.");
+            await LoadAsync();
+            Nav.NavigateTo($"/admin/care-programs/{id}/print-tags");
         }
         catch (Exception ex)
         {

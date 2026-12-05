@@ -1,7 +1,8 @@
-@page "/laboratory"
+﻿@page "/laboratory"
 @using MedReach.Field.Models
 @using MedReach.Field.Services
 @inject AuthSessionService Auth
+@inject NavigationManager Nav
 @inject OutreachCacheService Cache
 @inject FieldQueueService Queue
 @inject NotificationService Notifications
@@ -109,6 +110,11 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        if (!ModuleGate.AllowOrRedirect(Auth, Nav, "Laboratory"))
+        {
+            return;
+        }
+
         if (Auth.IsAuthenticated) _patients = await Queue.GetLocalPatientsAsync();
     }
 

@@ -9,118 +9,100 @@
 <PageTitle>Home - MedReach</PageTitle>
 
 <div class="home-dashboard">
-    <div class="hero-panel home-hero mb-3">
-        <div class="home-hero-glow home-hero-glow-light" aria-hidden="true"></div>
-        <div class="home-hero-grid" aria-hidden="true"></div>
+    <section class="home-welcome" aria-label="Welcome">
+        <div class="home-welcome-main">
+            <p class="home-welcome-kicker">
+                <i class="bi bi-heart-pulse-fill" aria-hidden="true"></i>
+                ECEWS · MedReach
+            </p>
 
-        <div class="position-relative home-hero-layout">
-            <div class="home-hero-content">
-                <div class="home-hero-intro-block">
-                    <h1 class="home-hero-title mb-1">
-                        Welcome back, @(Auth.User?.FullName ?? "colleague")
-                    </h1>
-                    <p class="home-hero-subtext mb-0">
-                        Signed in as <strong>@Auth.User?.RoleName</strong>. You have access to
-                        <strong>@ModuleCount module@(ModuleCount == 1 ? "" : "s")</strong>
-                        tailored to your role at @(string.IsNullOrWhiteSpace(_facilityName) ? "this facility" : _facilityName).
-                    </p>
+            <h1 class="home-welcome-title">
+                Welcome back,
+                <span>@(Auth.User?.FullName ?? "colleague")</span>
+            </h1>
+
+            <p class="home-welcome-lead">
+                Your outreach workspace is ready — jump into patients or review stakeholder insights.
+            </p>
+
+            <div class="home-welcome-actions">
+                @if (Auth.HasModule(AppModule.Clients))
+                {
+                    <a class="home-welcome-btn home-welcome-btn-primary" href="/patients">
+                        <i class="bi bi-people-fill" aria-hidden="true"></i>
+                        Open Patients
+                    </a>
+                }
+                @if (Auth.HasModule(AppModule.Stakeholders))
+                {
+                    <a class="home-welcome-btn home-welcome-btn-ghost" href="/stakeholders">
+                        <i class="bi bi-graph-up-arrow" aria-hidden="true"></i>
+                        Stakeholders Dashboard
+                    </a>
+                }
+            </div>
+        </div>
+
+        <aside class="home-welcome-side" aria-label="Session summary">
+            <div class="home-welcome-stats">
+                <div class="home-welcome-stat">
+                    <span class="home-welcome-stat-label">Modules</span>
+                    <span class="home-welcome-stat-value">@ModuleCount</span>
                 </div>
-
-                <div class="home-hero-actions">
-                    @if (Auth.HasModule(AppModule.Clients))
-                    {
-                        <a class="btn btn-light-hero" href="/patients">
-                            <i class="bi bi-people-fill me-2"></i>Open Patients
-                        </a>
-                    }
-                    @if (Auth.HasModule(AppModule.Stakeholders))
-                    {
-                        <a class="btn btn-outline-primary home-hero-btn-outline" href="/stakeholders">
-                            <i class="bi bi-graph-up-arrow me-2"></i>Stakeholders Dashboard
-                        </a>
-                    }
+                <div class="home-welcome-stat home-welcome-stat-queue @(TotalPending > 0 ? "has-pending" : null) @(_queueOpen ? "is-open" : null)"
+                     role="button"
+                     tabindex="0"
+                     aria-expanded="@_queueOpen"
+                     aria-controls="home-welcome-queue-panel"
+                     @onclick="ToggleQueuePopover"
+                     @onkeydown="OnQueueKeyDown">
+                    <span class="home-welcome-stat-label">
+                        <i class="bi bi-bell@(TotalPending > 0 ? "-fill" : "")" aria-hidden="true"></i>
+                        Queue
+                    </span>
+                    <span class="home-welcome-stat-value">@TotalPending</span>
                 </div>
             </div>
 
-            <aside class="home-hero-aside">
-                <dl class="home-hero-stats">
-                    <div class="home-hero-stat">
-                        <dt>Modules</dt>
-                        <dd>@ModuleCount</dd>
-                    </div>
-                    <div class="home-hero-stat home-hero-stat-queue @(_queueOpen ? "is-open" : null) @(TotalPending > 0 ? "has-pending" : "")"
-                         role="button"
-                         tabindex="0"
-                         aria-expanded="@_queueOpen"
-                         aria-label="Referral queue"
-                         @onclick="ToggleQueuePopover"
-                         @onkeydown="OnQueueKeyDown">
-                        <dt>
-                            <i class="bi bi-bell@(TotalPending > 0 ? "-fill" : "") home-hero-queue-bell" aria-hidden="true"></i>
-                            Queue
-                        </dt>
-                        <dd class="home-hero-queue-value">
-                            <span>@TotalPending</span>
-                            @if (TotalPending > 0)
-                            {
-                                <span class="home-hero-queue-badge" aria-hidden="true">@TotalPending</span>
-                            }
-                        </dd>
-
-                        <div class="home-hero-queue-popover" role="tooltip" @onclick:stopPropagation="true">
-                            @if (PendingModules.Count == 0)
-                            {
-                                <div class="home-hero-queue-empty">
-                                    <i class="bi bi-check-circle-fill"></i>
-                                    No referrals waiting
-                                </div>
-                            }
-                            else
-                            {
-                                <div class="home-hero-queue-popover-title">Waiting for you</div>
-                                <ul class="home-hero-queue-popover-list">
-                                    @foreach (var item in PendingModules)
-                                    {
-                                        var count = Referrals.GetPendingCount(item.Module);
-                                        <li>
-                                            <a href="@item.Href">
-                                                <span class="home-hero-queue-popover-mod">
-                                                    <i class="bi @item.Icon"></i>
-                                                    @item.Label
-                                                </span>
-                                                <span class="home-hero-queue-popover-count">@count</span>
-                                            </a>
-                                        </li>
-                                    }
-                                </ul>
-                            }
-                        </div>
-                    </div>
-                </dl>
-
-                <div class="home-hero-meta">
-                    @if (!string.IsNullOrWhiteSpace(_facilityName))
+            @if (_queueOpen)
+            {
+                <div id="home-welcome-queue-panel" class="home-welcome-queue-panel" role="region" aria-label="Referral queue">
+                    @if (PendingModules.Count == 0)
                     {
-                        <span class="home-hero-meta-item">
-                            <i class="bi bi-hospital"></i>
-                            <span>@_facilityName</span>
-                        </span>
+                        <div class="home-welcome-queue-empty">
+                            <i class="bi bi-check-circle-fill" aria-hidden="true"></i>
+                            No referrals waiting
+                        </div>
                     }
                     else
                     {
-                        <span class="home-hero-meta-item">
-                            <i class="bi bi-hospital"></i>
-                            <span>MedReach</span>
-                        </span>
+                        <ul class="home-welcome-queue-list">
+                            @foreach (var item in PendingModules)
+                            {
+                                var count = Referrals.GetPendingCount(item.Module);
+                                <li>
+                                    <a href="@item.Href">
+                                        <span>
+                                            <i class="bi @item.Icon" aria-hidden="true"></i>
+                                            @item.Label
+                                        </span>
+                                        <span class="home-welcome-queue-count">@count</span>
+                                    </a>
+                                </li>
+                            }
+                        </ul>
                     }
-                    <span class="home-hero-meta-item">
-                        <i class="bi bi-calendar3"></i>
-                        <span>@DateTime.Now.ToString("dddd, d MMM yyyy")</span>
-                    </span>
                 </div>
-            </aside>
-        </div>
-    </div>
+            }
+
+            <div class="home-welcome-meta">
+                <div class="home-welcome-meta-item">
+                    <i class="bi bi-hospital" aria-hidden="true"></i>
+                    <span>@(string.IsNullOrWhiteSpace(_facilityName) ? "MedReach" : _facilityName)</span>
+                </div>
+            </div>
+        </aside>
+    </section>
 
     @if (_accessibleSecondary.Count > 0)
     {
@@ -396,7 +378,7 @@
         _ when program.Name.Contains("ITN", StringComparison.OrdinalIgnoreCase)
               || program.Name.Contains("Insecticide", StringComparison.OrdinalIgnoreCase)
             => "#0369a1",
-        _ => "#007f7f"
+        _ => "#0b8f4e"
     };
 
     private string BuildOutreachDonutSegments(int total)

@@ -1,0 +1,192 @@
+@page "/admin/care-programs/{Id:guid}/print-tags"
+@rendermode InteractiveServer
+@inject RenaissanceApiClient Api
+@inject NavigationManager Nav
+
+<PageTitle>Print queue tags - MedReach</PageTitle>
+
+<div class="print-tags-page">
+    <div class="print-tags-toolbar d-print-none">
+        <PageHeader Title="Print queue tags"
+                    Subtitle="@(_program?.Name ?? "Care program")"
+                    BackHref="/admin/care-programs"
+                    BackLabel="Care programs">
+            <Actions>
+                <button class="btn btn-primary" type="button" disabled="@_loading" @onclick="Print">
+                    <i class="bi bi-printer me-1"></i> Print
+                </button>
+            </Actions>
+        </PageHeader>
+
+        @if (!string.IsNullOrWhiteSpace(_error))
+        {
+            <div class="alert alert-danger">@_error</div>
+        }
+        else if (!_loading)
+        {
+            <p class="text-muted mb-3">
+                @_tags.Count printable tag(s)
+                @if (_program?.BatchSize is not null)
+                {
+                    <text> · batch size @_program.BatchSize (max 500)</text>
+                }
+                · Hand these cards to patients in the queue. At registration, enter the number to assign that patient ID.
+            </p>
+        }
+    </div>
+
+    @if (_loading)
+    {
+        <div class="text-center py-5 d-print-none">
+            <div class="spinner-border text-primary" role="status"></div>
+        </div>
+    }
+    else if (_tags.Count == 0)
+    {
+        <EmptyPanel Icon="bi-upc"
+                    Title="No queue tags yet"
+                    Message="Generate up to 500 printable tags from Care Programs, then return here to print.">
+            <a class="btn btn-primary" href="@($"/admin/care-programs/edit/{Id}")">Generate tags</a>
+        </EmptyPanel>
+    }
+    else
+    {
+        <div class="queue-tag-sheet">
+            @foreach (var tag in _tags)
+            {
+                <div class="queue-tag-card">
+                    <div class="queue-tag-org">@(_program?.OutreachCode ?? "MEDREACH")</div>
+                    <div class="queue-tag-label">Patient ID</div>
+                    <div class="queue-tag-code">@tag.Code</div>
+                    <div class="queue-tag-serial">#@tag.SerialNumber</div>
+                    <div class="queue-tag-hint">Present this card at registration</div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+<style>
+    .queue-tag-sheet {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 0.75rem;
+        padding: 0.5rem;
+    }
+
+    .queue-tag-card {
+        border: 2px solid #1a1a1a;
+        border-radius: 0.5rem;
+        padding: 0.85rem 0.6rem;
+        text-align: center;
+        background: #fff;
+        break-inside: avoid;
+        page-break-inside: avoid;
+        min-height: 7.5rem;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        gap: 0.15rem;
+    }
+
+    .queue-tag-org {
+        font-size: 0.7rem;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: #444;
+    }
+
+    .queue-tag-label {
+        font-size: 0.65rem;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #666;
+    }
+
+    .queue-tag-code {
+        font-size: 1.35rem;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        color: #111;
+        line-height: 1.2;
+    }
+
+    .queue-tag-serial {
+        font-size: 0.75rem;
+        color: #555;
+    }
+
+    .queue-tag-hint {
+        font-size: 0.6rem;
+        color: #777;
+        margin-top: 0.25rem;
+    }
+
+    @@media print {
+        .print-tags-page {
+            margin: 0;
+        }
+
+        .queue-tag-sheet {
+            grid-template-columns: repeat(4, 1fr);
+            gap: 0.4rem;
+            padding: 0;
+        }
+
+        .queue-tag-card {
+            min-height: 6.2rem;
+            border-width: 1.5px;
+        }
+
+        .queue-tag-code {
+            font-size: 1.2rem;
+        }
+    }
+
+    @@media (max-width: 900px) {
+        .queue-tag-sheet {
+            grid-template-columns: repeat(2, 1fr);
+        }
+    }
+</style>
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private CareProgramDto? _program;
+    private List<ProgramPatientIdDto> _tags = [];
+    private bool _loading = true;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _program = await Api.GetCareProgramAsync(Id);
+            if (_program is null)
+            {
+                Nav.NavigateTo("/admin/care-programs");
+                return;
+            }
+
+            _tags = await Api.GetProgramPatientIdsAsync(Id);
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task Print()
+    {
+        await JS.InvokeVoidAsync("window.print");
+    }
+
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+}

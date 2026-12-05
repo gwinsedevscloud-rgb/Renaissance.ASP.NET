@@ -1,186 +1,260 @@
-﻿@page "/"
+@page "/"
 @using MedReach.Field.Models
 @using MedReach.Field.Services
 @inject AuthSessionService Auth
 @inject OutreachCacheService Cache
 @inject FieldQueueService Queue
 @inject SyncOrchestrator SyncOrch
+@inject FieldApiClient Api
 @inject ConnectivityService Connectivity
 @inject NotificationService Notifications
 @inject NavigationManager Nav
-@implements IDisposable
+@implements IAsyncDisposable
 
-<PageTitle>Home - MedReach</PageTitle>
+<PageTitle>Home - MedReach Field</PageTitle>
 
 @if (!Auth.IsAuthenticated)
 {
-    <div class="empty-state py-5">
-        <i class="bi bi-box-arrow-in-right d-block fs-1 mb-3"></i>
-        <h1 class="h4">Sign in to MedReach Field</h1>
-        <p class="text-muted">Same look and account as the hospital web app.</p>
-        <a class="btn btn-primary mt-2" href="login"><i class="bi bi-box-arrow-in-right me-1"></i> Sign in</a>
+    <div class="field-home">
+        <section class="field-welcome">
+            <p class="field-welcome-kicker">
+                <i class="bi bi-heart-pulse-fill" aria-hidden="true"></i>
+                ECEWS · MedReach Field
+            </p>
+            <h1 class="field-welcome-title">Opening sign in…</h1>
+            <p class="field-welcome-lead">Redirecting to the Field login.</p>
+        </section>
     </div>
 }
 else
 {
-    <div class="home-dashboard">
-        <div class="hero-panel home-hero mb-3">
-            <div class="home-hero-glow home-hero-glow-light" aria-hidden="true"></div>
-            <div class="home-hero-grid" aria-hidden="true"></div>
+    <div class="field-home">
+        <section class="field-welcome" aria-label="Welcome">
+            <div class="field-welcome-body">
+                <div class="field-welcome-copy">
+                    <h1 class="field-welcome-title">
+                        Welcome back,
+                        <span>@(Auth.User?.FullName ?? "colleague")</span>
+                    </h1>
+                    <p class="field-welcome-lead">
+                        Capture outreach offline, then sync when you have signal.
+                    </p>
 
-            <div class="position-relative home-hero-layout">
-                <div class="home-hero-content">
-                    <div class="home-hero-intro-block">
-                        <span class="home-hero-accent" aria-hidden="true"></span>
-                        <h1 class="home-hero-title mb-1">
-                            <i class="bi bi-heart-pulse me-2"></i>MedReach
-                        </h1>
-                        <p class="lead mb-1">
-                            Welcome back, @(Auth.User?.FullName ?? "colleague").
-                        </p>
-                        <p class="home-hero-subtext mb-0">
-                            Field tablet mode — capture outreach offline, sync when you have signal.
-                            @(string.IsNullOrWhiteSpace(Cache.Cached?.FacilityName) ? "" : $" Facility: {Cache.Cached.FacilityName}.")
-                        </p>
-                    </div>
-
-                    <div class="home-hero-actions">
-                        <a class="btn btn-light-hero" href="register">
-                            <i class="bi bi-person-vcard me-2"></i>Register patient
+                    <div class="field-welcome-actions">
+                        @if (Auth.HasModule("Clients") || Auth.HasModule("CarePrograms"))
+                        {
+                            <a class="field-btn field-btn-primary" href="register">
+                                <i class="bi bi-person-vcard" aria-hidden="true"></i>
+                                Register patient
+                            </a>
+                        }
+                        <a class="field-btn field-btn-ghost field-welcome-queue @(_pending > 0 ? "is-pending" : null)"
+                           href="sync"
+                           aria-label="@(_pending == 1 ? "1 item pending sync" : $"{_pending} items pending sync")">
+                            <i class="bi bi-cloud-arrow-up" aria-hidden="true"></i>
+                            @if (_pending > 0)
+                            {
+                                <text>@_pending pending</text>
+                            }
+                            else
+                            {
+                                <text>Queue clear</text>
+                            }
                         </a>
-                        <button class="btn btn-outline-light home-hero-btn-outline" type="button" disabled="@(_busy || !Connectivity.IsOnline)" @onclick="PushAsync">
-                            <i class="bi bi-cloud-arrow-up me-2"></i>Sync now
-                        </button>
                     </div>
                 </div>
+            </div>
+        </section>
 
-                <aside class="home-hero-aside">
-                    <dl class="home-hero-stats">
-                        <div class="home-hero-stat">
-                            <dt>Connection</dt>
-                            <dd>@(Connectivity.IsOnline ? "Online" : "Offline")</dd>
-                        </div>
-                        <div class="home-hero-stat @(_pending > 0 ? "has-pending" : "")">
-                            <dt>Queue</dt>
-                            <dd>@_pending</dd>
-                        </div>
-                    </dl>
+        <section class="field-progress" aria-label="Field progress">
+            <div class="field-section-head">
+                <div>
+                    <h2>Outreach progress</h2>
+                    <p>@_progressSubtitle</p>
+                </div>
+            </div>
 
-                    @if (Cache.Cached?.ActivePrimaryProgram is { } program)
-                    {
-                        <div class="home-hero-status">
-                            <i class="bi bi-megaphone-fill"></i>
-                            @program.Name (@program.OutreachCode)
+            <div class="field-progress-card">
+                <div class="field-progress-ring-wrap">
+                    <div class="field-progress-ring" style="@RingStyle" role="img" aria-label="@RingAria">
+                        <div class="field-progress-ring-hole">
+                            <span class="field-progress-ring-value">@_synced</span>
+                            <span class="field-progress-ring-label">synced</span>
                         </div>
-                    }
-                    else if (Cache.Cached is null)
+                    </div>
+                    <ul class="field-progress-legend">
+                        <li><span class="swatch is-synced"></span>Synced <strong>@_synced</strong></li>
+                        <li><span class="swatch is-pending"></span>Pending <strong>@_pendingOutreach</strong></li>
+                        <li><span class="swatch is-failed"></span>Failed <strong>@_failed</strong></li>
+                    </ul>
+                </div>
+
+                <div class="field-progress-stations" aria-label="By station">
+                    @if (_byType.Count == 0)
                     {
-                        <div class="home-hero-status">
-                            <i class="bi bi-exclamation-circle-fill"></i>
-                            Settings not cached yet — refresh while online.
-                        </div>
+                        <p class="field-progress-empty">No captures for this outreach yet. Register or open a station to begin.</p>
                     }
                     else
                     {
-                        <div class="home-hero-status">
-                            <i class="bi bi-info-circle-fill"></i>
-                            No active primary outreach program.
-                        </div>
+                        <ul class="field-progress-station-list">
+                            @foreach (var (row, index) in _byType.Select((r, i) => (r, i)))
+                            {
+                                <li class="field-progress-station tone-@row.Tone" style="--i: @index">
+                                    <span class="field-progress-station-rail" aria-hidden="true"></span>
+                                    <span class="field-progress-station-icon" aria-hidden="true">
+                                        <i class="bi @row.Icon"></i>
+                                    </span>
+                                    <span class="field-progress-station-label">@row.Label</span>
+                                    <span class="field-progress-station-count">@row.Count</span>
+                                </li>
+                            }
+                        </ul>
                     }
-
-                    <div class="home-hero-meta">
-                        @if (!string.IsNullOrWhiteSpace(Cache.Cached?.FacilityName))
-                        {
-                            <span><i class="bi bi-hospital me-1"></i>@Cache.Cached.FacilityName</span>
-                        }
-                        <span><i class="bi bi-calendar3 me-1"></i>@DateTime.Now.ToString("dddd, d MMM yyyy")</span>
-                    </div>
-                </aside>
+                </div>
             </div>
-        </div>
+        </section>
 
-        <div class="home-modules-section mt-2">
-            <div class="home-modules-header mb-3">
-                <h2 class="h5 mb-1">Field modules</h2>
-                <p class="text-muted mb-0">Same MedReach branding as the hospital web app — optimized for offline tablets.</p>
+        <section aria-label="Clinical stations">
+            <div class="field-section-head">
+                <div>
+                    <h2>Clinical stations</h2>
+                    <p>Only the stations assigned to your role.</p>
+                </div>
             </div>
 
-            <div class="home-module-grid">
-                <a class="home-module-card" href="register">
-                    <span class="card-icon"><i class="bi bi-person-plus"></i></span>
-                    <h2>Outreach registration</h2>
-                    <p>Register patients for the active care program.</p>
-                </a>
-                <a class="home-module-card" href="patients">
-                    <span class="card-icon"><i class="bi bi-people"></i></span>
-                    <h2>Local patients</h2>
-                    <p>Pick patients already on this tablet for clinical steps.</p>
-                </a>
-                <a class="home-module-card" href="secondary">
-                    <span class="card-icon"><i class="bi bi-capsule-pill"></i></span>
-                    <h2>Secondary outreach</h2>
-                    <p>Deworming / ITN registration-only programs.</p>
-                </a>
-                <a class="home-module-card" href="triage">
-                    <span class="card-icon"><i class="bi bi-clipboard2-pulse"></i></span>
-                    <h2>Triage</h2>
-                    <p>Vitals and risk flags.</p>
-                </a>
-                <a class="home-module-card" href="laboratory">
-                    <span class="card-icon"><i class="bi bi-eyedropper"></i></span>
-                    <h2>Laboratory</h2>
-                    <p>Field tests with cached result catalogs.</p>
-                </a>
-                <a class="home-module-card" href="consultation">
-                    <span class="card-icon"><i class="bi bi-stethoscope"></i></span>
-                    <h2>Consultation</h2>
-                    <p>Diagnoses and treatments offline.</p>
-                </a>
-                <a class="home-module-card" href="pharmacy">
-                    <span class="card-icon"><i class="bi bi-capsule"></i></span>
-                    <h2>Pharmacy</h2>
-                    <p>Prescribe and dispense common drugs.</p>
-                </a>
-                <a class="home-module-card" href="dental">
-                    <span class="card-icon"><i class="bi bi-emoji-smile"></i></span>
-                    <h2>Dental</h2>
-                    <p>Dental secondary outreach visits.</p>
-                </a>
-                <a class="home-module-card" href="eye">
-                    <span class="card-icon"><i class="bi bi-eye"></i></span>
-                    <h2>Eye clinic</h2>
-                    <p>Optometry secondary outreach visits.</p>
-                </a>
-                <a class="home-module-card" href="sync">
-                    <span class="card-icon"><i class="bi bi-cloud-check"></i></span>
-                    <h2>Sync queue</h2>
-                    <p>Push pending records; export for troubleshooting.</p>
-                </a>
+            <div class="field-module-grid">
+                @if (Auth.HasModule("Triage"))
+                {
+                    <a class="field-module" href="triage">
+                        <span class="field-module-icon"><i class="bi bi-activity"></i></span>
+                        <h3>Triage</h3>
+                        <p>Vitals and risk flags in the field.</p>
+                    </a>
+                }
+                @if (Auth.HasModule("Laboratory"))
+                {
+                    <a class="field-module" href="laboratory">
+                        <span class="field-module-icon"><i class="bi bi-eyedropper"></i></span>
+                        <h3>Laboratory</h3>
+                        <p>Point-of-care tests with cached catalogs.</p>
+                    </a>
+                }
+                @if (Auth.HasModule("Consultations"))
+                {
+                    <a class="field-module" href="consultation">
+                        <span class="field-module-icon"><i class="bi bi-clipboard2-pulse"></i></span>
+                        <h3>Consultation</h3>
+                        <p>Diagnoses and treatments offline.</p>
+                    </a>
+                }
+                @if (Auth.HasModule("Pharmacy"))
+                {
+                    <a class="field-module" href="pharmacy">
+                        <span class="field-module-icon"><i class="bi bi-capsule"></i></span>
+                        <h3>Pharmacy</h3>
+                        <p>Prescribe and dispense common medicines.</p>
+                    </a>
+                }
+                @if (Auth.HasModule("Dental"))
+                {
+                    <a class="field-module" href="dental">
+                        <span class="field-module-icon"><i class="bi bi-emoji-smile"></i></span>
+                        <h3>Dental</h3>
+                        <p>Dental clinic visits during outreach.</p>
+                    </a>
+                }
+                @if (Auth.HasAnyModule("Optometrists", "Ophthalmologists"))
+                {
+                    <a class="field-module" href="eye">
+                        <span class="field-module-icon"><i class="bi bi-eye"></i></span>
+                        <h3>Optometry</h3>
+                        <p>Eye Check outreach · acuity, diagnosis, treatment.</p>
+                    </a>
+                }
             </div>
-
-            <div class="mt-3 d-flex flex-wrap gap-2">
-                <button class="btn btn-primary" type="button" disabled="@_busy" @onclick="RefreshAsync">
-                    <i class="bi bi-arrow-repeat me-1"></i> Refresh settings
-                </button>
-                <a class="btn btn-outline-primary" href="sync"><i class="bi bi-list-check me-1"></i> Open queue</a>
-            </div>
-        </div>
+        </section>
     </div>
 }
 
 @code {
+    private static readonly TimeSpan AutoRefreshInterval = TimeSpan.FromMinutes(3);
+
     private int _pending;
+    private int _pendingOutreach;
+    private int _synced;
+    private int _failed;
+    private int _total;
+    private string _progressSubtitle = "Captured on this tablet";
+    private List<ProgressRow> _byType = [];
     private bool _busy;
+    private PeriodicTimer? _timer;
+    private CancellationTokenSource? _cts;
+    private Task? _autoRefreshTask;
+
+    private string RingStyle
+    {
+        get
+        {
+            if (_total <= 0)
+            {
+                return "background: conic-gradient(#e8eee9 0 100%);";
+            }
+
+            var synced = 100.0 * _synced / _total;
+            var pending = 100.0 * _pendingOutreach / _total;
+            var a = synced;
+            var b = a + pending;
+            return $"background: conic-gradient(#0b8f4e 0 {a:0.##}%, #d97706 {a:0.##}% {b:0.##}%, #c93b3b {b:0.##}% 100%);";
+        }
+    }
+
+    private string RingAria =>
+        _total == 0
+            ? "No captures for this outreach"
+            : $"{_synced} synced, {_pendingOutreach} pending, {_failed} failed of {_total} for this outreach";
 
     protected override async Task OnInitializedAsync()
     {
         if (!Auth.IsAuthenticated)
         {
+            Nav.NavigateTo("login");
             return;
         }
 
-        await RefreshCountsAsync();
         Connectivity.Changed += OnConn;
+
+        if (Connectivity.IsOnline)
+        {
+            // Pick up role module grants (Optometry, etc.) without forcing sign-out.
+            await Api.RefreshSessionAsync();
+            await RefreshSettingsQuietAsync();
+        }
+
+        await RefreshCountsAsync();
+
+        _cts = new CancellationTokenSource();
+        _timer = new PeriodicTimer(AutoRefreshInterval);
+        _autoRefreshTask = RunAutoRefreshAsync(_cts.Token);
+    }
+
+    private async Task RunAutoRefreshAsync(CancellationToken ct)
+    {
+        try
+        {
+            while (_timer is not null && await _timer.WaitForNextTickAsync(ct))
+            {
+                if (!Auth.IsAuthenticated || !Connectivity.IsOnline || _busy)
+                {
+                    continue;
+                }
+
+                await InvokeAsync(RefreshSettingsQuietAsync);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Expected on dispose.
+        }
     }
 
     private void OnConn() => InvokeAsync(async () =>
@@ -188,6 +262,7 @@ else
         StateHasChanged();
         if (Connectivity.IsOnline && Auth.IsAuthenticated)
         {
+            await RefreshSettingsQuietAsync();
             var result = await SyncOrch.PushQueueAsync();
             NotifySync(result);
             await RefreshCountsAsync();
@@ -195,27 +270,138 @@ else
         }
     });
 
-    public void Dispose() => Connectivity.Changed -= OnConn;
-
     private async Task RefreshCountsAsync()
     {
         var all = await Queue.GetAllAsync();
-        _pending = all.Count(x => string.Equals(x.Status, "pending", StringComparison.OrdinalIgnoreCase));
+        _pending = all.Count(x => StatusIs(x, "pending"));
+
+        var program = Cache.Cached?.ActivePrimaryProgram;
+        List<QueueItem> outreachItems = all;
+
+        // Prefer captures inside the active program window; if that filters everything
+        // out (bad/missing dates, demo data, clock skew), fall back to the full tablet queue.
+        if (program is not null && program.StartDate != default && program.EndDate != default)
+        {
+            var start = program.StartDate.Date;
+            var end = program.EndDate.Date;
+            if (end < start)
+            {
+                (start, end) = (end, start);
+            }
+
+            var inWindow = all.Where(x =>
+            {
+                var captured = x.CapturedAtUtc == default
+                    ? DateTime.Today
+                    : (x.CapturedAtUtc.Kind == DateTimeKind.Utc
+                        ? x.CapturedAtUtc.ToLocalTime()
+                        : x.CapturedAtUtc).Date;
+                return captured >= start && captured <= end;
+            }).ToList();
+
+            if (inWindow.Count > 0 || all.Count == 0)
+            {
+                outreachItems = inWindow;
+            }
+        }
+
+        _total = outreachItems.Count;
+        _synced = outreachItems.Count(x => StatusIs(x, "synced"));
+        _pendingOutreach = outreachItems.Count(x => StatusIs(x, "pending"));
+        _failed = outreachItems.Count(x => StatusIs(x, "failed"));
+
+        if (program is not null)
+        {
+            _progressSubtitle = $"{program.Name} · {_total} on this tablet";
+        }
+        else
+        {
+            _progressSubtitle = $"This tablet · {_total} total";
+        }
+
+        var total = Math.Max(1, outreachItems.Count);
+
+        _byType = outreachItems
+            .GroupBy(x => NormalizeType(x.Type))
+            .Select(g => new ProgressRow(
+                LabelForType(g.Key),
+                IconForType(g.Key),
+                g.Count(),
+                Math.Round(100.0 * g.Count() / total, 1),
+                ToneForType(g.Key)))
+            .OrderByDescending(r => r.Count)
+            .ThenBy(r => r.Label)
+            .ToList();
     }
 
-    private async Task RefreshAsync()
+    private static bool StatusIs(QueueItem item, string status) =>
+        string.Equals(item.Status, status, StringComparison.OrdinalIgnoreCase);
+
+    private static string NormalizeType(string? type) =>
+        string.IsNullOrWhiteSpace(type) ? "other" : type.Trim().ToLowerInvariant();
+
+    private static string LabelForType(string type) => type switch
     {
-        _busy = true;
+        "patient" => "Register",
+        "triage" => "Triage",
+        "laboratory" => "Laboratory",
+        "consultation" => "Consultation",
+        "pharmacy" => "Pharmacy",
+        "dental" => "Dental",
+        "eye" => "Optometry",
+        "secondary" => "Secondary",
+        _ => type
+    };
+
+    private static string IconForType(string type) => type switch
+    {
+        "patient" => "bi-person-vcard",
+        "triage" => "bi-activity",
+        "laboratory" => "bi-eyedropper",
+        "consultation" => "bi-clipboard2-pulse",
+        "pharmacy" => "bi-capsule",
+        "dental" => "bi-emoji-smile",
+        "eye" => "bi-eye",
+        "secondary" => "bi-clipboard-check",
+        _ => "bi-journal-text"
+    };
+
+    private static string ToneForType(string type) => type switch
+    {
+        "patient" => "register",
+        "triage" => "triage",
+        "laboratory" => "lab",
+        "consultation" => "consult",
+        "pharmacy" => "pharmacy",
+        "dental" => "dental",
+        "eye" => "eye",
+        "secondary" => "secondary",
+        _ => "other"
+    };
+
+    private sealed record ProgressRow(string Label, string Icon, int Count, double SharePct, string Tone);
+
+    private async Task RefreshSettingsQuietAsync()
+    {
+        if (!Connectivity.IsOnline || !Auth.IsAuthenticated)
+        {
+            return;
+        }
+
         try
         {
             var result = await SyncOrch.PullConfigAsync();
-            if (result.Ok) Notifications.ShowSuccess(result.Message);
-            else Notifications.ShowWarning(result.Message);
+            if (!result.Ok)
+            {
+                Notifications.ShowWarning(result.Message);
+            }
+
             await RefreshCountsAsync();
+            StateHasChanged();
         }
-        finally
+        catch
         {
-            _busy = false;
+            // Keep quiet on background refresh failures; next tick will retry.
         }
     }
 
@@ -238,5 +424,25 @@ else
     {
         if (result.Failed > 0) Notifications.ShowWarning(result.Message);
         else Notifications.ShowSuccess(result.Message);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Connectivity.Changed -= OnConn;
+
+        if (_cts is not null)
+        {
+            await _cts.CancelAsync();
+            _cts.Dispose();
+            _cts = null;
+        }
+
+        _timer?.Dispose();
+        _timer = null;
+
+        if (_autoRefreshTask is not null)
+        {
+            try { await _autoRefreshTask; } catch { /* ignore */ }
+        }
     }
 }

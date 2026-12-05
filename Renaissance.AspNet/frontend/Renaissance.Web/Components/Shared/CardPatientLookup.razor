@@ -1,0 +1,113 @@
+@inject RenaissanceApiClient Api
+
+<div class="card-lookup-panel @CssClass">
+    <div class="row g-2 align-items-end">
+        <div class="col">
+            <label class="form-label mb-1" for="@_inputId">
+                <i class="bi bi-upc-scan me-1"></i>@Label
+            </label>
+            <input id="@_inputId"
+                   class="form-control text-uppercase"
+                   @bind="_code"
+                   @bind:event="oninput"
+                   @onkeydown="OnKeyDown"
+                   placeholder="@Placeholder" />
+        </div>
+        <div class="col-auto">
+            <button class="btn btn-outline-primary" type="button" disabled="@_busy" @onclick="LookupAsync">
+                @if (_busy)
+                {
+                    <span class="spinner-border spinner-border-sm me-1"></span>
+                }
+                else
+                {
+                    <i class="bi bi-search me-1"></i>
+                }
+                Look up
+            </button>
+        </div>
+    </div>
+
+    @if (_result is not null)
+    {
+        <div class="card-lookup-result mt-2 @(_result.Found ? "is-found" : "is-miss")">
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <strong>@(_result.PatientIdCode ?? _code)</strong>
+                @if (_result.Found && _result.IsRegistered && _result.PatientId.HasValue)
+                {
+                    <span class="badge text-bg-success">Registered</span>
+                    <span class="text-muted">@(_result.PatientName)</span>
+                    <a class="btn btn-sm btn-primary ms-auto" href="@($"{OpenHrefPrefix}/{_result.PatientId}")">@OpenLabel</a>
+                }
+                else if (_result.Found && _result.TagStatus == ProgramPatientIdStatus.Available)
+                {
+                    <span class="badge text-bg-info">Unused card</span>
+                    <span class="text-muted">Patient ID will be @_result.PatientIdCode</span>
+                }
+                else
+                {
+                    <span class="text-muted">@_result.Message</span>
+                }
+            </div>
+            @if (_result.Found && !string.IsNullOrWhiteSpace(_result.Message) && _result.IsRegistered)
+            {
+                <div class="small text-muted mt-1">@_result.Message</div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private readonly string _inputId = $"card-lookup-{Guid.NewGuid():N}";
+
+    [Parameter]
+    public string Label { get; set; } = "Card / patient ID";
+
+    [Parameter]
+    public string Placeholder { get; set; } = "e.g. URUK-0042";
+
+    [Parameter]
+    public string OpenHrefPrefix { get; set; } = "/patients/details";
+
+    [Parameter]
+    public string OpenLabel { get; set; } = "Open patient";
+
+    [Parameter]
+    public string CssClass { get; set; } = string.Empty;
+
+    [Parameter]
+    public EventCallback<ResolveProgramIdResult> OnResolved { get; set; }
+
+    private string? _code;
+    private bool _busy;
+    private ResolveProgramIdResult? _result;
+
+    private async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await LookupAsync();
+        }
+    }
+
+    private async Task LookupAsync()
+    {
+        _busy = true;
+        try
+        {
+            _result = await Api.ResolveProgramPatientIdAsync(_code ?? string.Empty);
+            if (OnResolved.HasDelegate && _result is not null)
+            {
+                await OnResolved.InvokeAsync(_result);
+            }
+        }
+        catch (Exception ex)
+        {
+            _result = new ResolveProgramIdResult { Found = false, Message = ex.Message };
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

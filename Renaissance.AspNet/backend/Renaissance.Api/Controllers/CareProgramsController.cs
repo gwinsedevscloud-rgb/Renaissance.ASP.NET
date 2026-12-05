@@ -131,6 +131,29 @@ public class CareProgramsController : ControllerBase
         }
     }
 
+    /// <summary>Enable pre-printed queue tags (max 500) on a program, including while Active.</summary>
+    [HttpPost("{id:guid}/setup-queue-tags")]
+    [RequireModule(AppModule.CarePrograms)]
+    public async Task<ActionResult<CareProgramDto>> SetupQueueTags(
+        Guid id,
+        [FromBody] SetupQueueTagsRequest? request,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var result = await _programs.SetupQueueTagsAsync(
+                id,
+                request ?? new SetupQueueTagsRequest(),
+                User.Identity?.Name ?? "admin",
+                cancellationToken);
+            return result is null ? NotFound() : Ok(result);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
     [HttpGet("{id:guid}/patient-ids")]
     [RequireModule(AppModule.CarePrograms)]
     public async Task<ActionResult<List<ProgramPatientIdDto>>> GetPatientIds(
@@ -145,6 +168,14 @@ public class CareProgramsController : ControllerBase
         [FromBody] ValidateProgramIdRequest request,
         CancellationToken cancellationToken)
         => Ok(await _programs.ValidatePatientIdAsync(request, cancellationToken));
+
+    /// <summary>Look up a printed card / patient ID at any stage of the visit.</summary>
+    [HttpPost("resolve-id")]
+    [Authorize]
+    public async Task<ActionResult<ResolveProgramIdResult>> ResolveId(
+        [FromBody] ValidateProgramIdRequest request,
+        CancellationToken cancellationToken)
+        => Ok(await _programs.ResolvePatientIdAsync(request, cancellationToken));
 
     [HttpPost("register-patient")]
     [RequireModule(AppModule.Clients)]

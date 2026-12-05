@@ -2,19 +2,15 @@
 @using MedReach.Field.Models
 @using MedReach.Field.Services
 @inject AuthSessionService Auth
+@inject NavigationManager Nav
 @inject OutreachCacheService Cache
 @inject FieldQueueService Queue
 @inject NotificationService Notifications
 
 <PageTitle>Outreach registration - MedReach</PageTitle>
 
-<div class="client-form-page">
-    <StationHeader Title="Outreach registration" Subtitle="Saved on this tablet first · syncs when online" Icon="bi-person-vcard" />
-
-    <div class="field-hint">
-        <i class="bi bi-info-circle-fill"></i>
-        <span>Same MedReach registration flow as the hospital web app — works offline for community tablets.</span>
-    </div>
+<div class="field-register">
+    <StationHeader Title="Register patient" Subtitle="Saved on this tablet · syncs when online" Icon="bi-person-vcard" />
 
     @if (!Auth.IsAuthenticated)
     {
@@ -29,77 +25,130 @@
     }
     else
     {
-        <div class="client-form-layout">
-            <aside class="client-form-aside">
+        <div class="field-register-layout">
+            <aside class="field-register-aside" aria-label="Registration context">
                 @if (Cache.Cached.ActivePrimaryProgram.PatientIdMode == FieldPatientIdMode.PreGenerated)
                 {
-                    <div class="client-number-card">
-                        <div class="client-number-card-icon"><i class="bi bi-upc-scan"></i></div>
-                        <div class="client-number-label">Pre-printed patient ID</div>
-                        <div class="client-number-value">@(string.IsNullOrWhiteSpace(_form.ProgramPatientIdCode) ? "Enter card ID" : _form.ProgramPatientIdCode)</div>
-                        <p class="client-number-hint">Must match a pre-generated ID for this program</p>
+                    <div class="field-register-meta @(_overflowNoCard ? "is-overflow" : null)">
+                        <span class="field-register-meta-icon" aria-hidden="true">
+                            <i class="bi @(_overflowNoCard ? "bi-arrow-repeat" : "bi-upc-scan")"></i>
+                        </span>
+                        <div class="field-register-meta-copy">
+                            <span class="field-register-meta-label">@(_overflowNoCard ? "Overflow patient ID" : "Queue tag / patient ID")</span>
+                            <strong class="field-register-meta-value">
+                                @(_overflowNoCard
+                                    ? "Auto next"
+                                    : string.IsNullOrWhiteSpace(_form.ProgramPatientIdCode) ? "Enter card ID" : _form.ProgramPatientIdCode)
+                            </strong>
+                            <span class="field-register-meta-hint">
+                                @(_overflowNoCard
+                                    ? "No printed card — ID continues after the last tag on sync"
+                                    : $"{Cache.Cached.ActivePrimaryProgram.AvailableIdCount} tag(s) left in cache")
+                            </span>
+                        </div>
                     </div>
                 }
                 else
                 {
-                    <div class="client-number-card">
-                        <div class="client-number-label">Patient ID mode</div>
-                        <div class="client-number-value">Auto serial</div>
-                        <p class="client-number-hint">ID assigned on hospital sync</p>
+                    <div class="field-register-meta">
+                        <span class="field-register-meta-icon" aria-hidden="true">
+                            <i class="bi bi-hash"></i>
+                        </span>
+                        <div class="field-register-meta-copy">
+                            <span class="field-register-meta-label">Patient ID mode</span>
+                            <strong class="field-register-meta-value">Auto serial</strong>
+                            <span class="field-register-meta-hint">ID assigned on hospital sync</span>
+                        </div>
                     </div>
                 }
 
-                <div class="form-help-card">
-                    <i class="bi bi-signpost-split"></i>
-                    <p>Program: <strong>@Cache.Cached.ActivePrimaryProgram.Name</strong> (@Cache.Cached.ActivePrimaryProgram.OutreachCode)</p>
+                <div class="field-register-program">
+                    <i class="bi bi-megaphone" aria-hidden="true"></i>
+                    <div>
+                        <span class="field-register-program-label">Program</span>
+                        <strong>@Cache.Cached.ActivePrimaryProgram.Name</strong>
+                        <span class="field-register-program-code">@Cache.Cached.ActivePrimaryProgram.OutreachCode</span>
+                    </div>
                 </div>
             </aside>
 
-            <div class="client-form-main">
-                <EditForm Model="_form" OnValidSubmit="SaveAsync" class="form-card form-card-create">
-                    @if (Cache.Cached.ActivePrimaryProgram.PatientIdMode == FieldPatientIdMode.PreGenerated)
-                    {
-                        <div class="form-section">
-                            <div class="form-section-header">
-                                <span class="section-icon feature-icon-teal"><i class="bi bi-upc-scan"></i></span>
-                                <h3>Verify patient card</h3>
-                            </div>
-                            <label class="form-label">Card ID</label>
-                            <InputText class="form-control text-uppercase" @bind-Value="_form.ProgramPatientIdCode" />
-                        </div>
-                    }
+            <EditForm Model="_form" OnValidSubmit="SaveAsync" class="field-register-form">
+                @if (Cache.Cached.ActivePrimaryProgram.PatientIdMode == FieldPatientIdMode.PreGenerated)
+                {
+                    <section class="field-register-section">
+                        <header class="field-register-section-head">
+                            <span class="field-register-section-icon" aria-hidden="true"><i class="bi bi-upc-scan"></i></span>
+                            <h2>Patient queue card</h2>
+                        </header>
 
-                    <div class="form-section">
-                        <div class="form-section-header">
-                            <span class="section-icon feature-icon-teal"><i class="bi bi-person"></i></span>
-                            <h3>Patient details</h3>
-                        </div>
-                        <div class="row g-3">
-                            <div class="col-md-4">
-                                <label class="form-label">Sex *</label>
+                        <label class="field-check">
+                            <input type="checkbox" @bind="_overflowNoCard" />
+                            <span>Patient has no printed card (continue from last ID)</span>
+                        </label>
+
+                        @if (!_overflowNoCard)
+                        {
+                            <label class="field-field">
+                                <span class="field-field-label">Card / tag number *</span>
+                                <span class="field-input">
+                                    <i class="bi bi-upc" aria-hidden="true"></i>
+                                    <InputText class="form-control text-uppercase" @bind-Value="_form.ProgramPatientIdCode" placeholder="e.g. URUK-0042" />
+                                </span>
+                            </label>
+                        }
+                    </section>
+                }
+
+                <section class="field-register-section">
+                    <header class="field-register-section-head">
+                        <span class="field-register-section-icon" aria-hidden="true"><i class="bi bi-person"></i></span>
+                        <h2>Patient details</h2>
+                    </header>
+
+                    <div class="field-register-grid">
+                        <label class="field-field">
+                            <span class="field-field-label">Sex *</span>
+                            <span class="field-input">
+                                <i class="bi bi-gender-ambiguous" aria-hidden="true"></i>
                                 <InputSelect class="form-select" @bind-Value="_form.Sex">
                                     <option value="">Select</option>
                                     <option value="Male">Male</option>
                                     <option value="Female">Female</option>
                                 </InputSelect>
-                            </div>
-                            <div class="col-md-4">
-                                <label class="form-label">Age *</label>
+                            </span>
+                        </label>
+
+                        <label class="field-field">
+                            <span class="field-field-label">Age *</span>
+                            <span class="field-input">
+                                <i class="bi bi-calendar3" aria-hidden="true"></i>
                                 <InputNumber class="form-control" @bind-Value="_form.Age" />
-                            </div>
-                            <div class="col-md-4">
-                                <label class="form-label">Age unit *</label>
+                            </span>
+                        </label>
+
+                        <label class="field-field">
+                            <span class="field-field-label">Age unit *</span>
+                            <span class="field-input">
+                                <i class="bi bi-hourglass-split" aria-hidden="true"></i>
                                 <InputSelect class="form-select" @bind-Value="_form.AgeUnit">
                                     <option value="Years">Years</option>
                                     <option value="Months">Months</option>
                                 </InputSelect>
-                            </div>
-                            <div class="col-md-4">
-                                <label class="form-label">Phone number</label>
-                                <InputText class="form-control" @bind-Value="_form.PhoneNumber" />
-                            </div>
-                            <div class="col-md-4">
-                                <label class="form-label">Marital status</label>
+                            </span>
+                        </label>
+
+                        <label class="field-field">
+                            <span class="field-field-label">Phone number</span>
+                            <span class="field-input">
+                                <i class="bi bi-telephone" aria-hidden="true"></i>
+                                <InputText class="form-control" @bind-Value="_form.PhoneNumber" placeholder="Optional" inputmode="tel" />
+                            </span>
+                        </label>
+
+                        <label class="field-field">
+                            <span class="field-field-label">Marital status</span>
+                            <span class="field-input">
+                                <i class="bi bi-heart" aria-hidden="true"></i>
                                 <InputSelect class="form-select" @bind-Value="_form.MaritalStatus">
                                     <option value="">Select</option>
                                     <option value="Single">Single</option>
@@ -107,41 +156,64 @@
                                     <option value="Cohabiting">Cohabiting</option>
                                     <option value="Divorced/Separated">Divorced/Separated</option>
                                 </InputSelect>
-                            </div>
-                            <div class="col-md-4">
-                                <label class="form-label">Tribe</label>
-                                <InputText class="form-control" @bind-Value="_form.Tribe" placeholder="e.g. Hausa, Yoruba, Igbo, Fulani, Ijaw, Kanuri, Ibibio, Tiv, Edo, Nupe…" />
-                            </div>
-                            <div class="col-md-4">
-                                <label class="form-label">Religion</label>
+                            </span>
+                        </label>
+
+                        <label class="field-field">
+                            <span class="field-field-label">Tribe</span>
+                            <span class="field-input">
+                                <i class="bi bi-people" aria-hidden="true"></i>
+                                <InputText class="form-control" @bind-Value="_form.Tribe" placeholder="e.g. Hausa, Yoruba, Igbo…" />
+                            </span>
+                        </label>
+
+                        <label class="field-field">
+                            <span class="field-field-label">Religion</span>
+                            <span class="field-input">
+                                <i class="bi bi-brightness-alt-high" aria-hidden="true"></i>
                                 <InputSelect class="form-select" @bind-Value="_form.Religion">
                                     <option value="">Select</option>
                                     <option value="Christian">Christian</option>
                                     <option value="Islam">Islam</option>
                                     <option value="Trad">Trad</option>
                                 </InputSelect>
-                            </div>
-                            <div class="col-md-4">
-                                <label class="form-label">Occupation</label>
+                            </span>
+                        </label>
+
+                        <label class="field-field">
+                            <span class="field-field-label">Occupation</span>
+                            <span class="field-input">
+                                <i class="bi bi-briefcase" aria-hidden="true"></i>
                                 <InputSelect class="form-select" @bind-Value="_form.Occupation">
                                     <option value="">Select</option>
                                     <option value="Employed">Employed</option>
                                     <option value="Self-employed">Self-employed</option>
                                     <option value="Unemployed">Unemployed</option>
                                 </InputSelect>
-                            </div>
-                            <div class="col-md-8">
-                                <label class="form-label">Address</label>
-                                <InputText class="form-control" @bind-Value="_form.Address" />
-                            </div>
-                        </div>
-                    </div>
+                            </span>
+                        </label>
 
-                    <FormActions SaveLabel="Save offline" SaveIcon="bi-person-plus" Saving="_busy" CancelHref="">
-                        <a class="btn btn-outline-primary" href="sync"><i class="bi bi-cloud-arrow-up me-1"></i> View queue</a>
-                    </FormActions>
-                </EditForm>
-            </div>
+                        <label class="field-field field-field-wide">
+                            <span class="field-field-label">Address</span>
+                            <span class="field-input">
+                                <i class="bi bi-geo-alt" aria-hidden="true"></i>
+                                <InputText class="form-control" @bind-Value="_form.Address" placeholder="Community / street / landmark" />
+                            </span>
+                        </label>
+                    </div>
+                </section>
+
+                <div class="field-register-actions">
+                    <button class="field-btn field-btn-primary" type="submit" disabled="@_busy">
+                        <i class="bi bi-person-plus" aria-hidden="true"></i>
+                        @(_busy ? "Saving…" : "Save offline")
+                    </button>
+                    <a class="field-btn field-btn-ghost" href="sync">
+                        <i class="bi bi-cloud-arrow-up" aria-hidden="true"></i>
+                        View queue
+                    </a>
+                </div>
+            </EditForm>
         </div>
     }
 </div>
@@ -149,6 +221,21 @@
 @code {
     private readonly FieldPendingPatientDto _form = new() { AgeUnit = "Years", Age = 1 };
     private bool _busy;
+    private bool _overflowNoCard;
+
+    protected override void OnInitialized()
+    {
+        if (!ModuleGate.AllowOrRedirect(Auth, Nav, "Clients", "CarePrograms"))
+        {
+            return;
+        }
+
+        var program = Cache.Cached?.ActivePrimaryProgram;
+        if (program?.PatientIdMode == FieldPatientIdMode.PreGenerated && program.AvailableIdCount <= 0)
+        {
+            _overflowNoCard = true;
+        }
+    }
 
     private async Task SaveAsync()
     {
@@ -165,20 +252,27 @@
             return;
         }
 
-        if (program.PatientIdMode == FieldPatientIdMode.PreGenerated && string.IsNullOrWhiteSpace(_form.ProgramPatientIdCode))
+        if (program.PatientIdMode == FieldPatientIdMode.PreGenerated
+            && !_overflowNoCard
+            && string.IsNullOrWhiteSpace(_form.ProgramPatientIdCode))
         {
-            Notifications.ShowError("Enter the pre-printed patient ID.");
+            Notifications.ShowError("Enter the queue card number, or tick “no printed card”.");
             return;
         }
 
         _busy = true;
         try
         {
+            if (_overflowNoCard)
+            {
+                _form.ProgramPatientIdCode = null;
+            }
+
             _form.ClientRecordId = Guid.NewGuid();
             _form.CapturedAtUtc = DateTime.UtcNow;
             _form.CareProgramId = program.Id;
             // Final name is set on sync as "Patient {Patient ID}". Use ID when known for the local queue label.
-            var idHint = program.PatientIdMode == FieldPatientIdMode.PreGenerated
+            var idHint = program.PatientIdMode == FieldPatientIdMode.PreGenerated && !_overflowNoCard
                 ? _form.ProgramPatientIdCode!.Trim().ToUpperInvariant()
                 : "pending";
             _form.FullName = $"Patient {idHint}";

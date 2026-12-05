@@ -1,7 +1,8 @@
-@page "/dental"
+﻿@page "/dental"
 @using MedReach.Field.Models
 @using MedReach.Field.Services
 @inject AuthSessionService Auth
+@inject NavigationManager Nav
 @inject OutreachCacheService Cache
 @inject FieldQueueService Queue
 @inject NotificationService Notifications
@@ -230,6 +231,11 @@
 
     protected override async Task OnInitializedAsync()
     {
+        if (!ModuleGate.AllowOrRedirect(Auth, Nav, "Dental"))
+        {
+            return;
+        }
+
         if (Auth.IsAuthenticated) _patients = await Queue.GetLocalPatientsAsync();
     }
 

@@ -45,22 +45,33 @@
             <aside class="client-form-aside">
                 @if (_requiresPreGeneratedId)
                 {
-                    <div class="client-number-card @(_validated ? "is-verified" : "")">
+                    <div class="client-number-card @(_validated || _overflowNoCard ? "is-verified" : "")">
                         <div class="client-number-card-icon">
-                            <i class="bi @(_validated ? "bi-check-circle-fill" : "bi-upc-scan")"></i>
+                            <i class="bi @(_overflowNoCard ? "bi-arrow-repeat" : _validated ? "bi-check-circle-fill" : "bi-upc-scan")"></i>
                         </div>
-                        <div class="client-number-label">Pre-printed patient ID</div>
+                        <div class="client-number-label">@(_overflowNoCard ? "Overflow patient ID" : "Queue tag / patient ID")</div>
                         <div class="client-number-value">
-                            @(string.IsNullOrWhiteSpace(_request.ProgramPatientIdCode) ? "Enter card ID" : _request.ProgramPatientIdCode)
-                        </div>
-                        <p class="client-number-hint">
-                            @if (_validated)
+                            @if (_overflowNoCard)
                             {
-                                <span><i class="bi bi-check-circle-fill me-1"></i>ID verified</span>
+                                <text>Auto next</text>
                             }
                             else
                             {
-                                <span>Verify the card ID before registering</span>
+                                @(string.IsNullOrWhiteSpace(_request.ProgramPatientIdCode) ? "Enter card ID" : _request.ProgramPatientIdCode)
+                            }
+                        </div>
+                        <p class="client-number-hint">
+                            @if (_overflowNoCard)
+                            {
+                                <span>No printed card — ID continues after the last tag</span>
+                            }
+                            else if (_validated)
+                            {
+                                <span><i class="bi bi-check-circle-fill me-1"></i>Card verified → patient ID @_request.ProgramPatientIdCode</span>
+                            }
+                            else
+                            {
+                                <span>@_availableTags tag(s) left · verify the card before registering</span>
                             }
                         </p>
                     </div>
@@ -98,34 +109,51 @@
 
                     @if (_requiresPreGeneratedId)
                     {
-                        <FormSection Title="Verify patient card" Subtitle="Scan or type the pre-printed ID" Icon="bi-upc-scan">
-                            <div class="row g-3 align-items-end">
-                                <div class="col-md-8">
-                                    <FormLabel Text="Card ID" Icon="bi-upc" Required="true" />
-                                    <div class="form-input-group">
-                                        <span class="form-input-icon"><i class="bi bi-upc-scan"></i></span>
-                                        <InputText class="form-control text-uppercase" @bind-Value="_request.ProgramPatientIdCode" placeholder="e.g. CHO-0001" />
+                        <FormSection Title="Patient queue card" Subtitle="Enter the printed tag number, or register without a card after tags run out" Icon="bi-upc-scan">
+                            <div class="form-check mb-3">
+                                <input class="form-check-input" type="checkbox" id="overflowNoCard" checked="@_overflowNoCard" @onchange="OnOverflowChanged" />
+                                <label class="form-check-label" for="overflowNoCard">
+                                    Patient has no printed card (continue from last ID)
+                                </label>
+                            </div>
+
+                            @if (!_overflowNoCard)
+                            {
+                                <div class="row g-3 align-items-end">
+                                    <div class="col-md-8">
+                                        <FormLabel Text="Card / tag number" Icon="bi-upc" Required="true" />
+                                        <div class="form-input-group">
+                                            <span class="form-input-icon"><i class="bi bi-upc-scan"></i></span>
+                                            <InputText class="form-control text-uppercase" @bind-Value="_request.ProgramPatientIdCode" placeholder="e.g. URUK-0042" />
+                                        </div>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <button class="btn btn-outline-primary w-100" type="button" disabled="@_validating" @onclick="ValidateIdAsync">
+                                            @if (_validating)
+                                            {
+                                                <span class="spinner-border spinner-border-sm me-1"></span>
+                                            }
+                                            else
+                                            {
+                                                <i class="bi bi-shield-check me-1"></i>
+                                            }
+                                            Verify card
+                                        </button>
                                     </div>
                                 </div>
-                                <div class="col-md-4">
-                                    <button class="btn btn-outline-primary w-100" type="button" disabled="@_validating" @onclick="ValidateIdAsync">
-                                        @if (_validating)
-                                        {
-                                            <span class="spinner-border spinner-border-sm me-1"></span>
-                                        }
-                                        else
-                                        {
-                                            <i class="bi bi-shield-check me-1"></i>
-                                        }
-                                        Verify ID
-                                    </button>
-                                </div>
-                            </div>
-                            @if (!string.IsNullOrWhiteSpace(_idMessage))
+                                @if (!string.IsNullOrWhiteSpace(_idMessage))
+                                {
+                                    <div class="outreach-id-message @(_validated ? "is-ok" : "is-bad") mt-2">
+                                        <i class="bi @(_validated ? "bi-check-circle-fill" : "bi-exclamation-triangle-fill")"></i>
+                                        @_idMessage
+                                    </div>
+                                }
+                            }
+                            else
                             {
-                                <div class="outreach-id-message @(_validated ? "is-ok" : "is-bad") mt-2">
-                                    <i class="bi @(_validated ? "bi-check-circle-fill" : "bi-exclamation-triangle-fill")"></i>
-                                    @_idMessage
+                                <div class="alert alert-info mb-0">
+                                    <i class="bi bi-info-circle me-1"></i>
+                                    The system will assign the next patient ID after the printed tag batch (max 500 cards).
                                 </div>
                             }
                         </FormSection>
@@ -231,6 +259,8 @@
     private bool _requiresPreGeneratedId;
     private string? _programName;
     private string? _outreachCode;
+    private int _availableTags;
+    private bool _overflowNoCard;
     private bool _validated;
     private bool _validating;
     private bool _saving;
@@ -252,7 +282,28 @@
         _programName = program?.Name;
         _outreachCode = program?.OutreachCode;
         _requiresPreGeneratedId = program?.PatientIdMode == PatientIdMode.PreGenerated;
-        _validated = !_requiresPreGeneratedId;
+        _availableTags = program?.AvailableIdCount ?? 0;
+        _overflowNoCard = _requiresPreGeneratedId && _availableTags <= 0;
+        _validated = !_requiresPreGeneratedId || _overflowNoCard;
+        if (_overflowNoCard)
+        {
+            _request.ProgramPatientIdCode = null;
+        }
+    }
+
+    private void OnOverflowChanged(ChangeEventArgs e)
+    {
+        _overflowNoCard = e.Value is bool b && b || string.Equals(e.Value?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
+        if (_overflowNoCard)
+        {
+            _request.ProgramPatientIdCode = null;
+            _validated = true;
+            _idMessage = null;
+        }
+        else
+        {
+            _validated = false;
+        }
     }
 
     private async Task ValidateIdAsync()
@@ -264,7 +315,7 @@
             var result = await Api.ValidateProgramPatientIdAsync(_request.ProgramPatientIdCode ?? string.Empty);
             _validated = result.IsValid;
             _idMessage = result.IsValid
-                ? $"Valid ID for {result.ProgramName}"
+                ? $"Card maps to patient ID {result.PatientIdCode ?? _request.ProgramPatientIdCode} ({result.ProgramName})"
                 : result.Message;
             if (result.CareProgramId.HasValue)
             {
@@ -284,9 +335,9 @@
 
     private async Task SaveAsync()
     {
-        if (_requiresPreGeneratedId && !_validated)
+        if (_requiresPreGeneratedId && !_overflowNoCard && !_validated)
         {
-            _error = "Verify the pre-printed patient ID before registering.";
+            _error = "Verify the queue card before registering, or tick “no printed card” for overflow patients.";
             return;
         }
 
@@ -300,10 +351,15 @@
         _error = null;
         try
         {
+            if (_overflowNoCard)
+            {
+                _request.ProgramPatientIdCode = null;
+            }
+
             // Name is assigned server-side as "Patient {Patient ID}".
             _request.FullName = string.Empty;
             var patient = await Api.RegisterOutreachPatientAsync(_request);
-            Notifications.ShowSuccess($"{patient.FullName} registered.");
+            Notifications.ShowSuccess($"{patient.FullName} registered · ID {patient.ClientNumber}.");
             Nav.NavigateTo("/patients");
         }
         catch (Exception ex)

@@ -112,9 +112,10 @@
 
                     @if (_selected.PatientIdMode == PatientIdMode.PreGenerated)
                     {
-                        <FormSection Title="Card ID" Icon="bi-upc-scan">
-                            <FormLabel Text="Pre-printed ID" />
-                            <InputText class="form-control text-uppercase" @bind-Value="_form.ProgramPatientIdCode" />
+                        <FormSection Title="Queue card" Subtitle="Optional after printed tags are finished" Icon="bi-upc-scan">
+                            <FormLabel Text="Card / tag number" />
+                            <InputText class="form-control text-uppercase" @bind-Value="_form.ProgramPatientIdCode" placeholder="Leave blank for overflow ID" />
+                            <div class="form-text">If blank, the next ID after the printed batch is assigned.</div>
                         </FormSection>
                     }
 

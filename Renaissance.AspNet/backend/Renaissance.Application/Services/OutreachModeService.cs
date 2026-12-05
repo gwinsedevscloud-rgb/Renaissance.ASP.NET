@@ -152,6 +152,11 @@ public class OutreachModeService : IOutreachModeService
                 : await _db.Patients.AsNoTracking()
                     .CountAsync(p => !p.Archived && p.TenantId == tenantId && p.CareProgramId == program.Id, cancellationToken);
 
+        var availableIdCount = program.PatientIdMode == PatientIdMode.PreGenerated
+            ? await _db.ProgramPatientIds.AsNoTracking()
+                .CountAsync(x => x.CareProgramId == program.Id && !x.Archived && x.Status == ProgramPatientIdStatus.Available, cancellationToken)
+            : 0;
+
         return new CareProgramSummaryDto
         {
             Id = program.Id,
@@ -164,7 +169,8 @@ public class OutreachModeService : IOutreachModeService
             OutreachCode = program.OutreachCode,
             PatientIdMode = program.PatientIdMode,
             RegisteredCount = registeredCount,
-            BatchSize = program.BatchSize
+            BatchSize = program.BatchSize,
+            AvailableIdCount = availableIdCount
         };
     }
 

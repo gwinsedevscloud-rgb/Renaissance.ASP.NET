@@ -125,6 +125,14 @@ public class GenerateProgramIdsResult
 {
     public int Generated { get; set; }
     public int TotalAvailable { get; set; }
+    public int TotalPrintedTags { get; set; }
+    public int MaxPrintedTags { get; set; } = 500;
+}
+
+public class SetupQueueTagsRequest
+{
+    /// <summary>How many printable queue tags to create (1–500). Default 500.</summary>
+    public int Count { get; set; } = 500;
 }
 
 public class ValidateProgramIdRequest
@@ -139,6 +147,23 @@ public class ValidateProgramIdResult
     public Guid? ProgramPatientIdId { get; set; }
     public Guid? CareProgramId { get; set; }
     public string? ProgramName { get; set; }
+    /// <summary>The patient ID (client number) that this card maps to.</summary>
+    public string? PatientIdCode { get; set; }
+}
+
+public class ResolveProgramIdResult
+{
+    public bool Found { get; set; }
+    public string? Message { get; set; }
+    public string? CardCode { get; set; }
+    /// <summary>Patient ID shown on the card / assigned to the patient (ClientNumber).</summary>
+    public string? PatientIdCode { get; set; }
+    public Guid? PatientId { get; set; }
+    public string? PatientName { get; set; }
+    public ProgramPatientIdStatus? TagStatus { get; set; }
+    public Guid? CareProgramId { get; set; }
+    public string? ProgramName { get; set; }
+    public bool IsRegistered => PatientId.HasValue;
 }
 
 public class RegisterOutreachPatientRequest
@@ -180,6 +205,7 @@ public class CareProgramSummaryDto
     public PatientIdMode PatientIdMode { get; set; }
     public int RegisteredCount { get; set; }
     public int? BatchSize { get; set; }
+    public int AvailableIdCount { get; set; }
     public bool IsClinicLinked => LinkedClinicalModule.HasValue;
 }
 

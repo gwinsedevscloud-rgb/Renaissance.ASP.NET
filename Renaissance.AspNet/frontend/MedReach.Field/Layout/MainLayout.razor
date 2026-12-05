@@ -1,4 +1,4 @@
-﻿@inherits LayoutComponentBase
+@inherits LayoutComponentBase
 @using MedReach.Field.Services
 @inject AuthSessionService Auth
 @inject ConnectivityService Connectivity
@@ -9,10 +9,58 @@
 @inject IJSRuntime JS
 @implements IAsyncDisposable
 
-<div class="ren-app-shell">
+<div class="field-shell">
+    <header class="field-topbar">
+        <a class="field-brand" href="">
+            <span class="field-brand-mark" aria-hidden="true"><i class="bi bi-heart-pulse-fill"></i></span>
+            <span class="field-brand-copy">
+                <span class="field-brand-name">@FacilityName</span>
+                @if (Auth.IsAuthenticated)
+                {
+                    <span class="field-brand-program" title="Active outreach program">@ProgramName</span>
+                }
+            </span>
+        </a>
+
+        <div class="field-top-actions">
+            <span class="field-status @(Connectivity.IsOnline ? null : "is-offline")">
+                <span class="field-status-dot" aria-hidden="true"></span>
+                @(Connectivity.IsOnline ? "Online" : "Offline")
+            </span>
+
+            @if (Auth.IsAuthenticated)
+            {
+                <div class="dropdown">
+                    <button class="field-user-btn dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                        <i class="bi bi-person-circle" aria-hidden="true"></i>
+                        <span class="d-none d-sm-inline">@(Auth.User?.FullName ?? Auth.User?.UserName)</span>
+                    </button>
+                    <ul class="dropdown-menu dropdown-menu-end field-user-menu">
+                        <li class="dropdown-item-text text-muted small">@(Auth.User?.RoleName ?? "Field staff")</li>
+                        <li><hr class="dropdown-divider" /></li>
+                        <li>
+                            <a class="dropdown-item" href="device">
+                                <i class="bi bi-tablet me-2"></i>Device
+                            </a>
+                        </li>
+                        <li>
+                            <button class="dropdown-item" type="button" @onclick="LogoutAsync">
+                                <i class="bi bi-box-arrow-right me-2"></i>Sign out
+                            </button>
+                        </li>
+                    </ul>
+                </div>
+            }
+            else
+            {
+                <a class="field-user-btn" href="login"><i class="bi bi-box-arrow-in-right"></i> Sign in</a>
+            }
+        </div>
+    </header>
+
     @if (_banner is not null)
     {
-        <div class="container pt-3">
+        <div class="field-banner-wrap">
             <div class="alert @_bannerClass field-banner alert-dismissible fade show d-flex align-items-center gap-2" role="alert">
                 <i class="bi @_bannerIcon"></i>
                 <span class="flex-grow-1">@_banner</span>
@@ -21,111 +69,86 @@
         </div>
     }
 
-    <header class="ren-header">
-        <nav class="navbar navbar-expand-lg navbar-dark ren-navbar">
-            <div class="container">
-                <a class="navbar-brand" href="">
-                    <span class="brand-icon"><i class="bi bi-heart-pulse-fill"></i></span>
-                    <span class="brand-text">@FacilityName</span>
-                    <span class="field-badge">Field</span>
-                </a>
-                <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#fieldNav"
-                        aria-controls="fieldNav" aria-expanded="false" aria-label="Toggle navigation">
-                    <span class="navbar-toggler-icon"></span>
-                </button>
-                <div class="collapse navbar-collapse" id="fieldNav">
-                    <ul class="navbar-nav ms-lg-3 me-auto flex-wrap">
-                        <li class="nav-item">
-                            <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
-                                <i class="bi bi-house-door me-1"></i> Home
-                            </NavLink>
-                        </li>
-                        <li class="nav-item">
-                            <NavLink class="nav-link" href="register">
-                                <i class="bi bi-person-vcard me-1"></i> Register
-                            </NavLink>
-                        </li>
-                        <li class="nav-item">
-                            <NavLink class="nav-link" href="patients">
-                                <i class="bi bi-people me-1"></i> Patients
-                            </NavLink>
-                        </li>
-                        <li class="nav-item">
-                            <NavLink class="nav-link" href="secondary">
-                                <i class="bi bi-capsule-pill me-1"></i> Secondary
-                            </NavLink>
-                        </li>
-                        <li class="nav-item dropdown">
-                            <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">
-                                <i class="bi bi-clipboard2-pulse me-1"></i> Clinical
-                            </a>
-                            <ul class="dropdown-menu">
-                                <li><NavLink class="dropdown-item" href="triage"><i class="bi bi-activity me-2"></i>Triage</NavLink></li>
-                                <li><NavLink class="dropdown-item" href="laboratory"><i class="bi bi-eyedropper me-2"></i>Laboratory</NavLink></li>
-                                <li><NavLink class="dropdown-item" href="consultation"><i class="bi bi-stethoscope me-2"></i>Consultation</NavLink></li>
-                                <li><NavLink class="dropdown-item" href="pharmacy"><i class="bi bi-capsule me-2"></i>Pharmacy</NavLink></li>
-                                <li><hr class="dropdown-divider" /></li>
-                                <li><NavLink class="dropdown-item" href="dental"><i class="bi bi-emoji-smile me-2"></i>Dental</NavLink></li>
-                                <li><NavLink class="dropdown-item" href="eye"><i class="bi bi-eye me-2"></i>Eye clinic</NavLink></li>
-                            </ul>
-                        </li>
-                        <li class="nav-item">
-                            <NavLink class="nav-link" href="sync">
-                                <i class="bi bi-cloud-arrow-up me-1"></i> Sync
-                            </NavLink>
-                        </li>
-                        <li class="nav-item">
-                            <NavLink class="nav-link" href="device">
-                                <i class="bi bi-tablet me-1"></i> Device
-                            </NavLink>
-                        </li>
-                    </ul>
-                    <ul class="navbar-nav align-items-center gap-2">
-                        <li class="nav-item">
-                            <span class="field-conn-chip @(Connectivity.IsOnline ? "" : "offline")">
-                                <span class="field-conn-dot"></span>
-                                @(Connectivity.IsOnline ? "Online" : "Offline")
-                            </span>
-                        </li>
-                        @if (Auth.IsAuthenticated)
-                        {
-                            <li class="nav-item dropdown">
-                                <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown">
-                                    <i class="bi bi-person-circle me-1"></i> <span class="ren-user-name">@(Auth.User?.FullName ?? Auth.User?.UserName)</span>
-                                </a>
-                                <ul class="dropdown-menu dropdown-menu-end">
-                                    <li class="dropdown-item-text text-muted small">@(Auth.User?.RoleName ?? "Field staff")</li>
-                                    <li><hr class="dropdown-divider" /></li>
-                                    <li>
-                                        <button class="dropdown-item" type="button" @onclick="LogoutAsync">
-                                            <i class="bi bi-box-arrow-right me-2"></i>Sign out
-                                        </button>
-                                    </li>
-                                </ul>
-                            </li>
-                        }
-                        else
-                        {
-                            <li class="nav-item">
-                                <a class="nav-link" href="login"><i class="bi bi-box-arrow-in-right me-1"></i> Sign in</a>
-                            </li>
-                        }
-                    </ul>
-                </div>
-            </div>
-        </nav>
-    </header>
-
-    <main class="ren-main container">
+    <main class="field-main">
         @Body
     </main>
 
-    <footer class="ren-footer">
-        <div class="container ren-footer-inner">
-            <span class="ren-footer-copy"><i class="bi bi-shield-check me-1"></i> &copy; @DateTime.Now.Year MedReach Clinical Data Collection</span>
-            <span class="ren-footer-tagline"><i class="bi bi-tablet me-1"></i> Field offline PWA</span>
-        </div>
-    </footer>
+    @if (Auth.IsAuthenticated)
+    {
+        <nav class="field-dock" aria-label="Primary">
+            <div class="field-dock-inner">
+                <div class="field-dock-slot">
+                    <NavLink class="field-dock-link" href="" Match="NavLinkMatch.All">
+                        <i class="bi bi-house-door"></i>
+                        Home
+                    </NavLink>
+                </div>
+
+                @if (Auth.HasModule("Clients") || Auth.HasModule("CarePrograms"))
+                {
+                    <div class="field-dock-slot">
+                        <NavLink class="field-dock-link" href="register">
+                            <i class="bi bi-person-vcard"></i>
+                            Register
+                        </NavLink>
+                    </div>
+                }
+
+                @if (Auth.HasModule("Clients"))
+                {
+                    <div class="field-dock-slot">
+                        <NavLink class="field-dock-link" href="patients">
+                            <i class="bi bi-people"></i>
+                            Patients
+                        </NavLink>
+                    </div>
+                }
+
+                <div class="field-dock-slot">
+                    <NavLink class="field-dock-link" href="sync">
+                        <i class="bi bi-cloud-arrow-up"></i>
+                        Sync
+                    </NavLink>
+                </div>
+
+                @if (ShowClinicalMenu)
+                {
+                    <div class="field-dock-slot dropdown dropup">
+                        <button class="field-dock-link" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            <i class="bi bi-clipboard2-pulse"></i>
+                            Clinical
+                        </button>
+                        <ul class="dropdown-menu dropdown-menu-end field-user-menu">
+                            @if (Auth.HasModule("Triage"))
+                            {
+                                <li><NavLink class="dropdown-item" href="triage"><i class="bi bi-activity me-2"></i>Triage</NavLink></li>
+                            }
+                            @if (Auth.HasModule("Laboratory"))
+                            {
+                                <li><NavLink class="dropdown-item" href="laboratory"><i class="bi bi-eyedropper me-2"></i>Laboratory</NavLink></li>
+                            }
+                            @if (Auth.HasModule("Consultations"))
+                            {
+                                <li><NavLink class="dropdown-item" href="consultation"><i class="bi bi-clipboard2-pulse me-2"></i>Consultation</NavLink></li>
+                            }
+                            @if (Auth.HasModule("Pharmacy"))
+                            {
+                                <li><NavLink class="dropdown-item" href="pharmacy"><i class="bi bi-capsule me-2"></i>Pharmacy</NavLink></li>
+                            }
+                            @if (Auth.HasModule("Dental"))
+                            {
+                                <li><NavLink class="dropdown-item" href="dental"><i class="bi bi-emoji-smile me-2"></i>Dental</NavLink></li>
+                            }
+                            @if (Auth.HasAnyModule("Optometrists", "Ophthalmologists"))
+                            {
+                                <li><NavLink class="dropdown-item" href="eye"><i class="bi bi-eye me-2"></i>Optometry</NavLink></li>
+                            }
+                        </ul>
+                    </div>
+                }
+            </div>
+        </nav>
+    }
 
     <ToastHost />
 </div>
@@ -134,7 +157,15 @@
     private string? _banner;
     private ToastKind _bannerKind = ToastKind.Success;
 
-    private string FacilityName => Cache.Cached?.FacilityName ?? "MedReach";
+    private string FacilityName =>
+        string.IsNullOrWhiteSpace(Cache.Cached?.FacilityName) ? "MedReach Field" : Cache.Cached.FacilityName;
+
+    private string ProgramName =>
+        Cache.Cached?.ActivePrimaryProgram?.Name
+        ?? (Cache.Cached is null ? "Program not cached" : "No active program");
+
+    private bool ShowClinicalMenu =>
+        Auth.HasAnyModule("Triage", "Laboratory", "Consultations", "Pharmacy", "Dental", "Optometrists", "Ophthalmologists");
 
     private string _bannerClass => _bannerKind switch
     {

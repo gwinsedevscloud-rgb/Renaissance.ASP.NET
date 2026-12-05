@@ -255,23 +255,28 @@ public class SecondaryOutreachService : ISecondaryOutreachService
         if (program.PatientIdMode == PatientIdMode.PreGenerated)
         {
             var code = (request.ProgramPatientIdCode ?? string.Empty).Trim().ToUpperInvariant();
-            if (string.IsNullOrWhiteSpace(code))
+            if (!string.IsNullOrWhiteSpace(code))
             {
-                throw new InvalidOperationException("Pre-printed patient ID is required.");
+                reservedId = await _db.ProgramPatientIds
+                    .FirstOrDefaultAsync(x => !x.Archived
+                        && x.CareProgramId == program.Id
+                        && x.Code == code, cancellationToken)
+                    ?? throw new InvalidOperationException("Patient ID not found on a printed queue tag.");
+
+                if (reservedId.Status != ProgramPatientIdStatus.Available)
+                {
+                    throw new InvalidOperationException("Patient ID is not available.");
+                }
+
+                registrationCode = reservedId.Code;
             }
-
-            reservedId = await _db.ProgramPatientIds
-                .FirstOrDefaultAsync(x => !x.Archived
-                    && x.CareProgramId == program.Id
-                    && x.Code == code, cancellationToken)
-                ?? throw new InvalidOperationException("Patient ID not found.");
-
-            if (reservedId.Status != ProgramPatientIdStatus.Available)
+            else
             {
-                throw new InvalidOperationException("Patient ID is not available.");
+                // Overflow past printed tags — continue from last serial.
+                registrationCode = $"{program.OutreachCode}-{program.NextSerialNumber.ToString().PadLeft(program.SerialPadding, '0')}";
+                program.NextSerialNumber++;
+                AuditHelper.SetUpdated(program, actor);
             }
-
-            registrationCode = reservedId.Code;
         }
         else
         {

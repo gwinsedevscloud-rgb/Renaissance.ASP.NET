@@ -2,14 +2,30 @@
 @using MedReach.Field.Models
 @using MedReach.Field.Services
 @inject AuthSessionService Auth
+@inject NavigationManager Nav
 @inject FieldQueueService Queue
 
-<PageTitle>Local patients - MedReach</PageTitle>
+<PageTitle>Local patients - MedReach Field</PageTitle>
 
-<div class="module-page module-patients">
-    <StationHeader Title="Local patients" Subtitle="Registered on this tablet · pending or synced" Icon="bi-people">
+<div class="field-patients">
+    <StationHeader Title="@(_selected is null ? "Local patients" : "Patient details")"
+                   Subtitle="@(_selected is null ? "On this tablet · tap a patient for full details" : "Registration and activity on this tablet")"
+                   Icon="@(_selected is null ? "bi-people" : "bi-person-vcard")">
         <Trailing>
-            <a class="btn btn-light btn-sm" href="register"><i class="bi bi-person-plus me-1"></i> Register</a>
+            @if (_selected is not null)
+            {
+                <button type="button" class="field-btn field-btn-ghost" @onclick="CloseDetail">
+                    <i class="bi bi-arrow-left" aria-hidden="true"></i>
+                    Back
+                </button>
+            }
+            else
+            {
+                <a class="field-btn field-btn-primary" href="register">
+                    <i class="bi bi-person-plus" aria-hidden="true"></i>
+                    Register
+                </a>
+            }
         </Trailing>
     </StationHeader>
 
@@ -17,67 +33,389 @@
     {
         <div class="alert alert-warning"><i class="bi bi-exclamation-triangle me-1"></i>Please <a href="login">sign in</a> first.</div>
     }
+    else if (_selected is not null)
+    {
+        var p = _selected;
+        var d = p.Patient;
+        var facts = BuildFacts(p, d);
+        <article class="field-patient-profile">
+            <header class="field-patient-banner">
+                <div class="field-patient-banner-main">
+                    <div class="field-patient-medallion" aria-hidden="true">
+                        <span>@Initials(p.DisplayName)</span>
+                    </div>
+                    <div class="field-patient-banner-copy">
+                        <div class="field-patient-banner-top">
+                            <span class="field-patient-kicker">Outreach patient</span>
+                            <span class="field-patient-badge is-@NormalizeStatus(p.Status)">
+                                <i class="bi @StatusIcon(p.Status)" aria-hidden="true"></i>
+                                @NormalizeStatus(p.Status)
+                            </span>
+                        </div>
+                        <h2>@p.DisplayName</h2>
+                        <div class="field-patient-banner-id">
+                            <i class="bi bi-upc-scan" aria-hidden="true"></i>
+                            <span>@PatientId(p)</span>
+                        </div>
+                    </div>
+                </div>
+            </header>
+
+            <section class="field-patient-profile-section">
+                <div class="field-patient-profile-section-top">
+                    <h3>Registration</h3>
+                    <span class="field-patient-count-pill is-soft">@facts.Count</span>
+                </div>
+                @if (facts.Count == 0)
+                {
+                    <p class="field-patient-empty-copy">No registration details stored for this record.</p>
+                }
+                else
+                {
+                    <div class="field-patient-fact-grid">
+                        @foreach (var fact in facts)
+                        {
+                            <div class="field-patient-fact @(fact.Wide ? "is-wide" : null) tone-@FactTone(fact.Label)">
+                                <span class="field-patient-fact-icon" aria-hidden="true">
+                                    <i class="bi @FactIcon(fact.Label)"></i>
+                                </span>
+                                <div>
+                                    <span class="field-patient-fact-label">@fact.Label</span>
+                                    <strong class="field-patient-fact-value">@fact.Value</strong>
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            </section>
+
+            <section class="field-patient-profile-section">
+                <div class="field-patient-profile-section-top">
+                    <h3>Activity on this tablet</h3>
+                    <span class="field-patient-count-pill">@_encounters.Count</span>
+                </div>
+                @if (_encounters.Count == 0)
+                {
+                    <p class="field-patient-empty-copy">No linked encounters yet. Use a station below to capture care.</p>
+                }
+                else
+                {
+                    <ul class="field-patient-encounters">
+                        @foreach (var e in _encounters)
+                        {
+                            <li>
+                                <span class="field-patient-enc-icon tone-@TypeTone(e.Type)" aria-hidden="true"><i class="bi @TypeIcon(e.Type)"></i></span>
+                                <div>
+                                    <strong>@TypeLabel(e.Type)</strong>
+                                    <span>@FormatWhen(e.CapturedAtUtc)</span>
+                                </div>
+                                <span class="field-patient-badge is-@NormalizeStatus(e.Status)">@NormalizeStatus(e.Status)</span>
+                            </li>
+                        }
+                    </ul>
+                }
+            </section>
+
+            <section class="field-patient-profile-section is-actions">
+                <h3>Continue care</h3>
+                <div class="field-patient-actions">
+                    @if (Auth.HasModule("Triage"))
+                    {
+                        <a class="field-btn field-btn-primary" href="triage"><i class="bi bi-activity" aria-hidden="true"></i> Triage</a>
+                    }
+                    @if (Auth.HasModule("Laboratory"))
+                    {
+                        <a class="field-btn field-btn-ghost" href="laboratory"><i class="bi bi-eyedropper" aria-hidden="true"></i> Lab</a>
+                    }
+                    @if (Auth.HasModule("Consultations"))
+                    {
+                        <a class="field-btn field-btn-ghost" href="consultation"><i class="bi bi-clipboard2-pulse" aria-hidden="true"></i> Consult</a>
+                    }
+                    @if (Auth.HasModule("Pharmacy"))
+                    {
+                        <a class="field-btn field-btn-ghost" href="pharmacy"><i class="bi bi-capsule" aria-hidden="true"></i> Pharmacy</a>
+                    }
+                    @if (Auth.HasModule("Dental"))
+                    {
+                        <a class="field-btn field-btn-ghost" href="dental"><i class="bi bi-emoji-smile" aria-hidden="true"></i> Dental</a>
+                    }
+                    @if (Auth.HasAnyModule("Optometrists", "Ophthalmologists"))
+                    {
+                        <a class="field-btn field-btn-ghost" href="eye"><i class="bi bi-eye" aria-hidden="true"></i> Optometry</a>
+                    }
+                </div>
+            </section>
+        </article>
+    }
     else if (_patients.Count == 0)
     {
-        <div class="empty-state py-5">
-            <i class="bi bi-people d-block fs-1 mb-3"></i>
-            <h2 class="h5">No patients on this tablet yet</h2>
-            <p class="text-muted">Register outreach patients offline — they appear here for triage and clinical modules.</p>
-            <a class="btn btn-primary" href="register"><i class="bi bi-person-plus me-1"></i> Register patient</a>
+        <div class="field-sync-empty">
+            <i class="bi bi-people" aria-hidden="true"></i>
+            <h2>No patients on this tablet yet</h2>
+            <p>Register outreach patients offline — they appear here for triage and clinical stations.</p>
+            <a class="field-btn field-btn-primary" href="register">
+                <i class="bi bi-person-plus" aria-hidden="true"></i>
+                Register patient
+            </a>
         </div>
     }
     else
     {
-        <div class="section-card p-0 overflow-hidden">
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
-                    <thead>
-                        <tr>
-                            <th>Name</th>
-                            <th>Client #</th>
-                            <th>Status</th>
-                            <th></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var p in _patients)
-                        {
-                            <tr>
-                                <td>
-                                    <i class="bi bi-person-circle text-muted me-1"></i>
-                                    @p.DisplayName
-                                </td>
-                                <td>@(p.ClientNumber ?? "—")</td>
-                                <td>
-                                    <span class="badge @(p.Status == "synced" ? "text-bg-success" : p.Status == "failed" ? "text-bg-danger" : "text-bg-warning")">
-                                        @if (p.Status == "synced") { <i class="bi bi-cloud-check me-1"></i> }
-                                        else if (p.Status == "failed") { <i class="bi bi-exclamation-octagon me-1"></i> }
-                                        else { <i class="bi bi-hourglass-split me-1"></i> }
-                                        @p.Status
-                                    </span>
-                                </td>
-                                <td class="text-end">
-                                    <a class="btn btn-sm btn-outline-primary" href="triage"><i class="bi bi-activity me-1"></i>Triage</a>
-                                    <a class="btn btn-sm btn-outline-secondary" href="laboratory"><i class="bi bi-eyedropper me-1"></i>Lab</a>
-                                    <a class="btn btn-sm btn-outline-secondary" href="consultation"><i class="bi bi-stethoscope me-1"></i>Consult</a>
-                                </td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
+        <div class="field-patients-toolbar">
+            <label class="field-patients-search">
+                <i class="bi bi-search" aria-hidden="true"></i>
+                <input type="search"
+                       placeholder="Search name or client #"
+                       value="@_query"
+                       @oninput="OnSearch" />
+            </label>
+            <span class="field-patients-count">@_filtered.Count patient@(_filtered.Count == 1 ? "" : "s")</span>
         </div>
+
+        <ul class="field-patient-list" aria-label="Patients on this tablet">
+            @foreach (var p in _filtered)
+            {
+                var d = p.Patient;
+                <li>
+                    <button type="button" class="field-patient-card" @onclick="() => OpenDetailAsync(p)">
+                        <span class="field-patient-avatar" aria-hidden="true">@Initials(p.DisplayName)</span>
+                        <span class="field-patient-card-copy">
+                            <strong>@p.DisplayName</strong>
+                            <span class="field-patient-card-meta">
+                                <span>@PatientId(p)</span>
+                                @if (d is not null)
+                                {
+                                    <span>·</span>
+                                    <span>@AgeSexLine(d)</span>
+                                }
+                            </span>
+                            <span class="field-patient-card-time">@FormatWhen(p.CapturedAtUtc)</span>
+                        </span>
+                        <span class="field-patient-card-side">
+                            <span class="field-patient-badge is-@NormalizeStatus(p.Status)">
+                                <i class="bi @StatusIcon(p.Status)" aria-hidden="true"></i>
+                                @NormalizeStatus(p.Status)
+                            </span>
+                            <i class="bi bi-chevron-right field-patient-chevron" aria-hidden="true"></i>
+                        </span>
+                    </button>
+                </li>
+            }
+        </ul>
     }
 </div>
 
 @code {
     private List<LocalPatientOption> _patients = [];
+    private List<LocalPatientOption> _filtered = [];
+    private List<QueueItem> _encounters = [];
+    private LocalPatientOption? _selected;
+    private string _query = string.Empty;
 
     protected override async Task OnInitializedAsync()
     {
+        if (!ModuleGate.AllowOrRedirect(Auth, Nav, "Clients"))
+        {
+            return;
+        }
+
         if (Auth.IsAuthenticated)
         {
             _patients = await Queue.GetLocalPatientsAsync();
+            ApplyFilter();
         }
+    }
+
+    private void OnSearch(ChangeEventArgs e)
+    {
+        _query = e.Value?.ToString() ?? string.Empty;
+        ApplyFilter();
+    }
+
+    private void ApplyFilter()
+    {
+        var q = _query.Trim();
+        _filtered = string.IsNullOrWhiteSpace(q)
+            ? _patients.ToList()
+            : _patients.Where(p =>
+                    (p.DisplayName?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false)
+                    || (p.ClientNumber?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false)
+                    || (p.Patient?.ProgramPatientIdCode?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false)
+                    || (p.Patient?.PhoneNumber?.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false))
+                .ToList();
+    }
+
+    private async Task OpenDetailAsync(LocalPatientOption patient)
+    {
+        _selected = patient;
+        _encounters = await Queue.GetPatientEncountersAsync(patient.ClientRecordId, patient.ServerId);
+    }
+
+    private void CloseDetail()
+    {
+        _selected = null;
+        _encounters = [];
+    }
+
+    private static string PatientId(LocalPatientOption p) =>
+        !string.IsNullOrWhiteSpace(p.ClientNumber)
+            ? p.ClientNumber!
+            : !string.IsNullOrWhiteSpace(p.Patient?.ProgramPatientIdCode)
+                ? p.Patient!.ProgramPatientIdCode!
+                : "No client #";
+
+    private sealed record PatientFact(string Label, string Value, bool Wide = false);
+
+    private static List<PatientFact> BuildFacts(LocalPatientOption p, FieldPendingPatientDto? d)
+    {
+        if (d is null)
+        {
+            return [];
+        }
+
+        var facts = new List<PatientFact>();
+        void Add(string label, string? value, bool wide = false)
+        {
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                facts.Add(new PatientFact(label, value.Trim(), wide));
+            }
+        }
+
+        Add("Full name", d.FullName);
+        Add("Age", d.Age > 0 ? $"{d.Age} {(string.IsNullOrWhiteSpace(d.AgeUnit) ? "Years" : d.AgeUnit)}" : null);
+        Add("Sex", d.Sex);
+        Add("Phone", d.PhoneNumber);
+        Add("Marital status", d.MaritalStatus);
+        Add("Tribe", d.Tribe);
+        Add("Religion", d.Religion);
+        Add("Occupation", d.Occupation);
+        Add("Education", d.Education);
+        // Stretch an unpaired half-width fact so the two-column grid never leaves a hole.
+        if (facts.Count % 2 == 1)
+        {
+            facts[^1] = facts[^1] with { Wide = true };
+        }
+
+        Add("Address", d.Address, wide: true);
+        Add("Program ID / tag", d.ProgramPatientIdCode ?? p.ClientNumber, wide: true);
+        return facts;
+    }
+
+    private static string FactIcon(string label) => label switch
+    {
+        "Full name" => "bi-person-vcard",
+        "Age" => "bi-calendar3",
+        "Sex" => "bi-gender-ambiguous",
+        "Phone" => "bi-telephone",
+        "Marital status" => "bi-heart",
+        "Tribe" => "bi-people",
+        "Religion" => "bi-book",
+        "Occupation" => "bi-briefcase",
+        "Education" => "bi-mortarboard",
+        "Address" => "bi-geo-alt",
+        "Program ID / tag" => "bi-upc-scan",
+        _ => "bi-dot"
+    };
+
+    private static string FactTone(string label) => label switch
+    {
+        "Full name" => "slate",
+        "Age" => "indigo",
+        "Sex" => "rose",
+        "Phone" => "blue",
+        "Marital status" => "rose",
+        "Tribe" => "amber",
+        "Religion" => "violet",
+        "Occupation" => "cyan",
+        "Education" => "indigo",
+        "Address" => "orange",
+        "Program ID / tag" => "teal",
+        _ => "slate"
+    };
+
+    private static string TypeTone(string? type) => NormalizeStatus(type) switch
+    {
+        "triage" => "rose",
+        "laboratory" => "violet",
+        "consultation" => "indigo",
+        "pharmacy" => "cyan",
+        "dental" => "amber",
+        "eye" => "blue",
+        "secondary" => "orange",
+        _ => "slate"
+    };
+
+    private static string AgeSexLine(FieldPendingPatientDto d)
+    {
+        var age = $"{d.Age} {(string.IsNullOrWhiteSpace(d.AgeUnit) ? "yrs" : d.AgeUnit.ToLowerInvariant())}";
+        var sex = string.IsNullOrWhiteSpace(d.Sex) ? null : d.Sex;
+        return sex is null ? age : $"{age} · {sex}";
+    }
+
+    private static string Initials(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return "?";
+        }
+
+        var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (parts.Length == 1)
+        {
+            return parts[0][..Math.Min(2, parts[0].Length)].ToUpperInvariant();
+        }
+
+        return $"{parts[0][0]}{parts[^1][0]}".ToUpperInvariant();
+    }
+
+    private static string NormalizeStatus(string? status) =>
+        string.IsNullOrWhiteSpace(status) ? "pending" : status.Trim().ToLowerInvariant();
+
+    private static string StatusIcon(string? status) => NormalizeStatus(status) switch
+    {
+        "synced" => "bi-cloud-check",
+        "failed" => "bi-exclamation-octagon",
+        _ => "bi-hourglass-split"
+    };
+
+    private static string TypeIcon(string? type) => NormalizeStatus(type) switch
+    {
+        "triage" => "bi-activity",
+        "laboratory" => "bi-eyedropper",
+        "consultation" => "bi-clipboard2-pulse",
+        "pharmacy" => "bi-capsule",
+        "dental" => "bi-emoji-smile",
+        "eye" => "bi-eye",
+        "secondary" => "bi-clipboard-check",
+        _ => "bi-journal-text"
+    };
+
+    private static string TypeLabel(string? type) => NormalizeStatus(type) switch
+    {
+        "triage" => "Triage",
+        "laboratory" => "Laboratory",
+        "consultation" => "Consultation",
+        "pharmacy" => "Pharmacy",
+        "dental" => "Dental",
+        "eye" => "Optometry",
+        "secondary" => "Secondary",
+        _ => string.IsNullOrWhiteSpace(type) ? "Record" : type
+    };
+
+    private static string FormatWhen(DateTime utc)
+    {
+        if (utc == default)
+        {
+            return "—";
+        }
+
+        var local = utc.Kind == DateTimeKind.Utc ? utc.ToLocalTime() : utc;
+        var ago = DateTime.Now - local;
+        if (ago.TotalMinutes < 1) return "Just now";
+        if (ago.TotalHours < 1) return $"{(int)ago.TotalMinutes}m ago";
+        if (ago.TotalHours < 24) return $"{(int)ago.TotalHours}h ago";
+        if (ago.TotalDays < 7) return $"{(int)ago.TotalDays}d ago";
+        return local.ToString("g");
     }
 }

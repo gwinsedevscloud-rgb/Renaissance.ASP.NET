@@ -7,159 +7,268 @@
 @inject ConnectivityService Connectivity
 @inject BackgroundSyncWorker BgSync
 @inject NotificationService Notifications
+@inject OutreachCacheService Cache
 @implements IDisposable
 
 <PageTitle>Sync queue - MedReach</PageTitle>
 
-<StationHeader Title="Sync queue" Subtitle="Push offline records · conflicts shown below" Icon="bi-cloud-arrow-up">
-    <Trailing>
-        @if (Auth.IsAuthenticated)
-        {
-            <button class="btn btn-light btn-sm" type="button" disabled="@(_busy || !Connectivity.IsOnline)" @onclick="PushAsync">
-                <i class="bi bi-cloud-upload me-1"></i> Push now
-            </button>
-        }
-    </Trailing>
-</StationHeader>
+<div class="field-sync">
+    <StationHeader Title="Sync queue" Subtitle="Push offline records · conflicts shown below" Icon="bi-cloud-arrow-up" />
 
-@if (Auth.IsAuthenticated)
-{
-    <div class="d-flex flex-wrap gap-2 mb-3">
-        <button class="btn btn-primary" type="button" disabled="@(_busy || !Connectivity.IsOnline)" @onclick="PushAsync">
-            <i class="bi bi-cloud-upload me-1"></i> Push to hospital
-        </button>
-        <button class="btn btn-outline-primary" type="button" disabled="@(_busy || !Connectivity.IsOnline)" @onclick="PullAsync">
-            <i class="bi bi-arrow-repeat me-1"></i> Refresh settings
-        </button>
-        <button class="btn btn-outline-secondary" type="button" disabled="@_busy" @onclick="ClearSyncedAsync">Clear synced</button>
-        <button class="btn btn-outline-warning" type="button" disabled="@_busy" @onclick="RetryFailedAsync">Retry failed</button>
-        <button class="btn btn-outline-secondary" type="button" disabled="@_busy" @onclick="ExportAsync">
-            <i class="bi bi-download me-1"></i> Export JSON
-        </button>
-    </div>
-}
-
-@if (!Auth.IsAuthenticated)
-{
-    <div class="alert alert-warning"><i class="bi bi-exclamation-triangle me-1"></i>Please <a href="login">sign in</a> first.</div>
-}
-else
-{
-    @if (!string.IsNullOrWhiteSpace(BgSync.LastStatus))
+    @if (!Auth.IsAuthenticated)
     {
-        <div class="alert alert-light border small mb-3">
-            <i class="bi bi-arrow-repeat me-1"></i>@BgSync.LastStatus
-        </div>
-    }
-
-    @if (_failed.Count > 0)
-    {
-        <div class="section-card mb-3 border-danger">
-            <div class="section-card-header">
-                <span class="section-icon text-danger"><i class="bi bi-exclamation-octagon"></i></span>
-                <h2>Conflicts / rejections (@_failed.Count)</h2>
-            </div>
-            <p class="text-muted small">The hospital API rejected these records. Fix data on the tablet, retry, or discard.</p>
-            @foreach (var item in _failed)
-            {
-                <div class="border rounded p-3 mb-2 @(item.ClientRecordId == _selectedFail?.ClientRecordId ? "border-danger" : "")">
-                    <div class="d-flex flex-wrap justify-content-between gap-2">
-                        <div>
-                            <strong class="text-capitalize">@item.Type</strong>
-                            — @(item.DisplayName ?? "Untitled")
-                            <div class="small text-danger mt-1">@(item.LastError ?? "Rejected")</div>
-                        </div>
-                        <div class="d-flex flex-wrap gap-1">
-                            <button class="btn btn-sm btn-outline-primary" type="button" disabled="@_busy" @onclick="() => RetryOneAsync(item)">Retry</button>
-                            <button class="btn btn-sm btn-outline-danger" type="button" disabled="@_busy" @onclick="() => DiscardAsync(item)">Discard</button>
-                            <button class="btn btn-sm btn-link" type="button" @onclick="() => _selectedFail = item">Details</button>
-                        </div>
-                    </div>
-                </div>
-            }
-            @if (_selectedFail is not null)
-            {
-                <div class="alert alert-warning mb-0 mt-2">
-                    <div><strong>Client record:</strong> <code>@_selectedFail.ClientRecordId</code></div>
-                    <div><strong>Captured:</strong> @_selectedFail.CapturedAtUtc.ToString("u")</div>
-                    <div><strong>Server message:</strong> @(_selectedFail.LastError ?? "—")</div>
-                    <div class="mt-2 small text-muted">Typical fixes: missing patient link (sync patient first), invalid pre-printed ID, inactive care program, or permission.</div>
-                </div>
-            }
-        </div>
-    }
-
-    @if (_items.Count == 0)
-    {
-        <div class="empty-state py-5">
-            <i class="bi bi-inbox d-block fs-1 mb-3"></i>
-            <h2 class="h5">Queue is empty</h2>
-            <p class="text-muted">Registered patients and clinical encounters appear here until synced.</p>
-            <a class="btn btn-primary" href="register"><i class="bi bi-person-plus me-1"></i> Register patient</a>
-        </div>
+        <div class="alert alert-warning"><i class="bi bi-exclamation-triangle me-1"></i>Please <a href="login">sign in</a> first.</div>
     }
     else
     {
-        <div class="section-card p-0 overflow-hidden">
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
-                    <thead>
-                        <tr>
-                            <th>When (UTC)</th>
-                            <th>Type</th>
-                            <th>Name</th>
-                            <th>Status</th>
-                            <th>Detail</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var item in _items)
-                        {
-                            <tr class="@(item.Status == "failed" ? "table-danger" : null)">
-                                <td>@item.CapturedAtUtc.ToString("g")</td>
-                                <td class="text-capitalize">@item.Type</td>
-                                <td>@(item.DisplayName ?? "—")</td>
-                                <td><span class="badge @StatusClass(item.Status)">@item.Status</span></td>
-                                <td class="small text-muted">@(item.ClientNumber ?? item.LastError ?? item.ServerId?.ToString() ?? "—")</td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
+        <div class="field-sync-actions">
+            <button class="field-sync-btn is-primary" type="button" disabled="@(_busy || !Connectivity.IsOnline)" @onclick="PushAsync">
+                <i class="bi bi-cloud-upload" aria-hidden="true"></i> Push
+            </button>
+            <button class="field-sync-btn" type="button" disabled="@(_busy || !Connectivity.IsOnline)" @onclick="PullAsync">
+                <i class="bi bi-arrow-repeat" aria-hidden="true"></i> Refresh
+            </button>
+            <button class="field-sync-btn" type="button" disabled="@_busy" @onclick="ClearSyncedAsync">
+                <i class="bi bi-trash3" aria-hidden="true"></i> Clear synced
+            </button>
+            <button class="field-sync-btn is-warn" type="button" disabled="@_busy" @onclick="RetryFailedAsync">
+                <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Retry failed
+            </button>
+            <button class="field-sync-btn" type="button" disabled="@_busy" @onclick="ExportAsync">
+                <i class="bi bi-download" aria-hidden="true"></i> Export
+            </button>
+            <button class="field-sync-btn" type="button" disabled="@_busy" @onclick="SeedSamplesClickedAsync" title="Load 5 demo queue records">
+                <i class="bi bi-magic" aria-hidden="true"></i> Samples
+            </button>
+        </div>
+
+        <div class="field-sync-summary">
+            <div class="field-sync-stat">
+                <span class="field-sync-stat-value">@_items.Count</span>
+                <span class="field-sync-stat-label">Total</span>
+            </div>
+            <div class="field-sync-stat is-pending">
+                <span class="field-sync-stat-value">@_pendingCount</span>
+                <span class="field-sync-stat-label">Pending</span>
+            </div>
+            <div class="field-sync-stat is-synced">
+                <span class="field-sync-stat-value">@_syncedCount</span>
+                <span class="field-sync-stat-label">Synced</span>
+            </div>
+            <div class="field-sync-stat is-failed">
+                <span class="field-sync-stat-value">@_failed.Count</span>
+                <span class="field-sync-stat-label">Failed</span>
             </div>
         </div>
+
+        @if (!string.IsNullOrWhiteSpace(BgSync.LastStatus))
+        {
+            <div class="field-sync-status">
+                <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
+                <span>@BgSync.LastStatus</span>
+            </div>
+        }
+
+        @if (_failed.Count > 0)
+        {
+            <section class="field-sync-conflicts" aria-label="Conflicts">
+                <header class="field-sync-conflicts-head">
+                    <span class="field-sync-conflicts-icon" aria-hidden="true"><i class="bi bi-exclamation-octagon"></i></span>
+                    <div>
+                        <h2>Conflicts / rejections (@_failed.Count)</h2>
+                        <p>Fix on this tablet, retry, or discard.</p>
+                    </div>
+                </header>
+
+                <div class="field-sync-conflict-list">
+                    @foreach (var item in _failed)
+                    {
+                        var open = _selectedFail?.ClientRecordId == item.ClientRecordId;
+                        <article class="field-sync-conflict @(open ? "is-open" : null)">
+                            <div class="field-sync-conflict-main">
+                                <div class="field-sync-conflict-copy">
+                                    <strong>@TypeLabel(item.Type)</strong>
+                                    <span>@(item.DisplayName ?? "Untitled")</span>
+                                    <p>@(item.LastError ?? "Rejected")</p>
+                                </div>
+                                <div class="field-sync-conflict-actions">
+                                    <button class="field-sync-mini" type="button" disabled="@_busy" @onclick="() => RetryOneAsync(item)">Retry</button>
+                                    <button class="field-sync-mini is-danger" type="button" disabled="@_busy" @onclick="() => DiscardAsync(item)">Discard</button>
+                                    <button class="field-sync-mini is-link" type="button" @onclick="() => ToggleDetails(item)">@(open ? "Hide" : "Details")</button>
+                                </div>
+                            </div>
+                            @if (open)
+                            {
+                                <div class="field-sync-conflict-details">
+                                    <div><span>Client record</span><code>@item.ClientRecordId</code></div>
+                                    <div><span>Captured</span><strong>@item.CapturedAtUtc.ToLocalTime().ToString("g")</strong></div>
+                                    <div><span>Server message</span><strong>@(item.LastError ?? "—")</strong></div>
+                                </div>
+                            }
+                        </article>
+                    }
+                </div>
+            </section>
+        }
+
+        @if (_items.Count == 0)
+        {
+            <div class="field-sync-empty">
+                <i class="bi bi-inbox" aria-hidden="true"></i>
+                <h2>Queue is empty</h2>
+                <p>Registered patients and clinical encounters appear here until synced.</p>
+                <a class="field-btn field-btn-primary" href="register">
+                    <i class="bi bi-person-plus" aria-hidden="true"></i>
+                    Register patient
+                </a>
+            </div>
+        }
+        else
+        {
+            <section class="field-sync-queue" aria-label="Queue items">
+                <header class="field-sync-queue-head">
+                    <h2>On this tablet</h2>
+                    <p>@_items.Count record@(_items.Count == 1 ? "" : "s")</p>
+                </header>
+                <ul class="field-sync-list">
+                    @foreach (var item in _items)
+                    {
+                        <li class="field-sync-item is-@NormalizeStatus(item.Status)">
+                            <span class="field-sync-item-icon" aria-hidden="true">
+                                <i class="bi @TypeIcon(item.Type)"></i>
+                            </span>
+                            <div class="field-sync-item-copy">
+                                <div class="field-sync-item-top">
+                                    <strong>@(item.DisplayName ?? "Untitled")</strong>
+                                    <span class="field-sync-badge">@NormalizeStatus(item.Status)</span>
+                                </div>
+                                <div class="field-sync-item-meta">
+                                    <span>@TypeLabel(item.Type)</span>
+                                    <span>·</span>
+                                    <span>@FormatWhen(item.CapturedAtUtc)</span>
+                                </div>
+                                @if (!string.IsNullOrWhiteSpace(item.LastError) || !string.IsNullOrWhiteSpace(item.ClientNumber))
+                                {
+                                    <div class="field-sync-item-detail">
+                                        @(item.ClientNumber ?? item.LastError)
+                                    </div>
+                                }
+                            </div>
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
     }
-}
+</div>
 
 @code {
     private List<QueueItem> _items = [];
     private List<QueueItem> _failed = [];
     private QueueItem? _selectedFail;
     private bool _busy;
+    private int _pendingCount;
+    private int _syncedCount;
+
+    private static readonly Guid DemoSeedId = Guid.Parse("a1111111-1111-4111-8111-111111111101");
 
     protected override async Task OnInitializedAsync()
     {
         BgSync.Changed += OnBg;
         if (Auth.IsAuthenticated)
         {
+            var existing = await Queue.GetAllAsync();
+            if (existing.All(x => x.ClientRecordId != DemoSeedId))
+            {
+                await SeedSamplesAsync(quiet: true);
+            }
+            else
+            {
+                await ReloadAsync();
+            }
+        }
+    }
+
+    private Task SeedSamplesClickedAsync() => SeedSamplesAsync(quiet: false);
+
+    private async Task SeedSamplesAsync(bool quiet)
+    {
+        _busy = true;
+        try
+        {
+            var program = Cache.Cached?.ActivePrimaryProgram;
+            await Queue.SeedDemoSamplesAsync(program?.Id, program?.StartDate, program?.EndDate);
             await ReloadAsync();
+            if (!quiet)
+            {
+                Notifications.ShowSuccess("Loaded 5 demo outreach records on this tablet.");
+            }
+        }
+        catch (Exception ex)
+        {
+            if (!quiet)
+            {
+                Notifications.ShowError(ex.Message);
+            }
+        }
+        finally
+        {
+            _busy = false;
         }
     }
 
     private void OnBg() => InvokeAsync(StateHasChanged);
     public void Dispose() => BgSync.Changed -= OnBg;
 
-    private static string StatusClass(string status) => status switch
+    private void ToggleDetails(QueueItem item) =>
+        _selectedFail = _selectedFail?.ClientRecordId == item.ClientRecordId ? null : item;
+
+    private static string NormalizeStatus(string? status) =>
+        string.IsNullOrWhiteSpace(status) ? "pending" : status.Trim().ToLowerInvariant();
+
+    private static string TypeIcon(string? type) => NormalizeStatus(type) switch
     {
-        "synced" => "text-bg-success",
-        "pending" => "text-bg-warning",
-        "failed" => "text-bg-danger",
-        _ => "text-bg-secondary"
+        "patient" => "bi-person-vcard",
+        "triage" => "bi-activity",
+        "laboratory" => "bi-eyedropper",
+        "consultation" => "bi-clipboard2-pulse",
+        "pharmacy" => "bi-capsule",
+        "dental" => "bi-emoji-smile",
+        "eye" => "bi-eye",
+        "secondary" => "bi-clipboard-check",
+        _ => "bi-journal-text"
     };
+
+    private static string TypeLabel(string? type) => NormalizeStatus(type) switch
+    {
+        "patient" => "Register",
+        "triage" => "Triage",
+        "laboratory" => "Laboratory",
+        "consultation" => "Consultation",
+        "pharmacy" => "Pharmacy",
+        "dental" => "Dental",
+        "eye" => "Optometry",
+        "secondary" => "Secondary",
+        _ => string.IsNullOrWhiteSpace(type) ? "Record" : type
+    };
+
+    private static string FormatWhen(DateTime utc)
+    {
+        if (utc == default)
+        {
+            return "—";
+        }
+
+        var local = utc.Kind == DateTimeKind.Utc ? utc.ToLocalTime() : utc;
+        return local.ToString("dd MMM · HH:mm");
+    }
 
     private async Task ReloadAsync()
     {
         _items = (await Queue.GetAllAsync()).OrderByDescending(x => x.CapturedAtUtc).ToList();
-        _failed = _items.Where(x => string.Equals(x.Status, "failed", StringComparison.OrdinalIgnoreCase)).ToList();
+        _failed = _items.Where(x => NormalizeStatus(x.Status) == "failed").ToList();
+        _pendingCount = _items.Count(x => NormalizeStatus(x.Status) == "pending");
+        _syncedCount = _items.Count(x => NormalizeStatus(x.Status) == "synced");
         if (_selectedFail is not null && _failed.All(x => x.ClientRecordId != _selectedFail.ClientRecordId))
         {
             _selectedFail = null;

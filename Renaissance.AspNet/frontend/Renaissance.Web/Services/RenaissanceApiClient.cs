@@ -679,6 +679,17 @@ public class RenaissanceApiClient
         return (await response.Content.ReadFromJsonAsync<GenerateProgramIdsResult>(JsonOptions, ct))!;
     }
 
+    public async Task<CareProgramDto> SetupQueueTagsAsync(Guid id, int count = 500, CancellationToken ct = default)
+    {
+        var response = await _http.PostAsJsonAsync(
+            $"api/care-programs/{id}/setup-queue-tags",
+            new SetupQueueTagsRequest { Count = count },
+            JsonOptions,
+            ct);
+        await EnsureSuccessWithMessageAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<CareProgramDto>(JsonOptions, ct))!;
+    }
+
     public Task<List<ProgramPatientIdDto>> GetProgramPatientIdsAsync(Guid id, ProgramPatientIdStatus? status = null, CancellationToken ct = default)
     {
         var url = status.HasValue
@@ -692,6 +703,13 @@ public class RenaissanceApiClient
         var response = await _http.PostAsJsonAsync("api/care-programs/validate-id", new ValidateProgramIdRequest { Code = code }, JsonOptions, ct);
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<ValidateProgramIdResult>(JsonOptions, ct))!;
+    }
+
+    public async Task<ResolveProgramIdResult> ResolveProgramPatientIdAsync(string code, CancellationToken ct = default)
+    {
+        var response = await _http.PostAsJsonAsync("api/care-programs/resolve-id", new ValidateProgramIdRequest { Code = code }, JsonOptions, ct);
+        await EnsureSuccessWithMessageAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<ResolveProgramIdResult>(JsonOptions, ct))!;
     }
 
     public async Task<Patient> RegisterOutreachPatientAsync(RegisterOutreachPatientRequest request, CancellationToken ct = default)

@@ -7,7 +7,7 @@
   "display": "standalone",
   "orientation": "any",
   "background_color": "#ffffff",
-  "theme_color": "#007f7f",
+  "theme_color": "#0B8F4E",
   "description": "MedReach Field offline clinical data collection — v1.1.0",
   "lang": "en",
   "prefer_related_applications": false,

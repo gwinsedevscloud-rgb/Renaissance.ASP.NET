@@ -10,6 +10,9 @@ namespace Renaissance.Application.Services;
 
 public partial class CareProgramService : ICareProgramService
 {
+    /// <summary>Maximum printable queue tags per care program.</summary>
+    public const int MaxQueueTags = 500;
+
     private readonly IApplicationDbContext _db;
     private readonly IOutreachModeService _outreach;
     private readonly ITenantContext _tenant;
@@ -202,9 +205,9 @@ public partial class CareProgramService : ICareProgramService
         string actor,
         CancellationToken cancellationToken = default)
     {
-        if (request.Count is <= 0 or > 10000)
+        if (request.Count is <= 0 or > MaxQueueTags)
         {
-            throw new InvalidOperationException("Count must be between 1 and 10,000.");
+            throw new InvalidOperationException($"Count must be between 1 and {MaxQueueTags}.");
         }
 
         var program = await _db.CarePrograms.FirstOrDefaultAsync(p => p.Id == id && !p.Archived, cancellationToken)
@@ -215,15 +218,66 @@ public partial class CareProgramService : ICareProgramService
             throw new InvalidOperationException("Patient IDs can only be pre-generated for pre-generated ID mode.");
         }
 
-        var generated = await GenerateIdsInternalAsync(program, request.Count, actor, cancellationToken);
+        var existingTags = await _db.ProgramPatientIds.AsNoTracking()
+            .CountAsync(x => x.CareProgramId == id && !x.Archived, cancellationToken);
+        var remaining = MaxQueueTags - existingTags;
+        if (remaining <= 0)
+        {
+            throw new InvalidOperationException($"This program already has the maximum of {MaxQueueTags} printable queue tags. Extra patients register without a card (auto ID continues from the last serial).");
+        }
+
+        var toGenerate = Math.Min(request.Count, remaining);
+        var generated = await GenerateIdsInternalAsync(program, toGenerate, actor, cancellationToken);
         var available = await _db.ProgramPatientIds.AsNoTracking()
             .CountAsync(x => x.CareProgramId == id && !x.Archived && x.Status == ProgramPatientIdStatus.Available, cancellationToken);
+        var totalTags = existingTags + generated;
 
         return new GenerateProgramIdsResult
         {
             Generated = generated,
-            TotalAvailable = available
+            TotalAvailable = available,
+            TotalPrintedTags = totalTags,
+            MaxPrintedTags = MaxQueueTags
         };
+    }
+
+    public async Task<CareProgramDto?> SetupQueueTagsAsync(
+        Guid id,
+        SetupQueueTagsRequest request,
+        string actor,
+        CancellationToken cancellationToken = default)
+    {
+        var count = request.Count <= 0 ? MaxQueueTags : request.Count;
+        if (count > MaxQueueTags)
+        {
+            throw new InvalidOperationException($"Queue tags are capped at {MaxQueueTags}.");
+        }
+
+        var program = await _db.CarePrograms.FirstOrDefaultAsync(p => p.Id == id && !p.Archived, cancellationToken);
+        if (program is null)
+        {
+            return null;
+        }
+
+        if (program.ProgramType != CareProgramType.Primary && program.LinkedClinicalModule.HasValue)
+        {
+            throw new InvalidOperationException("Queue tags are for registration programs, not clinic-linked secondary programs.");
+        }
+
+        program.PatientIdMode = PatientIdMode.PreGenerated;
+        program.BatchSize = count;
+        AuditHelper.SetUpdated(program, actor);
+        await _db.SaveChangesAsync(cancellationToken);
+
+        var existingTags = await _db.ProgramPatientIds.AsNoTracking()
+            .CountAsync(x => x.CareProgramId == id && !x.Archived, cancellationToken);
+        var remaining = Math.Min(count, MaxQueueTags) - existingTags;
+        if (remaining > 0)
+        {
+            await GenerateIdsInternalAsync(program, remaining, actor, cancellationToken);
+        }
+
+        return await ToDtoAsync(program, cancellationToken);
     }
 
     public async Task<List<ProgramPatientIdDto>> GetPatientIdsAsync(
@@ -293,8 +347,73 @@ public partial class CareProgramService : ICareProgramService
                 IsValid = true,
                 ProgramPatientIdId = programIdRow.Id,
                 CareProgramId = programIdRow.CareProgramId,
-                ProgramName = program.Name
+                ProgramName = program.Name,
+                PatientIdCode = programIdRow.Code
             }
+        };
+    }
+
+    public async Task<ResolveProgramIdResult> ResolvePatientIdAsync(
+        ValidateProgramIdRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var code = NormalizeCode(request.Code);
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            return new ResolveProgramIdResult { Found = false, Message = "Enter the card / patient ID number." };
+        }
+
+        var programIdRow = await _db.ProgramPatientIds.AsNoTracking()
+            .Include(x => x.CareProgram)
+            .Include(x => x.Patient)
+            .FirstOrDefaultAsync(x => !x.Archived && x.Code == code, cancellationToken);
+
+        if (programIdRow is not null)
+        {
+            var program = programIdRow.CareProgram;
+            return new ResolveProgramIdResult
+            {
+                Found = true,
+                CardCode = programIdRow.Code,
+                PatientIdCode = programIdRow.Code,
+                PatientId = programIdRow.PatientId,
+                PatientName = programIdRow.Patient?.FullName,
+                TagStatus = programIdRow.Status,
+                CareProgramId = programIdRow.CareProgramId,
+                ProgramName = program?.Name,
+                Message = programIdRow.Status switch
+                {
+                    ProgramPatientIdStatus.Available => $"Card {programIdRow.Code} is unused — patient ID will be {programIdRow.Code} at registration.",
+                    ProgramPatientIdStatus.Registered => $"Card {programIdRow.Code} → patient ID {programIdRow.Code}"
+                        + (programIdRow.Patient is null ? string.Empty : $" ({programIdRow.Patient.FullName})"),
+                    ProgramPatientIdStatus.Voided => $"Card {programIdRow.Code} is voided.",
+                    _ => $"Card {programIdRow.Code}"
+                }
+            };
+        }
+
+        // Overflow / auto-serial patients: card number is the ClientNumber itself.
+        var patient = await _db.Patients.AsNoTracking()
+            .FirstOrDefaultAsync(p => !p.Archived && p.ClientNumber == code, cancellationToken);
+
+        if (patient is not null)
+        {
+            return new ResolveProgramIdResult
+            {
+                Found = true,
+                CardCode = code,
+                PatientIdCode = patient.ClientNumber,
+                PatientId = patient.Id,
+                PatientName = patient.FullName,
+                CareProgramId = patient.CareProgramId,
+                Message = $"Patient ID {patient.ClientNumber} ({patient.FullName})"
+            };
+        }
+
+        return new ResolveProgramIdResult
+        {
+            Found = false,
+            Message = "No card or patient found for that number."
         };
     }
 
@@ -320,23 +439,28 @@ public partial class CareProgramService : ICareProgramService
         if (activeProgram.PatientIdMode == PatientIdMode.PreGenerated)
         {
             var code = NormalizeCode(request.ProgramPatientIdCode);
-            if (string.IsNullOrWhiteSpace(code))
+            if (!string.IsNullOrWhiteSpace(code))
             {
-                throw new InvalidOperationException("Pre-printed patient ID is required.");
+                reservedId = await _db.ProgramPatientIds
+                    .FirstOrDefaultAsync(x => !x.Archived
+                        && x.CareProgramId == activeProgram.Id
+                        && x.Code == code, cancellationToken)
+                    ?? throw new InvalidOperationException("Patient ID not found on a printed queue tag.");
+
+                if (reservedId.Status != ProgramPatientIdStatus.Available)
+                {
+                    throw new InvalidOperationException("Patient ID is not available for registration.");
+                }
+
+                clientNumber = reservedId.Code;
             }
-
-            reservedId = await _db.ProgramPatientIds
-                .FirstOrDefaultAsync(x => !x.Archived
-                    && x.CareProgramId == activeProgram.Id
-                    && x.Code == code, cancellationToken)
-                ?? throw new InvalidOperationException("Patient ID not found.");
-
-            if (reservedId.Status != ProgramPatientIdStatus.Available)
+            else
             {
-                throw new InvalidOperationException("Patient ID is not available for registration.");
+                // Overflow: no printed card — continue from last assigned serial (past the tag batch).
+                clientNumber = FormatCode(activeProgram.OutreachCode, activeProgram.NextSerialNumber, activeProgram.SerialPadding);
+                activeProgram.NextSerialNumber++;
+                AuditHelper.SetUpdated(activeProgram, actor);
             }
-
-            clientNumber = reservedId.Code;
         }
         else
         {
@@ -500,9 +624,9 @@ public partial class CareProgramService : ICareProgramService
         NormalizeOutreachCode(request.OutreachCode);
 
         if (request.PatientIdMode == PatientIdMode.PreGenerated
-            && request.BatchSize is null or <= 0 or > 10000)
+            && request.BatchSize is null or <= 0 or > MaxQueueTags)
         {
-            throw new InvalidOperationException("Batch size must be between 1 and 10,000 for pre-generated IDs.");
+            throw new InvalidOperationException($"Batch size must be between 1 and {MaxQueueTags} printable queue tags.");
         }
     }
 

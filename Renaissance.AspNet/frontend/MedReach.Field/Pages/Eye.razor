@@ -2,148 +2,199 @@
 @using MedReach.Field.Models
 @using MedReach.Field.Services
 @inject AuthSessionService Auth
+@inject NavigationManager Nav
 @inject OutreachCacheService Cache
 @inject FieldQueueService Queue
 @inject NotificationService Notifications
 
-<PageTitle>Eye clinic - MedReach</PageTitle>
+<PageTitle>Optometry - MedReach Field</PageTitle>
 
-<div class="module-page module-eye">
-    <StationHeader Title="Eye clinic" Subtitle="Optometry secondary outreach · offline queue" Icon="bi-eye" />
-
-    <div class="field-hint">
-        <i class="bi bi-arrow-right-circle"></i>
-        <span>Capture visual acuity, diagnosis, and treatment for Eye / Optometrist programs.</span>
-    </div>
+<div class="field-eye">
+    <StationHeader Title="Optometry" Subtitle="Clinical eye exam · saved offline on this tablet" Icon="bi-eye">
+        <Trailing>
+            @if (EyePrograms.Count > 0)
+            {
+                <div class="field-eye-program-chip" title="@ActiveEyeProgram.Name">
+                    <span>@ActiveEyeProgram.OutreachCode</span>
+                    <strong>@ActiveEyeProgram.Name</strong>
+                </div>
+            }
+        </Trailing>
+    </StationHeader>
 
     @if (!Auth.IsAuthenticated)
     {
         <div class="alert alert-warning"><i class="bi bi-exclamation-triangle me-1"></i>Please <a href="login">sign in</a> first.</div>
     }
-    else if (Cache.Cached?.ActiveSecondaryPrograms.All(p => !p.IsEyeClinic) != false)
+    else if (EyePrograms.Count == 0)
     {
         <div class="alert alert-info">
             <i class="bi bi-info-circle me-1"></i>
-            No active Eye clinic secondary program in the tablet cache. Refresh settings while online.
+            No active Eye Check / Optometry program in the tablet cache. Go online and tap Refresh on Sync, then reopen Optometry.
         </div>
     }
     else
     {
-        <EditForm Model="_form" OnValidSubmit="SaveAsync" class="form-card form-card-create">
-            <div class="form-section">
-                <div class="form-section-header">
-                    <span class="section-icon feature-icon-teal"><i class="bi bi-people"></i></span>
-                    <h3>Patient link</h3>
-                </div>
-                <PatientPicker Patients="_patients" @bind-SelectedKey="_patientKey" PatientChanged="OnPatient"
-                               Hint="Choose a patient registered on this tablet." />
-            </div>
-
-            <div class="form-section">
-                <div class="form-section-header">
-                    <span class="section-icon feature-icon-teal"><i class="bi bi-eye"></i></span>
-                    <h3>Exam</h3>
-                </div>
-                <div class="row g-3 mb-3">
-                    <div class="col-md-6">
-                        <label class="form-label">VA right</label>
-                        <InputSelect class="form-select" @bind-Value="_form.VisualAcuityRight">
-                            <option value="">Select</option>
-                            @foreach (var v in VisualAcuityOptions)
-                            {
-                                <option value="@v">@v</option>
-                            }
-                        </InputSelect>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="form-label">VA left</label>
-                        <InputSelect class="form-select" @bind-Value="_form.VisualAcuityLeft">
-                            <option value="">Select</option>
-                            @foreach (var v in VisualAcuityOptions)
-                            {
-                                <option value="@v">@v</option>
-                            }
-                        </InputSelect>
-                    </div>
-                </div>
-
-                <div class="mb-3">
-                    <label class="form-label">Diagnosis</label>
-                    <details class="field-multiselect">
-                        <summary class="form-select field-multiselect-summary">
-                            @(_dx.Count == 0 ? "Select diagnoses…" : _dx.Count == 1 ? _dx.First() : $"{_dx.Count} selected")
-                        </summary>
-                        <div class="field-multiselect-menu">
-                            @foreach (var d in EyeDiagnoses)
-                            {
-                                <label class="field-multiselect-item">
-                                    <InputCheckbox class="form-check-input me-2"
-                                                   checked="@_dx.Contains(d)"
-                                                   @onchange="e => Toggle(_dx, d, e.Value)" />
-                                    @d
-                                </label>
-                            }
-                        </div>
-                    </details>
-                    @if (_dx.Count > 0)
+        <EditForm Model="_form" OnValidSubmit="SaveAsync" class="field-eye-chart">
+            <section class="field-eye-block">
+                <header class="field-eye-block-head">
+                    <h2>1 · Patient</h2>
+                    <p>Link this visit to a patient registered on this tablet.</p>
+                </header>
+                <div class="field-eye-block-body">
+                    <PatientPicker Patients="_patients"
+                                   Label="Patient"
+                                   Hint="@null"
+                                   @bind-SelectedKey="_patientKey"
+                                   PatientChanged="OnPatient" />
+                    @if (!string.IsNullOrWhiteSpace(_displayName) && _displayName != "Eye"
+                        && (_form.ClientPatientRecordId.HasValue || _form.ServerPatientId.HasValue))
                     {
-                        <div class="d-flex flex-wrap gap-2 mt-2">
-                            @foreach (var d in _dx.ToList())
-                            {
-                                <button type="button" class="badge rounded-pill text-bg-primary border-0" @onclick="() => RemoveDx(d)">
-                                    @d <i class="bi bi-x"></i>
-                                </button>
-                            }
+                        <div class="field-eye-selected">
+                            <i class="bi bi-person-check" aria-hidden="true"></i>
+                            <span>Selected · <strong>@_displayName</strong></span>
                         </div>
                     }
-                    <div class="form-hint">Open the list and tick all diagnoses that apply.</div>
                 </div>
+            </section>
 
-                <div class="mb-3">
-                    <label class="form-label">Treatment</label>
-                    <div class="d-flex flex-wrap gap-2">
-                        @foreach (var t in EyeTreatments)
+            <section class="field-eye-block">
+                <header class="field-eye-block-head">
+                    <h2>2 · Visual acuity</h2>
+                    <p>Record distance acuity for each eye (OD / OS).</p>
+                </header>
+                <div class="field-eye-block-body">
+                    <div class="field-eye-va">
+                        <div class="field-eye-va-eye">
+                            <div class="field-eye-va-label">
+                                <span class="field-eye-eye-tag">OD</span>
+                                <strong>Right eye</strong>
+                            </div>
+                            <div class="field-eye-va-grid" role="group" aria-label="Right eye visual acuity">
+                                @foreach (var v in VisualAcuityOptions)
+                                {
+                                    <button type="button"
+                                            class="field-eye-va-chip @(_form.VisualAcuityRight == v ? "is-on" : null)"
+                                            @onclick="() => _form.VisualAcuityRight = v">@v</button>
+                                }
+                            </div>
+                        </div>
+                        <div class="field-eye-va-eye">
+                            <div class="field-eye-va-label">
+                                <span class="field-eye-eye-tag is-os">OS</span>
+                                <strong>Left eye</strong>
+                            </div>
+                            <div class="field-eye-va-grid" role="group" aria-label="Left eye visual acuity">
+                                @foreach (var v in VisualAcuityOptions)
+                                {
+                                    <button type="button"
+                                            class="field-eye-va-chip @(_form.VisualAcuityLeft == v ? "is-on" : null)"
+                                            @onclick="() => _form.VisualAcuityLeft = v">@v</button>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="field-eye-block">
+                <header class="field-eye-block-head">
+                    <h2>3 · Findings</h2>
+                    <p>Select one or more diagnoses from the outreach catalog.</p>
+                </header>
+                <div class="field-eye-block-body">
+                    <div class="field-eye-check-grid">
+                        @foreach (var d in EyeDiagnoses)
                         {
-                            <label class="badge rounded-pill @(_tx.Contains(t) ? "text-bg-primary" : "text-bg-light border")" style="cursor:pointer">
-                                <InputCheckbox class="form-check-input me-1" checked="@_tx.Contains(t)" @onchange="e => ToggleTreatment(t, e.Value)" /> @t
-                            </label>
+                            <button type="button"
+                                    class="field-eye-check @(_dx.Contains(d) ? "is-on" : null)"
+                                    @onclick="() => ToggleSet(_dx, d)">
+                                <i class="bi @(_dx.Contains(d) ? "bi-check-circle-fill" : "bi-circle")" aria-hidden="true"></i>
+                                <span>@TitleCaseDiag(d)</span>
+                            </button>
                         }
                     </div>
                 </div>
+            </section>
 
-                @if (_tx.Contains("MEDICATION"))
-                {
-                    <div class="mb-3">
-                        <label class="form-label">Medications</label>
-                        <div class="d-flex flex-wrap gap-2">
+            <section class="field-eye-block">
+                <header class="field-eye-block-head">
+                    <h2>4 · Services &amp; plan</h2>
+                    <p>Mark services delivered and the treatment pathway.</p>
+                </header>
+                <div class="field-eye-block-body">
+                    <div class="field-eye-subhead">Services provided</div>
+                    <div class="field-eye-check-grid field-eye-check-grid-services">
+                        @foreach (var s in EyeServices)
+                        {
+                            <button type="button"
+                                    class="field-eye-check @(_svc.Contains(s) ? "is-on" : null)"
+                                    @onclick="() => ToggleSet(_svc, s)">
+                                <i class="bi @(_svc.Contains(s) ? "bi-check-square-fill" : "bi-square")" aria-hidden="true"></i>
+                                <span>@s</span>
+                            </button>
+                        }
+                    </div>
+
+                    <div class="field-eye-subhead" style="margin-top:1rem">Treatment</div>
+                    <div class="field-eye-segments" role="group" aria-label="Treatment">
+                        @foreach (var t in EyeTreatments)
+                        {
+                            <button type="button"
+                                    class="field-eye-segment @(_tx.Contains(t) ? "is-on" : null)"
+                                    @onclick="() => ToggleTreatmentClick(t)">
+                                @TitleCaseDiag(t)
+                            </button>
+                        }
+                    </div>
+
+                    @if (_tx.Contains("MEDICATION"))
+                    {
+                        <div class="field-eye-subhead" style="margin-top:1rem">Medications</div>
+                        <div class="field-eye-check-grid field-eye-check-grid-services">
                             @foreach (var m in EyeMedications)
                             {
-                                <label class="badge rounded-pill @(_meds.Contains(m) ? "text-bg-primary" : "text-bg-light border")" style="cursor:pointer">
-                                    <InputCheckbox class="form-check-input me-1" checked="@_meds.Contains(m)" @onchange="e => Toggle(_meds, m, e.Value)" /> @m
-                                </label>
+                                <button type="button"
+                                        class="field-eye-check @(_meds.Contains(m) ? "is-on" : null)"
+                                        @onclick="() => ToggleSet(_meds, m)">
+                                    <i class="bi @(_meds.Contains(m) ? "bi-check-square-fill" : "bi-square")" aria-hidden="true"></i>
+                                    <span>@m</span>
+                                </button>
                             }
                         </div>
-                        <div class="mt-2">
-                            <label class="form-label">Other medications</label>
-                            <InputTextArea class="form-control" rows="2" @bind-Value="_otherMedsText"
-                                           placeholder="Additional medications (one per line)…" />
-                        </div>
-                    </div>
-                }
+                        <label class="field-field" style="margin-top:0.75rem">
+                            <span class="field-field-label">Other medications</span>
+                            <span class="field-input">
+                                <i class="bi bi-capsule" aria-hidden="true"></i>
+                                <InputText class="form-control" @bind-Value="_otherMedsText" placeholder="Additional meds (comma separated)" />
+                            </span>
+                        </label>
+                    }
 
-                <div class="d-flex flex-wrap gap-3">
-                    <div class="form-check">
-                        <InputCheckbox class="form-check-input" @bind-Value="_glasses" id="gl" />
-                        <label class="form-check-label" for="gl">Glasses dispensed</label>
-                    </div>
-                    <div class="form-check">
-                        <InputCheckbox class="form-check-input" @bind-Value="_referred" id="eye-referred" />
-                        <label class="form-check-label" for="eye-referred">Referred</label>
+                    <div class="field-eye-subhead" style="margin-top:1rem">Disposition</div>
+                    <div class="field-eye-disposition">
+                        <button type="button" class="field-eye-toggle @(_glasses ? "is-on" : null)" @onclick="() => _glasses = !_glasses">
+                            <i class="bi @(_glasses ? "bi-toggle-on" : "bi-toggle-off")" aria-hidden="true"></i>
+                            Glasses dispensed
+                        </button>
+                        <button type="button" class="field-eye-toggle @(_referred ? "is-on" : null)" @onclick="() => _referred = !_referred">
+                            <i class="bi @(_referred ? "bi-toggle-on" : "bi-toggle-off")" aria-hidden="true"></i>
+                            Referred
+                        </button>
                     </div>
                 </div>
-            </div>
+            </section>
 
-            <FormActions SaveLabel="Save eye visit offline" SaveIcon="bi-eye" Saving="_busy" CancelHref="" />
+            <div class="field-eye-footer">
+                <button class="field-btn field-btn-primary" type="submit" disabled="@_busy">
+                    <i class="bi bi-save" aria-hidden="true"></i>
+                    @(_busy ? "Saving…" : "Save exam offline")
+                </button>
+                <a class="field-btn field-btn-ghost" href="sync">
+                    <i class="bi bi-cloud-arrow-up" aria-hidden="true"></i>
+                    Queue
+                </a>
+            </div>
         </EditForm>
     }
 </div>
@@ -152,6 +203,7 @@
     private readonly FieldPendingEyeDto _form = new();
     private readonly HashSet<string> _dx = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _tx = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _svc = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _meds = new(StringComparer.OrdinalIgnoreCase);
     private List<LocalPatientOption> _patients = [];
     private string _patientKey = string.Empty;
@@ -160,6 +212,17 @@
     private bool _glasses;
     private bool _referred;
     private bool _busy;
+
+    private List<CareProgramSummaryDto> EyePrograms =>
+        Cache.Cached?.ActiveSecondaryPrograms
+            .Where(IsEyeProgram)
+            .OrderBy(p => p.Name)
+            .ToList()
+        ?? [];
+
+    private CareProgramSummaryDto ActiveEyeProgram =>
+        EyePrograms.FirstOrDefault()
+        ?? new CareProgramSummaryDto { Name = "Eye Check", OutreachCode = "EYE" };
 
     private IEnumerable<string> VisualAcuityOptions =>
         Cache.Catalog.VisualAcuityOptions.Count > 0
@@ -171,6 +234,9 @@
 
     private IEnumerable<string> EyeTreatments =>
         Cache.Catalog.EyeTreatments.Count > 0 ? Cache.Catalog.EyeTreatments : FallbackTreatments;
+
+    private IEnumerable<string> EyeServices =>
+        Cache.Catalog.EyeServices.Count > 0 ? Cache.Catalog.EyeServices : FallbackServices;
 
     private IEnumerable<string> EyeMedications =>
         Cache.Catalog.EyeMedications.Count > 0 ? Cache.Catalog.EyeMedications : FallbackMedications;
@@ -187,15 +253,36 @@
 
     private static readonly string[] FallbackTreatments = ["MEDICATION", "REFRACTION", "SURGERY"];
 
+    private static readonly string[] FallbackServices =
+    [
+        "Eye Health Education", "Visual Acuity testing", "Ophthalmoscopy",
+        "Refraction and dispensing of reading glasses", "Glaucoma screening and management",
+        "Cataract screening and referral", "Management of minor ocular conditions"
+    ];
+
     private static readonly string[] FallbackMedications =
     [
         "Chloramphenicol eye drop", "Antallerg eye drop", "Timolol eye drop",
         "Hypromellose eyedrop", "Bet-N eyedrop", "Ivyflur eye drop"
     ];
 
+    private static bool IsEyeProgram(CareProgramSummaryDto p) =>
+        p.IsEyeClinic
+        || string.Equals(p.OutreachCode, "EYE", StringComparison.OrdinalIgnoreCase)
+        || (p.Name?.Contains("Eye", StringComparison.OrdinalIgnoreCase) ?? false)
+        || (p.Name?.Contains("Optom", StringComparison.OrdinalIgnoreCase) ?? false);
+
     protected override async Task OnInitializedAsync()
     {
-        if (Auth.IsAuthenticated) _patients = await Queue.GetLocalPatientsAsync();
+        if (!ModuleGate.AllowOrRedirect(Auth, Nav, "Optometrists", "Ophthalmologists"))
+        {
+            return;
+        }
+
+        if (Auth.IsAuthenticated)
+        {
+            _patients = await Queue.GetLocalPatientsAsync();
+        }
     }
 
     private void OnPatient((Guid? ClientId, Guid? ServerId, string DisplayName) args)
@@ -205,17 +292,17 @@
         _displayName = string.IsNullOrWhiteSpace(args.DisplayName) ? "Eye" : args.DisplayName;
     }
 
-    private void Toggle(HashSet<string> set, string value, object? checkedValue)
+    private void ToggleSet(HashSet<string> set, string value)
     {
-        var on = checkedValue is bool b && b;
-        if (on) set.Add(value); else set.Remove(value);
+        if (!set.Add(value))
+        {
+            set.Remove(value);
+        }
     }
 
-    private void RemoveDx(string value) => _dx.Remove(value);
-
-    private void ToggleTreatment(string value, object? checkedValue)
+    private void ToggleTreatmentClick(string value)
     {
-        Toggle(_tx, value, checkedValue);
+        ToggleSet(_tx, value);
         if (!_tx.Contains("MEDICATION"))
         {
             _meds.Clear();
@@ -223,10 +310,26 @@
         }
     }
 
+    private static string TitleCaseDiag(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return value;
+        }
+
+        // Keep short clinical codes as-is; soften ALL CAPS catalog labels for readability.
+        if (value.All(c => !char.IsLetter(c) || char.IsUpper(c)) && value.Length > 3)
+        {
+            return System.Globalization.CultureInfo.CurrentCulture.TextInfo.ToTitleCase(value.ToLowerInvariant());
+        }
+
+        return value;
+    }
+
     private static List<string> SplitLines(string? value) =>
         string.IsNullOrWhiteSpace(value)
             ? []
-            : value.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            : value.Split([',', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .Where(x => !string.IsNullOrWhiteSpace(x))
                 .ToList();
 
@@ -245,14 +348,15 @@
             _form.CapturedAtUtc = DateTime.UtcNow;
             _form.Diagnoses = _dx.ToList();
             _form.Treatments = _tx.ToList();
+            _form.Services = _svc.ToList();
             var meds = _meds.ToList();
             meds.AddRange(SplitLines(_otherMedsText).Where(m => !meds.Contains(m, StringComparer.OrdinalIgnoreCase)));
             _form.Medications = meds;
             _form.GlassesDispensed = _glasses;
             _form.Referred = _referred;
             await Queue.EnqueueEyeAsync(_form, _displayName);
-            Notifications.ShowSuccess("Eye clinic visit queued on this tablet.");
-            _dx.Clear(); _tx.Clear(); _meds.Clear();
+            Notifications.ShowSuccess("Optometry visit queued on this tablet.");
+            _dx.Clear(); _tx.Clear(); _svc.Clear(); _meds.Clear();
             _glasses = false;
             _referred = false;
             _otherMedsText = null;
@@ -261,6 +365,7 @@
             _patientKey = string.Empty;
             _form.ClientPatientRecordId = null;
             _form.ServerPatientId = null;
+            _displayName = "Eye";
         }
         catch (Exception ex)
         {

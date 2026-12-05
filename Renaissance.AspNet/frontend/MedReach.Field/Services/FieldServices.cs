@@ -19,7 +19,22 @@ public sealed class AuthSessionService
     public string? Token { get; private set; }
     public CurrentUserDto? User { get; private set; }
     public DateTime? ExpiresAtUtc { get; private set; }
-    public bool IsAuthenticated => !string.IsNullOrWhiteSpace(Token);
+    public bool IsAuthenticated => !string.IsNullOrWhiteSpace(Token) && User is not null;
+
+    /// <summary>True when the signed-in user may open this module (role / user grants from login).</summary>
+    public bool HasModule(string module)
+    {
+        if (User is null || string.IsNullOrWhiteSpace(module))
+        {
+            return false;
+        }
+
+        // Tenant / system admins already receive their full module list on login.
+        return User.Modules.Any(m => string.Equals(m, module, StringComparison.OrdinalIgnoreCase));
+    }
+
+    public bool HasAnyModule(params string[] modules) =>
+        modules.Any(HasModule);
 
     /// <summary>True when the access token expires within 30 minutes (or already expired).</summary>
     public bool NeedsRefresh =>
@@ -204,6 +219,20 @@ public sealed class FieldApiClient
         if (!_auth.NeedsRefresh)
         {
             return true;
+        }
+
+        return await RefreshSessionAsync(ct);
+    }
+
+    /// <summary>
+    /// Always reloads the signed-in profile (modules/role) from the API so hospital
+    /// module grants show up without signing out.
+    /// </summary>
+    public async Task<bool> RefreshSessionAsync(CancellationToken ct = default)
+    {
+        if (!_auth.IsAuthenticated || string.IsNullOrWhiteSpace(_auth.Token))
+        {
+            return false;
         }
 
         var refreshed = await RefreshAsync(_auth.Token, ct);
@@ -407,9 +436,51 @@ public sealed class FieldQueueService
                 ServerId = x.ServerId,
                 DisplayName = x.DisplayName ?? x.Patient?.FullName ?? "Patient",
                 Status = x.Status,
-                ClientNumber = x.ClientNumber
+                ClientNumber = x.ClientNumber ?? x.Patient?.ProgramPatientIdCode,
+                CapturedAtUtc = x.CapturedAtUtc,
+                Patient = x.Patient
             })
             .ToList();
+    }
+
+    public async Task<List<QueueItem>> GetPatientEncountersAsync(Guid clientPatientRecordId, Guid? serverPatientId = null)
+    {
+        var all = await GetAllAsync();
+        return all
+            .Where(x => x.Type != "patient" && LinksToPatient(x, clientPatientRecordId, serverPatientId))
+            .OrderByDescending(x => x.CapturedAtUtc)
+            .ToList();
+    }
+
+    private static bool LinksToPatient(QueueItem item, Guid clientPatientRecordId, Guid? serverPatientId)
+    {
+        Guid? clientLink = item.Type switch
+        {
+            "triage" => item.Triage?.ClientPatientRecordId,
+            "laboratory" => item.Laboratory?.ClientPatientRecordId,
+            "consultation" => item.Consultation?.ClientPatientRecordId,
+            "pharmacy" => item.Pharmacy?.ClientPatientRecordId,
+            "dental" => item.Dental?.ClientPatientRecordId,
+            "eye" => item.Eye?.ClientPatientRecordId,
+            _ => null
+        };
+        Guid? serverLink = item.Type switch
+        {
+            "triage" => item.Triage?.ServerPatientId,
+            "laboratory" => item.Laboratory?.ServerPatientId,
+            "consultation" => item.Consultation?.ServerPatientId,
+            "pharmacy" => item.Pharmacy?.ServerPatientId,
+            "dental" => item.Dental?.ServerPatientId,
+            "eye" => item.Eye?.ServerPatientId,
+            _ => null
+        };
+
+        if (clientLink == clientPatientRecordId)
+        {
+            return true;
+        }
+
+        return serverPatientId.HasValue && serverLink == serverPatientId;
     }
 
     public async Task MarkSyncedAsync(Guid clientRecordId, Guid? serverId, string? clientNumber)
@@ -432,6 +503,133 @@ public sealed class FieldQueueService
 
     public async Task ExportJsonAsync()
         => await _js.InvokeVoidAsync("medreachFieldStore.exportJson");
+
+    /// <summary>Demo samples for Field UI (progress chart / sync queue). Local IndexedDB only.</summary>
+    public async Task SeedDemoSamplesAsync(Guid? careProgramId, DateTime? programStart = null, DateTime? programEnd = null)
+    {
+        var anchor = DateTime.UtcNow;
+        if (programStart is { } start && programEnd is { } end && start != default && end != default)
+        {
+            if (end < start)
+            {
+                (start, end) = (end, start);
+            }
+
+            var midLocal = start.Date.AddDays(Math.Max(0, (end.Date - start.Date).Days / 2)).AddHours(10);
+            anchor = DateTime.SpecifyKind(midLocal, DateTimeKind.Local).ToUniversalTime();
+            if (anchor > DateTime.UtcNow)
+            {
+                anchor = DateTime.UtcNow.AddHours(-6);
+            }
+        }
+
+        DateTime At(int hoursBefore) => anchor.AddHours(-hoursBefore);
+
+        var samples = new List<QueueItem>
+        {
+            new()
+            {
+                ClientRecordId = Guid.Parse("a1111111-1111-4111-8111-111111111101"),
+                Type = "patient",
+                Status = "synced",
+                CapturedAtUtc = At(30),
+                DisplayName = "Patient URUK-DEMO-01",
+                ClientNumber = "URUK-DEMO-01",
+                ServerId = Guid.Parse("b1111111-1111-4111-8111-111111111101"),
+                Patient = new FieldPendingPatientDto
+                {
+                    ClientRecordId = Guid.Parse("a1111111-1111-4111-8111-111111111101"),
+                    CapturedAtUtc = At(30),
+                    CareProgramId = careProgramId,
+                    ProgramPatientIdCode = "URUK-DEMO-01",
+                    FullName = "Patient URUK-DEMO-01",
+                    Age = 34,
+                    AgeUnit = "Years",
+                    Sex = "Female",
+                    PhoneNumber = "08030000001",
+                    Tribe = "Ibibio",
+                    Address = "Uruk Uso community"
+                }
+            },
+            new()
+            {
+                ClientRecordId = Guid.Parse("a1111111-1111-4111-8111-111111111102"),
+                Type = "triage",
+                Status = "synced",
+                CapturedAtUtc = At(26),
+                DisplayName = "Patient URUK-DEMO-01 · triage",
+                Triage = new FieldPendingTriageDto
+                {
+                    ClientRecordId = Guid.Parse("a1111111-1111-4111-8111-111111111102"),
+                    ClientPatientRecordId = Guid.Parse("a1111111-1111-4111-8111-111111111101"),
+                    CapturedAtUtc = At(26),
+                    Weight = 68,
+                    Height = 162,
+                    Temperature = 36.8m,
+                    SystolicBp = 118,
+                    DiastolicBp = 76,
+                    PulseRate = 78
+                }
+            },
+            new()
+            {
+                ClientRecordId = Guid.Parse("a1111111-1111-4111-8111-111111111103"),
+                Type = "laboratory",
+                Status = "pending",
+                CapturedAtUtc = At(8),
+                DisplayName = "Patient URUK-DEMO-02 · Malaria RDT",
+                Laboratory = new FieldPendingLaboratoryDto
+                {
+                    ClientRecordId = Guid.Parse("a1111111-1111-4111-8111-111111111103"),
+                    CapturedAtUtc = At(8),
+                    TestName = "Malaria RDT",
+                    Result = "Negative",
+                    Note = "Demo sample"
+                }
+            },
+            new()
+            {
+                ClientRecordId = Guid.Parse("a1111111-1111-4111-8111-111111111104"),
+                Type = "consultation",
+                Status = "pending",
+                CapturedAtUtc = At(5),
+                DisplayName = "Patient URUK-DEMO-03 · consultation",
+                Consultation = new FieldPendingConsultationDto
+                {
+                    ClientRecordId = Guid.Parse("a1111111-1111-4111-8111-111111111104"),
+                    CapturedAtUtc = At(5),
+                    Diagnoses = ["Malaria, uncomplicated"],
+                    Treatments = ["ACT"],
+                    Referred = false
+                }
+            },
+            new()
+            {
+                ClientRecordId = Guid.Parse("a1111111-1111-4111-8111-111111111105"),
+                Type = "pharmacy",
+                Status = "failed",
+                CapturedAtUtc = At(2),
+                DisplayName = "Patient URUK-DEMO-03 · ACT",
+                LastError = "Demo rejection — drug not in cached catalog",
+                Pharmacy = new FieldPendingPharmacyDto
+                {
+                    ClientRecordId = Guid.Parse("a1111111-1111-4111-8111-111111111105"),
+                    CapturedAtUtc = At(2),
+                    DrugName = "Artemether-Lumefantrine",
+                    Dosage = "80/480 mg",
+                    Frequency = "BD",
+                    Duration = "3 days",
+                    MarkDispensed = true,
+                    QuantityDispensed = 1
+                }
+            }
+        };
+
+        foreach (var item in samples)
+        {
+            await EnqueueAsync(item);
+        }
+    }
 }
 
 public sealed class SyncOrchestrator
@@ -473,6 +671,9 @@ public sealed class SyncOrchestrator
 
         try
         {
+            // Reload role modules so new stations (e.g. Optometry) appear without signing out.
+            await _api.RefreshSessionAsync(ct);
+
             var pull = await _api.PullAsync(ct);
             if (pull is null)
             {

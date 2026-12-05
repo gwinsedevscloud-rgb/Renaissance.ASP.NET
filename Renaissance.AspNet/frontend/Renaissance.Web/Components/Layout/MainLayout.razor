@@ -17,7 +17,7 @@
                 <span class="brand-icon"><i class="bi bi-heart-pulse-fill"></i></span>
                 <span class="brand-copy">
                     <span class="brand-text">@(_facilityName ?? "MedReach")</span>
-                    <span class="brand-tagline">Clinical outreach</span>
+                    <span class="brand-tagline">ECEWS clinical outreach</span>
                 </span>
             </a>
             <button type="button"
@@ -240,6 +240,10 @@
         <footer class="ren-footer">
             <div class="container ren-footer-inner">
                 <span class="ren-footer-copy"><i class="bi bi-shield-check me-1"></i> &copy; @DateTime.Now.Year MedReach Clinical Data Collection</span>
+                <span class="ren-footer-date">
+                    <i class="bi bi-calendar3" aria-hidden="true"></i>
+                    <span>@DateTime.Now.ToString("dddd, d MMM yyyy")</span>
+                </span>
                 <span class="ren-footer-tagline"><i class="bi bi-hospital me-1"></i> Outpatient Care Platform</span>
             </div>
         </footer>

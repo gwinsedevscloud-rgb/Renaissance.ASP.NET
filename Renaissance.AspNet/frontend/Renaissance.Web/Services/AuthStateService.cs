@@ -28,13 +28,8 @@ public class AuthStateService
             return false;
         }
 
-        // Platform admins only see modules on their token (Organizations).
-        if (User.IsPlatformAdmin)
-        {
-            return User.Modules.Contains(module);
-        }
-
-        return User.IsAdministrator || User.Modules.Contains(module);
+        // Only modules returned at login (role + hospital-enabled grants).
+        return User.Modules.Contains(module);
     }
 
     public bool IsPlatformAdmin => User?.IsPlatformAdmin == true;

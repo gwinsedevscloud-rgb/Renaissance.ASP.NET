@@ -2,6 +2,7 @@
 @using MedReach.Field.Models
 @using MedReach.Field.Services
 @inject AuthSessionService Auth
+@inject NavigationManager Nav
 @inject OutreachCacheService Cache
 @inject FieldQueueService Queue
 @inject NotificationService Notifications
@@ -10,7 +11,7 @@
 
 <div class="module-page module-secondary">
 <StationHeader Title="Secondary outreach" Subtitle="Deworming, ITN, and registration-only programs" Icon="bi-capsule-pill" />
-<div class="field-hint"><i class="bi bi-megaphone"></i><span>Dental and Eye clinics use their own Clinical modules after triage referral.</span></div>
+<div class="field-hint"><i class="bi bi-megaphone"></i><span>Dental and Optometry use their own Clinical modules after triage referral.</span></div>
 
 @if (!Auth.IsAuthenticated)
 {
@@ -21,7 +22,7 @@ else if (_programs.Count == 0)
     <div class="alert alert-info">
         <i class="bi bi-info-circle me-1"></i>
         No active registration-only secondary programs in the tablet cache.
-        Refresh settings while online (Dental/Eye clinics use their own modules).
+        Refresh settings while online (Dental and Optometry use their own modules).
     </div>
 }
 else
@@ -98,6 +99,11 @@ else
 
     protected override void OnInitialized()
     {
+        if (!ModuleGate.AllowOrRedirect(Auth, Nav, "SecondaryOutreach"))
+        {
+            return;
+        }
+
         _programs = Cache.Cached?.ActiveSecondaryPrograms
             .Where(p => p.IsRegistrationSecondary)
             .ToList() ?? [];
