@@ -33,4 +33,10 @@ public interface IApplicationDbContext
     DbSet<FieldDevice> FieldDevices { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Runs <paramref name="operation"/> as an isolated unit of work in one database transaction: on failure
+    /// everything is rolled back, and afterwards all tracked entities are detached so nothing leaks into the next unit.
+    /// </summary>
+    Task<T> ExecuteAtomicAsync<T>(Func<CancellationToken, Task<T>> operation, CancellationToken cancellationToken = default);
 }

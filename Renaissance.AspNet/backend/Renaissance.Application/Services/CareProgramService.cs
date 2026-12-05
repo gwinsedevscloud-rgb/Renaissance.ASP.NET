@@ -424,8 +424,14 @@ public partial class CareProgramService : ICareProgramService
             throw new InvalidOperationException("Outreach mode is not active.");
         }
 
+        var tenantId = _tenant.TenantId ?? Tenant.DefaultTenantId;
         var activeProgram = await _db.CarePrograms
-            .FirstOrDefaultAsync(p => !p.Archived && p.Status == CareProgramStatus.Active && p.ProgramType == CareProgramType.Primary, cancellationToken)
+            .Where(p => !p.Archived
+                && p.TenantId == tenantId
+                && p.Status == CareProgramStatus.Active
+                && p.ProgramType == CareProgramType.Primary)
+            .OrderByDescending(p => p.StartDate)
+            .FirstOrDefaultAsync(cancellationToken)
             ?? throw new InvalidOperationException("No active primary care program.");
 
         if (request.CareProgramId.HasValue && request.CareProgramId.Value != activeProgram.Id)
@@ -469,7 +475,7 @@ public partial class CareProgramService : ICareProgramService
             AuditHelper.SetUpdated(activeProgram, actor);
         }
 
-        if (await _db.Patients.AnyAsync(p => !p.Archived && p.ClientNumber == clientNumber, cancellationToken))
+        if (await _db.Patients.AnyAsync(p => !p.Archived && p.TenantId == tenantId && p.ClientNumber == clientNumber, cancellationToken))
         {
             throw new InvalidOperationException("Patient ID already exists in the system.");
         }
@@ -477,6 +483,7 @@ public partial class CareProgramService : ICareProgramService
         var patient = new Patient
         {
             Id = Guid.NewGuid(),
+            TenantId = tenantId,
             ClientNumber = clientNumber,
             FullName = $"Patient {clientNumber}",
             Age = request.Age,

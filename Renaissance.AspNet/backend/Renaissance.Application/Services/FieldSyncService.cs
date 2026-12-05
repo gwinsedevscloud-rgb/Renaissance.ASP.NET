@@ -9,7 +9,14 @@ namespace Renaissance.Application.Services;
 
 public class FieldSyncService : IFieldSyncService
 {
+    /// <summary>Tablet clocks drift; captured times further ahead than this are treated as wrong.</summary>
+    private static readonly TimeSpan MaxClockAhead = TimeSpan.FromMinutes(10);
+
+    /// <summary>Captured times older than this are treated as a wrong tablet clock, not a real capture.</summary>
+    private static readonly TimeSpan MaxCaptureAge = TimeSpan.FromDays(365);
+
     private readonly IApplicationDbContext _db;
+    private readonly ITenantContext _tenant;
     private readonly IOutreachModeService _outreach;
     private readonly ICareProgramService _carePrograms;
     private readonly ITriageService _triage;
@@ -22,6 +29,7 @@ public class FieldSyncService : IFieldSyncService
 
     public FieldSyncService(
         IApplicationDbContext db,
+        ITenantContext tenant,
         IOutreachModeService outreach,
         ICareProgramService carePrograms,
         ITriageService triage,
@@ -33,6 +41,7 @@ public class FieldSyncService : IFieldSyncService
         ISecondaryOutreachService secondary)
     {
         _db = db;
+        _tenant = tenant;
         _outreach = outreach;
         _carePrograms = carePrograms;
         _triage = triage;
@@ -51,7 +60,9 @@ public class FieldSyncService : IFieldSyncService
         CancellationToken cancellationToken = default)
     {
         var status = await _outreach.GetStatusAsync(cancellationToken);
+        var tenantId = _tenant.TenantId ?? Tenant.DefaultTenantId;
         var facility = await _db.HospitalSettings.AsNoTracking()
+            .Where(s => s.TenantId == tenantId)
             .Select(s => s.FacilityName)
             .FirstOrDefaultAsync(cancellationToken);
 
@@ -235,7 +246,8 @@ public class FieldSyncService : IFieldSyncService
             return Ok(pending.ClientRecordId, existing.ServerId, existing.ClientNumber);
         }
 
-        try
+        var createdBy = CreatedBy(actor, deviceId);
+        return await SaveWithReceiptAsync(pending.ClientRecordId, deviceId, "Patient", async ct =>
         {
             var patient = await _carePrograms.RegisterPatientAsync(new RegisterOutreachPatientRequest
             {
@@ -252,15 +264,11 @@ public class FieldSyncService : IFieldSyncService
                 Education = pending.Education,
                 Address = pending.Address,
                 PhoneNumber = pending.PhoneNumber
-            }, $"{actor}|field:{deviceId}", cancellationToken);
+            }, createdBy, ct);
 
-            await SaveReceiptAsync(pending.ClientRecordId, deviceId, "Patient", patient.Id, patient.ClientNumber, cancellationToken);
-            return Ok(pending.ClientRecordId, patient.Id, patient.ClientNumber);
-        }
-        catch (Exception ex)
-        {
-            return Fail(pending.ClientRecordId, ex.Message);
-        }
+            StampCapture(patient, createdBy, pending.CapturedAtUtc);
+            return (patient.Id, patient.ClientNumber);
+        }, cancellationToken);
     }
 
     private async Task<FieldSyncItemResultDto> UpsertTriageAsync(
@@ -270,29 +278,19 @@ public class FieldSyncService : IFieldSyncService
         Dictionary<Guid, Guid> patientMap,
         CancellationToken cancellationToken)
     {
-        if (pending.ClientRecordId == Guid.Empty)
+        var (early, patientId) = await PrepareEncounterAsync(pending.ClientRecordId, pending.ServerPatientId, pending.ClientPatientRecordId, "triage", patientMap, cancellationToken);
+        if (early is not null)
         {
-            return Fail(pending.ClientRecordId, "ClientRecordId is required.");
+            return early;
         }
 
-        var existing = await FindReceiptAsync(pending.ClientRecordId, cancellationToken);
-        if (existing is not null)
-        {
-            return Ok(pending.ClientRecordId, existing.ServerId);
-        }
-
-        var patientId = await ResolvePatientIdAsync(pending.ServerPatientId, pending.ClientPatientRecordId, patientMap, cancellationToken);
-        if (!patientId.HasValue)
-        {
-            return Fail(pending.ClientRecordId, "Patient must be synced before triage.");
-        }
-
-        try
+        var createdBy = CreatedBy(actor, deviceId);
+        return await SaveWithReceiptAsync(pending.ClientRecordId, deviceId, "Triage", async ct =>
         {
             var triage = await _triage.CreateAsync(new Triage
             {
                 Id = Guid.NewGuid(),
-                PatientId = patientId.Value,
+                PatientId = patientId,
                 Diabetes = pending.Diabetes,
                 Asthma = pending.Asthma,
                 SickleCell = pending.SickleCell,
@@ -304,16 +302,12 @@ public class FieldSyncService : IFieldSyncService
                 DiastolicBp = pending.DiastolicBp,
                 PulseRate = pending.PulseRate,
                 RespiratoryRate = pending.RespiratoryRate,
-                CreatedBy = $"{actor}|field:{deviceId}"
-            }, cancellationToken);
+                CreatedBy = createdBy
+            }, ct);
 
-            await SaveReceiptAsync(pending.ClientRecordId, deviceId, "Triage", triage.Id, null, cancellationToken);
-            return Ok(pending.ClientRecordId, triage.Id);
-        }
-        catch (Exception ex)
-        {
-            return Fail(pending.ClientRecordId, ex.Message);
-        }
+            StampCapture(triage, createdBy, pending.CapturedAtUtc);
+            return (triage.Id, (string?)null);
+        }, cancellationToken);
     }
 
     private async Task<FieldSyncItemResultDto> UpsertLaboratoryAsync(
@@ -323,21 +317,10 @@ public class FieldSyncService : IFieldSyncService
         Dictionary<Guid, Guid> patientMap,
         CancellationToken cancellationToken)
     {
-        if (pending.ClientRecordId == Guid.Empty)
+        var (early, patientId) = await PrepareEncounterAsync(pending.ClientRecordId, pending.ServerPatientId, pending.ClientPatientRecordId, "laboratory", patientMap, cancellationToken);
+        if (early is not null)
         {
-            return Fail(pending.ClientRecordId, "ClientRecordId is required.");
-        }
-
-        var existing = await FindReceiptAsync(pending.ClientRecordId, cancellationToken);
-        if (existing is not null)
-        {
-            return Ok(pending.ClientRecordId, existing.ServerId);
-        }
-
-        var patientId = await ResolvePatientIdAsync(pending.ServerPatientId, pending.ClientPatientRecordId, patientMap, cancellationToken);
-        if (!patientId.HasValue)
-        {
-            return Fail(pending.ClientRecordId, "Patient must be synced before laboratory.");
+            return early;
         }
 
         if (string.IsNullOrWhiteSpace(pending.TestName))
@@ -345,25 +328,22 @@ public class FieldSyncService : IFieldSyncService
             return Fail(pending.ClientRecordId, "TestName is required.");
         }
 
-        try
+        var createdBy = CreatedBy(actor, deviceId);
+        return await SaveWithReceiptAsync(pending.ClientRecordId, deviceId, "Laboratory", async ct =>
         {
             var lab = await _laboratory.CreateAsync(new Laboratory
             {
                 Id = Guid.NewGuid(),
-                PatientId = patientId.Value,
+                PatientId = patientId,
                 TestName = pending.TestName.Trim(),
                 Result = pending.Result,
                 Note = pending.Note,
-                CreatedBy = $"{actor}|field:{deviceId}"
-            }, cancellationToken);
+                CreatedBy = createdBy
+            }, ct);
 
-            await SaveReceiptAsync(pending.ClientRecordId, deviceId, "Laboratory", lab.Id, null, cancellationToken);
-            return Ok(pending.ClientRecordId, lab.Id);
-        }
-        catch (Exception ex)
-        {
-            return Fail(pending.ClientRecordId, ex.Message);
-        }
+            StampCapture(lab, createdBy, pending.CapturedAtUtc);
+            return (lab.Id, (string?)null);
+        }, cancellationToken);
     }
 
     private async Task<FieldSyncItemResultDto> UpsertConsultationAsync(
@@ -373,43 +353,29 @@ public class FieldSyncService : IFieldSyncService
         Dictionary<Guid, Guid> patientMap,
         CancellationToken cancellationToken)
     {
-        if (pending.ClientRecordId == Guid.Empty)
+        var (early, patientId) = await PrepareEncounterAsync(pending.ClientRecordId, pending.ServerPatientId, pending.ClientPatientRecordId, "consultation", patientMap, cancellationToken);
+        if (early is not null)
         {
-            return Fail(pending.ClientRecordId, "ClientRecordId is required.");
+            return early;
         }
 
-        var existing = await FindReceiptAsync(pending.ClientRecordId, cancellationToken);
-        if (existing is not null)
-        {
-            return Ok(pending.ClientRecordId, existing.ServerId);
-        }
-
-        var patientId = await ResolvePatientIdAsync(pending.ServerPatientId, pending.ClientPatientRecordId, patientMap, cancellationToken);
-        if (!patientId.HasValue)
-        {
-            return Fail(pending.ClientRecordId, "Patient must be synced before consultation.");
-        }
-
-        try
+        var createdBy = CreatedBy(actor, deviceId);
+        return await SaveWithReceiptAsync(pending.ClientRecordId, deviceId, "Consultation", async ct =>
         {
             var consult = await _consultation.CreateAsync(new Consultation
             {
                 Id = Guid.NewGuid(),
-                PatientId = patientId.Value,
+                PatientId = patientId,
                 Diagnoses = pending.Diagnoses ?? [],
                 Treatments = pending.Treatments ?? [],
                 ServicesReferred = pending.ServicesReferred ?? [],
                 Referred = pending.Referred,
-                CreatedBy = $"{actor}|field:{deviceId}"
-            }, cancellationToken);
+                CreatedBy = createdBy
+            }, ct);
 
-            await SaveReceiptAsync(pending.ClientRecordId, deviceId, "Consultation", consult.Id, null, cancellationToken);
-            return Ok(pending.ClientRecordId, consult.Id);
-        }
-        catch (Exception ex)
-        {
-            return Fail(pending.ClientRecordId, ex.Message);
-        }
+            StampCapture(consult, createdBy, pending.CapturedAtUtc);
+            return (consult.Id, (string?)null);
+        }, cancellationToken);
     }
 
     private async Task<FieldSyncItemResultDto> UpsertPharmacyAsync(
@@ -419,21 +385,10 @@ public class FieldSyncService : IFieldSyncService
         Dictionary<Guid, Guid> patientMap,
         CancellationToken cancellationToken)
     {
-        if (pending.ClientRecordId == Guid.Empty)
+        var (early, patientId) = await PrepareEncounterAsync(pending.ClientRecordId, pending.ServerPatientId, pending.ClientPatientRecordId, "pharmacy", patientMap, cancellationToken);
+        if (early is not null)
         {
-            return Fail(pending.ClientRecordId, "ClientRecordId is required.");
-        }
-
-        var existing = await FindReceiptAsync(pending.ClientRecordId, cancellationToken);
-        if (existing is not null)
-        {
-            return Ok(pending.ClientRecordId, existing.ServerId);
-        }
-
-        var patientId = await ResolvePatientIdAsync(pending.ServerPatientId, pending.ClientPatientRecordId, patientMap, cancellationToken);
-        if (!patientId.HasValue)
-        {
-            return Fail(pending.ClientRecordId, "Patient must be synced before pharmacy.");
+            return early;
         }
 
         if (string.IsNullOrWhiteSpace(pending.DrugName))
@@ -441,12 +396,13 @@ public class FieldSyncService : IFieldSyncService
             return Fail(pending.ClientRecordId, "DrugName is required.");
         }
 
-        try
+        var createdBy = CreatedBy(actor, deviceId);
+        return await SaveWithReceiptAsync(pending.ClientRecordId, deviceId, "Pharmacy", async ct =>
         {
             var rx = await _pharmacy.CreateAsync(new PharmacyPrescription
             {
                 Id = Guid.NewGuid(),
-                PatientId = patientId.Value,
+                PatientId = patientId,
                 DrugCategory = pending.DrugCategory,
                 DrugName = pending.DrugName.Trim(),
                 Dosage = pending.Dosage,
@@ -455,16 +411,12 @@ public class FieldSyncService : IFieldSyncService
                 Dispensed = pending.MarkDispensed,
                 Status = pending.MarkDispensed ? DispensationStatus.DISPENSED : DispensationStatus.PENDING,
                 QuantityDispensed = pending.QuantityDispensed,
-                CreatedBy = $"{actor}|field:{deviceId}"
-            }, cancellationToken);
+                CreatedBy = createdBy
+            }, ct);
 
-            await SaveReceiptAsync(pending.ClientRecordId, deviceId, "Pharmacy", rx.Id, null, cancellationToken);
-            return Ok(pending.ClientRecordId, rx.Id);
-        }
-        catch (Exception ex)
-        {
-            return Fail(pending.ClientRecordId, ex.Message);
-        }
+            StampCapture(rx, createdBy, pending.CapturedAtUtc);
+            return (rx.Id, (string?)null);
+        }, cancellationToken);
     }
 
     private async Task<FieldSyncItemResultDto> UpsertDentalAsync(
@@ -474,29 +426,19 @@ public class FieldSyncService : IFieldSyncService
         Dictionary<Guid, Guid> patientMap,
         CancellationToken cancellationToken)
     {
-        if (pending.ClientRecordId == Guid.Empty)
+        var (early, patientId) = await PrepareEncounterAsync(pending.ClientRecordId, pending.ServerPatientId, pending.ClientPatientRecordId, "dental", patientMap, cancellationToken);
+        if (early is not null)
         {
-            return Fail(pending.ClientRecordId, "ClientRecordId is required.");
+            return early;
         }
 
-        var existing = await FindReceiptAsync(pending.ClientRecordId, cancellationToken);
-        if (existing is not null)
-        {
-            return Ok(pending.ClientRecordId, existing.ServerId);
-        }
-
-        var patientId = await ResolvePatientIdAsync(pending.ServerPatientId, pending.ClientPatientRecordId, patientMap, cancellationToken);
-        if (!patientId.HasValue)
-        {
-            return Fail(pending.ClientRecordId, "Patient must be synced before dental.");
-        }
-
-        try
+        var createdBy = CreatedBy(actor, deviceId);
+        return await SaveWithReceiptAsync(pending.ClientRecordId, deviceId, "Dental", async ct =>
         {
             var dental = await _dental.CreateAsync(new DentalConsultation
             {
                 Id = Guid.NewGuid(),
-                PatientId = patientId.Value,
+                PatientId = patientId,
                 Diagnoses = pending.Diagnoses ?? [],
                 Treatments = pending.Treatments ?? [],
                 OthersDiagnosis = pending.OthersDiagnosis ?? [],
@@ -504,16 +446,12 @@ public class FieldSyncService : IFieldSyncService
                 DispensedItems = pending.DispensedItems ?? [],
                 ServicesReferred = pending.ServicesReferred ?? [],
                 Referred = pending.Referred == true || (pending.ServicesReferred?.Count > 0),
-                CreatedBy = $"{actor}|field:{deviceId}"
-            }, cancellationToken);
+                CreatedBy = createdBy
+            }, ct);
 
-            await SaveReceiptAsync(pending.ClientRecordId, deviceId, "Dental", dental.Id, null, cancellationToken);
-            return Ok(pending.ClientRecordId, dental.Id);
-        }
-        catch (Exception ex)
-        {
-            return Fail(pending.ClientRecordId, ex.Message);
-        }
+            StampCapture(dental, createdBy, pending.CapturedAtUtc);
+            return (dental.Id, (string?)null);
+        }, cancellationToken);
     }
 
     private async Task<FieldSyncItemResultDto> UpsertEyeAsync(
@@ -523,29 +461,19 @@ public class FieldSyncService : IFieldSyncService
         Dictionary<Guid, Guid> patientMap,
         CancellationToken cancellationToken)
     {
-        if (pending.ClientRecordId == Guid.Empty)
+        var (early, patientId) = await PrepareEncounterAsync(pending.ClientRecordId, pending.ServerPatientId, pending.ClientPatientRecordId, "eye clinic", patientMap, cancellationToken);
+        if (early is not null)
         {
-            return Fail(pending.ClientRecordId, "ClientRecordId is required.");
+            return early;
         }
 
-        var existing = await FindReceiptAsync(pending.ClientRecordId, cancellationToken);
-        if (existing is not null)
-        {
-            return Ok(pending.ClientRecordId, existing.ServerId);
-        }
-
-        var patientId = await ResolvePatientIdAsync(pending.ServerPatientId, pending.ClientPatientRecordId, patientMap, cancellationToken);
-        if (!patientId.HasValue)
-        {
-            return Fail(pending.ClientRecordId, "Patient must be synced before eye clinic.");
-        }
-
-        try
+        var createdBy = CreatedBy(actor, deviceId);
+        return await SaveWithReceiptAsync(pending.ClientRecordId, deviceId, "Eye", async ct =>
         {
             var eye = await _optometrist.CreateAsync(new Optometrist
             {
                 Id = Guid.NewGuid(),
-                PatientId = patientId.Value,
+                PatientId = patientId,
                 VisualAcuityRight = pending.VisualAcuityRight,
                 VisualAcuityLeft = pending.VisualAcuityLeft,
                 Diagnoses = pending.Diagnoses ?? [],
@@ -554,16 +482,12 @@ public class FieldSyncService : IFieldSyncService
                 Medications = pending.Medications ?? [],
                 GlassesDispensed = pending.GlassesDispensed,
                 Referred = pending.Referred,
-                CreatedBy = $"{actor}|field:{deviceId}"
-            }, cancellationToken);
+                CreatedBy = createdBy
+            }, ct);
 
-            await SaveReceiptAsync(pending.ClientRecordId, deviceId, "Eye", eye.Id, null, cancellationToken);
-            return Ok(pending.ClientRecordId, eye.Id);
-        }
-        catch (Exception ex)
-        {
-            return Fail(pending.ClientRecordId, ex.Message);
-        }
+            StampCapture(eye, createdBy, pending.CapturedAtUtc);
+            return (eye.Id, (string?)null);
+        }, cancellationToken);
     }
 
     private async Task<FieldSyncItemResultDto> UpsertSecondaryAsync(
@@ -590,7 +514,8 @@ public class FieldSyncService : IFieldSyncService
             return Fail(pending.ClientRecordId, "CareProgramId is required.");
         }
 
-        try
+        var createdBy = CreatedBy(actor, deviceId);
+        return await SaveWithReceiptAsync(pending.ClientRecordId, deviceId, "Secondary", async ct =>
         {
             var reg = await _secondary.RegisterAsync(new RegisterSecondaryOutreachRequest
             {
@@ -600,14 +525,103 @@ public class FieldSyncService : IFieldSyncService
                 Age = pending.Age,
                 Sex = pending.Sex,
                 Status = string.IsNullOrWhiteSpace(pending.Status) ? "Dewormed" : pending.Status
-            }, userId, isSystemAdmin, $"{actor}|field:{deviceId}", cancellationToken);
+            }, userId, isSystemAdmin, createdBy, ct);
 
-            await SaveReceiptAsync(pending.ClientRecordId, deviceId, "Secondary", reg.Id, reg.RegistrationCode, cancellationToken);
-            return Ok(pending.ClientRecordId, reg.Id, reg.RegistrationCode);
+            var entity = await _db.SecondaryOutreachRegistrations.FindAsync([reg.Id], ct);
+            if (entity is not null)
+            {
+                StampCapture(entity, createdBy, pending.CapturedAtUtc);
+            }
+
+            return (reg.Id, reg.RegistrationCode);
+        }, cancellationToken);
+    }
+
+    /// <summary>
+    /// Shared checks for encounters: required id, already-synced receipt, and resolving the patient.
+    /// Returns a result to send back immediately, or the server patient id to continue with.
+    /// </summary>
+    private async Task<(FieldSyncItemResultDto? Early, Guid PatientId)> PrepareEncounterAsync(
+        Guid clientRecordId,
+        Guid? serverPatientId,
+        Guid? clientPatientRecordId,
+        string stationLabel,
+        Dictionary<Guid, Guid> patientMap,
+        CancellationToken cancellationToken)
+    {
+        if (clientRecordId == Guid.Empty)
+        {
+            return (Fail(clientRecordId, "ClientRecordId is required."), Guid.Empty);
+        }
+
+        var existing = await FindReceiptAsync(clientRecordId, cancellationToken);
+        if (existing is not null)
+        {
+            return (Ok(clientRecordId, existing.ServerId), Guid.Empty);
+        }
+
+        var patientId = await ResolvePatientIdAsync(serverPatientId, clientPatientRecordId, patientMap, cancellationToken);
+        return patientId.HasValue
+            ? (null, patientId.Value)
+            : (Fail(clientRecordId, $"Patient must be synced before {stationLabel}."), Guid.Empty);
+    }
+
+    /// <summary>
+    /// Creates the record and its sync receipt in one transaction, so a retry after a failure
+    /// can never create a second copy of the same tablet record.
+    /// </summary>
+    private async Task<FieldSyncItemResultDto> SaveWithReceiptAsync(
+        Guid clientRecordId,
+        string deviceId,
+        string recordType,
+        Func<CancellationToken, Task<(Guid ServerId, string? ClientNumber)>> create,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var (serverId, clientNumber) = await _db.ExecuteAtomicAsync(async ct =>
+            {
+                var created = await create(ct);
+                _db.FieldSyncReceipts.Add(new FieldSyncReceipt
+                {
+                    ClientRecordId = clientRecordId,
+                    DeviceId = deviceId,
+                    RecordType = recordType,
+                    ServerId = created.ServerId,
+                    ClientNumber = created.ClientNumber,
+                    SyncedAtUtc = DateTime.UtcNow
+                });
+                await _db.SaveChangesAsync(ct);
+                return created;
+            }, cancellationToken);
+
+            return Ok(clientRecordId, serverId, clientNumber);
         }
         catch (Exception ex)
         {
-            return Fail(pending.ClientRecordId, ex.Message);
+            return Fail(clientRecordId, ex.Message);
+        }
+    }
+
+    private static string CreatedBy(string actor, string deviceId) => $"{actor}|field:{deviceId}";
+
+    /// <summary>Records who captured the item on which tablet, and when it was captured rather than when it synced.</summary>
+    private static void StampCapture(AuditEntity entity, string createdBy, DateTime capturedAtUtc)
+    {
+        entity.CreatedBy = createdBy;
+
+        if (capturedAtUtc == default)
+        {
+            return;
+        }
+
+        var captured = capturedAtUtc.Kind == DateTimeKind.Local
+            ? capturedAtUtc.ToUniversalTime()
+            : DateTime.SpecifyKind(capturedAtUtc, DateTimeKind.Utc);
+        var now = DateTime.UtcNow;
+        if (captured <= now + MaxClockAhead && captured >= now - MaxCaptureAge)
+        {
+            entity.CreatedDate = captured;
         }
     }
 
@@ -639,26 +653,6 @@ public class FieldSyncService : IFieldSyncService
     private Task<FieldSyncReceipt?> FindReceiptAsync(Guid clientRecordId, CancellationToken cancellationToken)
         => _db.FieldSyncReceipts.AsNoTracking()
             .FirstOrDefaultAsync(x => x.ClientRecordId == clientRecordId, cancellationToken);
-
-    private async Task SaveReceiptAsync(
-        Guid clientRecordId,
-        string deviceId,
-        string recordType,
-        Guid serverId,
-        string? clientNumber,
-        CancellationToken cancellationToken)
-    {
-        _db.FieldSyncReceipts.Add(new FieldSyncReceipt
-        {
-            ClientRecordId = clientRecordId,
-            DeviceId = deviceId,
-            RecordType = recordType,
-            ServerId = serverId,
-            ClientNumber = clientNumber,
-            SyncedAtUtc = DateTime.UtcNow
-        });
-        await _db.SaveChangesAsync(cancellationToken);
-    }
 
     private static FieldSyncItemResultDto Ok(Guid clientRecordId, Guid serverId, string? clientNumber = null)
         => new()
