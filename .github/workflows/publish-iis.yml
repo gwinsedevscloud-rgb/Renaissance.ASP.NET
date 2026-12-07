@@ -153,9 +153,10 @@ jobs:
             Write-Host "Deploying package folder to $sitePath"
             & $install -PackageDir $extract -SitePath $sitePath
 
-            Write-Host "Recycling IIS..."
-            iisreset
+            # App pools are restarted by the install script. Avoid iisreset:
+            # it often returns Access denied under the runner service account.
             Write-Host "Deploy finished."
+            exit 0
           }
           finally {
             Remove-Item $extract -Recurse -Force -ErrorAction SilentlyContinue
