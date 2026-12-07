@@ -75,6 +75,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path "${{ github.workspace }}/artifacts/deploy" | Out-Null
           Copy-Item "Renaissance.AspNet/deploy/Install-MedReachFromGitHub.ps1" "${{ github.workspace }}/artifacts/deploy/" -Force
+          Copy-Item "Renaissance.AspNet/deploy/Register-MedReachRunner.ps1" "${{ github.workspace }}/artifacts/deploy/" -Force
           Copy-Item "Renaissance.AspNet/deploy/deploy-iis.ps1" "${{ github.workspace }}/artifacts/deploy/" -Force
           Copy-Item "Renaissance.AspNet/deploy/README-IIS.md" "${{ github.workspace }}/artifacts/deploy/" -Force
 
@@ -101,9 +102,53 @@ jobs:
             Automated IIS publish from `${{ github.sha }}` — **MedReach v1.1.0**.
             Includes **web**, **api**, and **field** (`/field` PWA).
             Database is not included — use the existing server SQL database.
-            On the IIS server, run `deploy/Install-MedReachFromGitHub.ps1` (or extract this zip under `C:\inetpub\MedReach`).
-            After Field deploy, installed tablets pick up the new service worker automatically.
+            Self-hosted runner labeled `medreach-iis` deploys this package automatically.
+            Manual fallback: run `deploy/Install-MedReachFromGitHub.ps1` on the IIS server.
           files: MedReach-IIS.zip
           make_latest: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # Runs on the IIS machine. One-time setup:
+  #   Renaissance.AspNet/deploy/Register-MedReachRunner.ps1
+  # Requires a self-hosted runner with label medreach-iis, running as Administrator.
+  deploy:
+    needs: publish
+    runs-on: [self-hosted, Windows, medreach-iis]
+    timeout-minutes: 30
+    steps:
+      - name: Checkout install scripts
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            Renaissance.AspNet/deploy
+          sparse-checkout-cone-mode: false
+
+      - name: Download IIS package
+        uses: actions/download-artifact@v4
+        with:
+          name: MedReach-IIS
+          path: ${{ runner.temp }}/medreach-pkg
+
+      - name: Deploy to IIS
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $zip = Get-ChildItem "${{ runner.temp }}/medreach-pkg" -Filter "*.zip" | Select-Object -First 1
+          if (-not $zip) { throw "MedReach-IIS.zip missing from artifact download." }
+
+          $sitePath = $env:MEDREACH_SITE_PATH
+          if (-not $sitePath) {
+            if (Test-Path "C:\inetpub\wwwroot\MedReach\api") { $sitePath = "C:\inetpub\wwwroot\MedReach" }
+            elseif (Test-Path "C:\inetpub\MedReach\api") { $sitePath = "C:\inetpub\MedReach" }
+            else { $sitePath = "C:\inetpub\wwwroot\MedReach" }
+          }
+
+          Write-Host "Deploying $($zip.FullName) to $sitePath"
+          & "${{ github.workspace }}/Renaissance.AspNet/deploy/Install-MedReachFromGitHub.ps1" `
+            -ZipPath $zip.FullName `
+            -SitePath $sitePath
+
+          Write-Host "Recycling IIS..."
+          iisreset
+          Write-Host "Deploy finished."

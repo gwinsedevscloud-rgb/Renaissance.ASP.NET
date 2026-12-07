@@ -13,10 +13,14 @@
 param(
     [string]$Repo = "gwinsedevscloud-rgb/Renaissance.ASP.NET",
     [string]$Tag = "iis-latest",
-    [string]$SitePath = "C:\inetpub\MedReach",
+    # Prefer wwwroot when that install already exists (common on this server).
+    [string]$SitePath = "",
     [string]$SiteName = "MedReach",
     [string]$HostName = "medreach.ecews.org",
     [string]$JwtKey = "",
+    # Local package from Actions (skip GitHub download). Zip file or extracted folder.
+    [string]$ZipPath = "",
+    [string]$PackageDir = "",
     [switch]$RotateJwtKey
 )
 
@@ -31,6 +35,17 @@ function Assert-Admin {
 }
 
 Assert-Admin
+
+if (-not $SitePath) {
+    if (Test-Path "C:\inetpub\wwwroot\MedReach\api") {
+        $SitePath = "C:\inetpub\wwwroot\MedReach"
+    } elseif (Test-Path "C:\inetpub\MedReach\api") {
+        $SitePath = "C:\inetpub\MedReach"
+    } else {
+        $SitePath = "C:\inetpub\wwwroot\MedReach"
+    }
+}
+Write-Host "Site path: $SitePath"
 
 function New-RandomKey {
     $bytes = New-Object byte[] 48
@@ -89,23 +104,39 @@ function Get-ServerSecrets([string]$ApiRoot) {
 
 $serverSecrets = Get-ServerSecrets (Join-Path $SitePath "api")
 
-Write-Host "Downloading release $Tag from $Repo ..."
-$api = "https://api.github.com/repos/$Repo/releases/tags/$Tag"
-$release = Invoke-RestMethod -Uri $api -Headers @{ "User-Agent" = "MedReach-IIS-Installer" }
-$asset = $release.assets | Where-Object { $_.name -match "\.zip$" } | Select-Object -First 1
-if (-not $asset) { throw "No zip asset found on release $Tag." }
+$temp = $null
+$cleanupTemp = $false
+if ($PackageDir) {
+    if (-not (Test-Path $PackageDir)) { throw "PackageDir not found: $PackageDir" }
+    $temp = (Resolve-Path $PackageDir).Path
+    Write-Host "Using local package folder $temp"
+} elseif ($ZipPath) {
+    if (-not (Test-Path $ZipPath)) { throw "ZipPath not found: $ZipPath" }
+    $temp = Join-Path $env:TEMP "MedReach-IIS-$(Get-Date -Format 'yyyyMMddHHmmss')"
+    New-Item -ItemType Directory -Path $temp -Force | Out-Null
+    $cleanupTemp = $true
+    Write-Host "Expanding local package $ZipPath ..."
+    Expand-Archive -Path $ZipPath -DestinationPath $temp -Force
+} else {
+    Write-Host "Downloading release $Tag from $Repo ..."
+    $api = "https://api.github.com/repos/$Repo/releases/tags/$Tag"
+    $release = Invoke-RestMethod -Uri $api -Headers @{ "User-Agent" = "MedReach-IIS-Installer" }
+    $asset = $release.assets | Where-Object { $_.name -match "\.zip$" } | Select-Object -First 1
+    if (-not $asset) { throw "No zip asset found on release $Tag." }
 
-$temp = Join-Path $env:TEMP "MedReach-IIS-$(Get-Date -Format 'yyyyMMddHHmmss')"
-New-Item -ItemType Directory -Path $temp -Force | Out-Null
-$zip = Join-Path $temp "MedReach-IIS.zip"
-Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zip -UseBasicParsing
-Expand-Archive -Path $zip -DestinationPath $temp -Force
+    $temp = Join-Path $env:TEMP "MedReach-IIS-$(Get-Date -Format 'yyyyMMddHHmmss')"
+    New-Item -ItemType Directory -Path $temp -Force | Out-Null
+    $cleanupTemp = $true
+    $zip = Join-Path $temp "MedReach-IIS.zip"
+    Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $zip -UseBasicParsing
+    Expand-Archive -Path $zip -DestinationPath $temp -Force
+}
 
 $apiSrc = Join-Path $temp "api"
 $webSrc = Join-Path $temp "web"
 $fieldSrc = Join-Path $temp "field"
 if (-not (Test-Path $apiSrc) -or -not (Test-Path $webSrc)) {
-    throw "Zip must contain api/ and web/ folders."
+    throw "Package must contain api/ and web/ folders (looked in $temp)."
 }
 
 Import-Module WebAdministration -ErrorAction Stop
@@ -254,3 +285,7 @@ if (Test-Path $fieldSrc) {
 }
 Write-Host "Ensure .NET 10 ASP.NET Core Hosting Bundle is installed, then run: iisreset"
 Write-Host "Database is not modified by this script."
+
+if ($cleanupTemp -and $temp -and (Test-Path $temp)) {
+    Remove-Item $temp -Recurse -Force -ErrorAction SilentlyContinue
+}
