@@ -59,7 +59,18 @@ if (-not (Test-Path (Join-Path $RunnerDir "config.cmd"))) {
     Remove-Item $zipPath -Force -ErrorAction SilentlyContinue
 }
 
-Write-Host "Configuring runner for https://github.com/$Repo (labels: $Labels) ..."
+# Use the elevating admin account (not SYSTEM). SYSTEM often cannot stop/start IIS sites.
+$logonAccount = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+Write-Host "Configuring runner for https://github.com/$Repo (labels: $Labels)"
+Write-Host "Windows service will log on as: $logonAccount"
+$logonPassword = Read-Host "Password for $logonAccount (needed for the runner Windows service)" -AsSecureString
+$bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($logonPassword)
+try {
+    $plainPassword = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
+} finally {
+    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+}
+
 & .\config.cmd --unattended `
     --url "https://github.com/$Repo" `
     --token $Token `
@@ -67,8 +78,10 @@ Write-Host "Configuring runner for https://github.com/$Repo (labels: $Labels) ..
     --labels $Labels `
     --work "_work" `
     --runasservice `
-    --windowslogonaccount "NT AUTHORITY\SYSTEM"
+    --windowslogonaccount $logonAccount `
+    --windowslogonpassword $plainPassword
 
+$plainPassword = $null
 if ($LASTEXITCODE -ne 0) {
     throw "config.cmd failed with exit code $LASTEXITCODE"
 }

@@ -154,19 +154,22 @@ if (Test-Path $fieldSrc) {
     New-Item -ItemType Directory -Force -Path $fieldPath | Out-Null
 }
 
+$appcmd = Join-Path $env:windir "System32\inetsrv\appcmd.exe"
+function Invoke-AppCmd([string[]]$AppCmdArgs) {
+    if (-not (Test-Path $appcmd)) { return 1 }
+    $output = & $appcmd @AppCmdArgs 2>&1
+    $code = $LASTEXITCODE
+    cmd /c "exit 0" | Out-Null
+    if ($output) { Write-Host ($output | Out-String).Trim() }
+    return $code
+}
+
 Write-Host "Stopping site/app pools if present..."
-if (Get-Website -Name $SiteName -ErrorAction SilentlyContinue) {
-    Stop-Website -Name $SiteName -ErrorAction SilentlyContinue
-}
-if (Test-Path "IIS:\AppPools\$SiteName") {
-    Stop-WebAppPool -Name $SiteName -ErrorAction SilentlyContinue
-}
-if (Test-Path "IIS:\AppPools\$SiteName-api") {
-    Stop-WebAppPool -Name "$SiteName-api" -ErrorAction SilentlyContinue
-}
-if (Test-Path "IIS:\AppPools\$SiteName-field") {
-    Stop-WebAppPool -Name "$SiteName-field" -ErrorAction SilentlyContinue
-}
+# Prefer appcmd; WebAdministration Stop-* throws terminating Access Denied under some runner accounts.
+[void](Invoke-AppCmd @("stop", "site", "/site.name:$SiteName"))
+[void](Invoke-AppCmd @("stop", "apppool", "/apppool.name:$SiteName"))
+[void](Invoke-AppCmd @("stop", "apppool", "/apppool.name:$SiteName-api"))
+[void](Invoke-AppCmd @("stop", "apppool", "/apppool.name:$SiteName-field"))
 Start-Sleep -Seconds 2
 
 Write-Host "Copying published files to $SitePath ..."
@@ -176,11 +179,17 @@ if (Test-Path $fieldSrc) {
     robocopy $fieldSrc $fieldPath /MIR /NFL /NDL /NJH /NJS /nc /ns /np | Out-Null
 }
 function Ensure-AppPool([string]$Name) {
-    if (-not (Test-Path "IIS:\AppPools\$Name")) {
-        New-WebAppPool -Name $Name | Out-Null
+    $list = & $appcmd list apppool /text:name 2>$null
+    cmd /c "exit 0" | Out-Null
+    if ($list -notmatch "(?m)^$([regex]::Escape($Name))$") {
+        [void](Invoke-AppCmd @("add", "apppool", "/name:$Name", "/managedRuntimeVersion:", "/managedPipelineMode:Integrated"))
     }
-    Set-ItemProperty "IIS:\AppPools\$Name" -Name managedRuntimeVersion -Value ""
-    Set-ItemProperty "IIS:\AppPools\$Name" -Name startMode -Value AlwaysRunning
+    try {
+        Set-ItemProperty "IIS:\AppPools\$Name" -Name managedRuntimeVersion -Value "" -ErrorAction Stop
+        Set-ItemProperty "IIS:\AppPools\$Name" -Name startMode -Value AlwaysRunning -ErrorAction Stop
+    } catch {
+        Write-Warning "Could not set app pool properties for ${Name}: $($_.Exception.Message)"
+    }
 }
 
 Ensure-AppPool $SiteName
@@ -237,31 +246,33 @@ Ensure-AspNetCoreEnv $apiPath @{
     ConnectionStrings__DefaultConnection = $serverSecrets.ConnectionString
 }
 
-if (-not (Get-Website -Name $SiteName -ErrorAction SilentlyContinue)) {
-    New-Website -Name $SiteName -PhysicalPath $webPath -ApplicationPool $SiteName -Port 80 -HostHeader $HostName | Out-Null
-} else {
-    Set-ItemProperty "IIS:\Sites\$SiteName" -Name physicalPath -Value $webPath
-    Set-ItemProperty "IIS:\Sites\$SiteName" -Name applicationPool -Value $SiteName
-}
-
-# Ensure /api application
-$apiApp = Get-WebApplication -Site $SiteName -Name "api" -ErrorAction SilentlyContinue
-if (-not $apiApp) {
-    New-WebApplication -Site $SiteName -Name "api" -PhysicalPath $apiPath -ApplicationPool "$SiteName-api" | Out-Null
-} else {
-    Set-ItemProperty "IIS:\Sites\$SiteName\api" -Name physicalPath -Value $apiPath
-    Set-ItemProperty "IIS:\Sites\$SiteName\api" -Name applicationPool -Value "$SiteName-api"
-}
-
-# Ensure /field application (static Blazor WASM PWA)
-if (Test-Path $fieldSrc) {
-    $fieldApp = Get-WebApplication -Site $SiteName -Name "field" -ErrorAction SilentlyContinue
-    if (-not $fieldApp) {
-        New-WebApplication -Site $SiteName -Name "field" -PhysicalPath $fieldPath -ApplicationPool "$SiteName-field" | Out-Null
+try {
+    if (-not (Get-Website -Name $SiteName -ErrorAction SilentlyContinue)) {
+        New-Website -Name $SiteName -PhysicalPath $webPath -ApplicationPool $SiteName -Port 80 -HostHeader $HostName | Out-Null
     } else {
-        Set-ItemProperty "IIS:\Sites\$SiteName\field" -Name physicalPath -Value $fieldPath
-        Set-ItemProperty "IIS:\Sites\$SiteName\field" -Name applicationPool -Value "$SiteName-field"
+        Set-ItemProperty "IIS:\Sites\$SiteName" -Name physicalPath -Value $webPath -ErrorAction Stop
+        Set-ItemProperty "IIS:\Sites\$SiteName" -Name applicationPool -Value $SiteName -ErrorAction Stop
     }
+
+    $apiApp = Get-WebApplication -Site $SiteName -Name "api" -ErrorAction SilentlyContinue
+    if (-not $apiApp) {
+        New-WebApplication -Site $SiteName -Name "api" -PhysicalPath $apiPath -ApplicationPool "$SiteName-api" | Out-Null
+    } else {
+        Set-ItemProperty "IIS:\Sites\$SiteName\api" -Name physicalPath -Value $apiPath -ErrorAction Stop
+        Set-ItemProperty "IIS:\Sites\$SiteName\api" -Name applicationPool -Value "$SiteName-api" -ErrorAction Stop
+    }
+
+    if (Test-Path $fieldSrc) {
+        $fieldApp = Get-WebApplication -Site $SiteName -Name "field" -ErrorAction SilentlyContinue
+        if (-not $fieldApp) {
+            New-WebApplication -Site $SiteName -Name "field" -PhysicalPath $fieldPath -ApplicationPool "$SiteName-field" | Out-Null
+        } else {
+            Set-ItemProperty "IIS:\Sites\$SiteName\field" -Name physicalPath -Value $fieldPath -ErrorAction Stop
+            Set-ItemProperty "IIS:\Sites\$SiteName\field" -Name applicationPool -Value "$SiteName-field" -ErrorAction Stop
+        }
+    }
+} catch {
+    Write-Warning "IIS site/application update warning: $($_.Exception.Message)"
 }
 
 # Permissions for App_Data
@@ -269,12 +280,12 @@ $appData = Join-Path $apiPath "App_Data"
 New-Item -ItemType Directory -Force -Path $appData | Out-Null
 icacls $appData /grant "IIS AppPool\${SiteName}-api:(OI)(CI)M" | Out-Null
 
-Start-WebAppPool -Name $SiteName -ErrorAction SilentlyContinue
-Start-WebAppPool -Name "$SiteName-api" -ErrorAction SilentlyContinue
+[void](Invoke-AppCmd @("start", "apppool", "/apppool.name:$SiteName"))
+[void](Invoke-AppCmd @("start", "apppool", "/apppool.name:$SiteName-api"))
 if (Test-Path $fieldSrc) {
-    Start-WebAppPool -Name "$SiteName-field" -ErrorAction SilentlyContinue
+    [void](Invoke-AppCmd @("start", "apppool", "/apppool.name:$SiteName-field"))
 }
-Start-Website -Name $SiteName -ErrorAction SilentlyContinue
+[void](Invoke-AppCmd @("start", "site", "/site.name:$SiteName"))
 
 Write-Host ""
 Write-Host "MedReach deployed to $SitePath"
