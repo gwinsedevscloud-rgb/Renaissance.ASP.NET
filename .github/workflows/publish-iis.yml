@@ -117,13 +117,8 @@ jobs:
     runs-on: [self-hosted, Windows, medreach-iis]
     timeout-minutes: 30
     steps:
-      - name: Checkout install scripts
-        uses: actions/checkout@v4
-        with:
-          sparse-checkout: |
-            Renaissance.AspNet/deploy
-          sparse-checkout-cone-mode: false
-
+      # No git checkout — the IIS host may not have Git on PATH.
+      # Install script ships inside the MedReach-IIS.zip under deploy/.
       - name: Download IIS package
         uses: actions/download-artifact@v4
         with:
@@ -137,18 +132,31 @@ jobs:
           $zip = Get-ChildItem "${{ runner.temp }}/medreach-pkg" -Filter "*.zip" | Select-Object -First 1
           if (-not $zip) { throw "MedReach-IIS.zip missing from artifact download." }
 
-          $sitePath = $env:MEDREACH_SITE_PATH
-          if (-not $sitePath) {
-            if (Test-Path "C:\inetpub\wwwroot\MedReach\api") { $sitePath = "C:\inetpub\wwwroot\MedReach" }
-            elseif (Test-Path "C:\inetpub\MedReach\api") { $sitePath = "C:\inetpub\MedReach" }
-            else { $sitePath = "C:\inetpub\wwwroot\MedReach" }
+          $extract = Join-Path $env:TEMP ("MedReach-IIS-extract-" + [guid]::NewGuid().ToString("N"))
+          New-Item -ItemType Directory -Path $extract -Force | Out-Null
+          try {
+            Write-Host "Expanding $($zip.FullName) ..."
+            Expand-Archive -LiteralPath $zip.FullName -DestinationPath $extract -Force
+
+            $install = Join-Path $extract "deploy\Install-MedReachFromGitHub.ps1"
+            if (-not (Test-Path $install)) {
+              throw "Install script missing in package: $install"
+            }
+
+            $sitePath = $env:MEDREACH_SITE_PATH
+            if (-not $sitePath) {
+              if (Test-Path "C:\inetpub\wwwroot\MedReach\api") { $sitePath = "C:\inetpub\wwwroot\MedReach" }
+              elseif (Test-Path "C:\inetpub\MedReach\api") { $sitePath = "C:\inetpub\MedReach" }
+              else { $sitePath = "C:\inetpub\wwwroot\MedReach" }
+            }
+
+            Write-Host "Deploying package folder to $sitePath"
+            & $install -PackageDir $extract -SitePath $sitePath
+
+            Write-Host "Recycling IIS..."
+            iisreset
+            Write-Host "Deploy finished."
           }
-
-          Write-Host "Deploying $($zip.FullName) to $sitePath"
-          & "${{ github.workspace }}/Renaissance.AspNet/deploy/Install-MedReachFromGitHub.ps1" `
-            -ZipPath $zip.FullName `
-            -SitePath $sitePath
-
-          Write-Host "Recycling IIS..."
-          iisreset
-          Write-Host "Deploy finished."
+          finally {
+            Remove-Item $extract -Recurse -Force -ErrorAction SilentlyContinue
+          }
