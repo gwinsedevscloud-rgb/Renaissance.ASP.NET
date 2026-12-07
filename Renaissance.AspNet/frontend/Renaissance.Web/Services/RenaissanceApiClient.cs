@@ -548,6 +548,18 @@ public class RenaissanceApiClient
     public Task<List<FieldDeviceDto>?> GetFieldDevicesAsync(CancellationToken ct = default)
         => GetOrDefaultAsync<List<FieldDeviceDto>>("api/field-sync/devices", ct);
 
+    public Task<FieldForwardStatusDto> GetFieldForwardStatusAsync(CancellationToken ct = default)
+        => GetRequiredAsync<FieldForwardStatusDto>("api/field-forward/status", ct);
+
+    public async Task<FieldForwardUploadResultDto> UploadFieldForwardAsync(
+        FieldForwardUploadRequest request,
+        CancellationToken ct = default)
+    {
+        var response = await _http.PostAsJsonAsync("api/field-forward/upload", request, JsonOptions, ct);
+        await EnsureSuccessWithMessageAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<FieldForwardUploadResultDto>(JsonOptions, ct))!;
+    }
+
     public Task<HospitalSettingsDto> GetHospitalSettingsAsync(CancellationToken ct = default)
         => GetRequiredAsync<HospitalSettingsDto>("api/settings", ct);
 

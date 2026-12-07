@@ -441,8 +441,36 @@ public partial class CareProgramService : ICareProgramService
 
         string clientNumber;
         ProgramPatientId? reservedId = null;
+        var forwardedNumber = NormalizeCode(request.ClientNumber);
 
-        if (activeProgram.PatientIdMode == PatientIdMode.PreGenerated)
+        if (!string.IsNullOrWhiteSpace(forwardedNumber))
+        {
+            // LAN→cloud forward: keep the number the laptop already printed on the patient card.
+            clientNumber = forwardedNumber;
+            reservedId = await _db.ProgramPatientIds
+                .FirstOrDefaultAsync(x => !x.Archived
+                    && x.CareProgramId == activeProgram.Id
+                    && x.Code == clientNumber, cancellationToken);
+
+            if (reservedId is not null)
+            {
+                if (reservedId.Status == ProgramPatientIdStatus.Available)
+                {
+                    // mark registered below
+                }
+                else if (reservedId.PatientId.HasValue)
+                {
+                    throw new InvalidOperationException("Patient ID is already registered in the cloud.");
+                }
+                else
+                {
+                    throw new InvalidOperationException("Patient ID is not available for registration.");
+                }
+            }
+
+            AdvanceSerialIfNeeded(activeProgram, clientNumber, actor);
+        }
+        else if (activeProgram.PatientIdMode == PatientIdMode.PreGenerated)
         {
             var code = NormalizeCode(request.ProgramPatientIdCode);
             if (!string.IsNullOrWhiteSpace(code))
@@ -651,6 +679,30 @@ public partial class CareProgramService : ICareProgramService
         }
 
         return code;
+    }
+
+    /// <summary>
+    /// After accepting a forwarded number, move the program counter past it so the cloud never reuses it.
+    /// </summary>
+    private static void AdvanceSerialIfNeeded(CareProgram program, string clientNumber, string actor)
+    {
+        var prefix = $"{program.OutreachCode}-";
+        if (!clientNumber.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        var serialPart = clientNumber[prefix.Length..];
+        if (!int.TryParse(serialPart, out var serial) || serial < 1)
+        {
+            return;
+        }
+
+        if (program.NextSerialNumber <= serial)
+        {
+            program.NextSerialNumber = serial + 1;
+            AuditHelper.SetUpdated(program, actor);
+        }
     }
 
     private static string FormatCode(string outreachCode, int serial, int padding)

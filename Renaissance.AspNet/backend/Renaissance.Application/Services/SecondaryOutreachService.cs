@@ -251,8 +251,32 @@ public class SecondaryOutreachService : ISecondaryOutreachService
 
         string? registrationCode = null;
         ProgramPatientId? reservedId = null;
+        var forwardedCode = (request.RegistrationCode ?? string.Empty).Trim().ToUpperInvariant();
 
-        if (program.PatientIdMode == PatientIdMode.PreGenerated)
+        if (!string.IsNullOrWhiteSpace(forwardedCode))
+        {
+            registrationCode = forwardedCode;
+            reservedId = await _db.ProgramPatientIds
+                .FirstOrDefaultAsync(x => !x.Archived
+                    && x.CareProgramId == program.Id
+                    && x.Code == registrationCode, cancellationToken);
+
+            if (reservedId is not null && reservedId.Status != ProgramPatientIdStatus.Available)
+            {
+                throw new InvalidOperationException("Patient ID is not available.");
+            }
+
+            var prefix = $"{program.OutreachCode}-";
+            if (registrationCode.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                && int.TryParse(registrationCode[prefix.Length..], out var serial)
+                && serial >= 1
+                && program.NextSerialNumber <= serial)
+            {
+                program.NextSerialNumber = serial + 1;
+                AuditHelper.SetUpdated(program, actor);
+            }
+        }
+        else if (program.PatientIdMode == PatientIdMode.PreGenerated)
         {
             var code = (request.ProgramPatientIdCode ?? string.Empty).Trim().ToUpperInvariant();
             if (!string.IsNullOrWhiteSpace(code))

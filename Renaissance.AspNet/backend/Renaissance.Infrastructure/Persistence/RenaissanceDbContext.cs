@@ -59,6 +59,7 @@ public class RenaissanceDbContext : DbContext, IApplicationDbContext
     public DbSet<SecondaryOutreachRegistration> SecondaryOutreachRegistrations => Set<SecondaryOutreachRegistration>();
     public DbSet<FieldSyncReceipt> FieldSyncReceipts => Set<FieldSyncReceipt>();
     public DbSet<FieldDevice> FieldDevices => Set<FieldDevice>();
+    public DbSet<FieldForwardOutbox> FieldForwardOutboxes => Set<FieldForwardOutbox>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -199,6 +200,21 @@ public class RenaissanceDbContext : DbContext, IApplicationDbContext
             e.Property(x => x.DeviceId).HasMaxLength(80);
             e.Property(x => x.DeviceLabel).HasMaxLength(120);
             e.Property(x => x.LastActor).HasMaxLength(120);
+        });
+
+        modelBuilder.Entity<FieldForwardOutbox>(e =>
+        {
+            e.ToTable("field_forward_outbox");
+            e.HasKey(x => x.ClientRecordId);
+            e.Property(x => x.RecordType).HasMaxLength(40).IsRequired();
+            e.Property(x => x.DeviceId).HasMaxLength(80).IsRequired();
+            e.Property(x => x.DeviceLabel).HasMaxLength(120);
+            e.Property(x => x.PayloadJson).IsRequired();
+            e.Property(x => x.ClientNumber).HasMaxLength(50);
+            e.Property(x => x.Status).HasMaxLength(20).IsRequired();
+            e.Property(x => x.LastError).HasMaxLength(1000);
+            e.HasIndex(x => x.Status);
+            e.HasIndex(x => new { x.Status, x.QueuedAtUtc });
         });
 
         modelBuilder.Entity<Triage>(e =>

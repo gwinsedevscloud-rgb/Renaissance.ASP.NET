@@ -82,6 +82,19 @@ cd C:\Users\ADMIN\Downloads\renaissance-plugin\Renaissance.AspNet
 
 Close the API, Web and Field windows.
 
+## After each outreach trip (needs internet)
+
+1. Keep the LAN server running (`.\start-lan.ps1`), or start it again on the same laptop.
+2. On the laptop Web UI, open **Administration → Upload to cloud** (`http://localhost:5281/admin/upload-cloud`).
+3. Sign in to the form with your **cloud** ECEWS account (organization `ecews`, same password as online).
+4. Click **Upload to cloud**. Repeat until the waiting count is 0.
+5. Patient numbers from the trip stay the same in the cloud (for example `URUK-0007`).
+
+Notes:
+- Only records captured through **MedReach Field** while this laptop was the server are uploaded.
+- Patients typed only into the laptop Web UI are not uploaded yet.
+- Do not register patients for the same program in the cloud while the laptop is out.
+
 ## Troubleshooting
 
 | Problem | Check |
@@ -102,3 +115,4 @@ Close the API, Web and Field windows.
 | 2026-12-05 | Step 4: First tablet connected and signed in (`medreach` / `clinician`) | Done |
 | 2026-12-05 | Step 5: `prepare-lan.ps1` copied ECEWS (8 users, 5 programs, facility "Uruk Uso Health Outreach"); `ecews` login works on the laptop | Done |
 | 2026-12-05 | Tablet signed in as `ecews` over the hotspot | Done |
+| 2026-12-07 | Upload to cloud verified: Field push queues outbox; upload clears queue; forwarded patient numbers (e.g. URUK-0050) are kept | Done |

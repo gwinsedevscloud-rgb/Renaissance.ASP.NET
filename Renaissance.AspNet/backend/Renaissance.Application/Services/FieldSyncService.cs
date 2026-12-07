@@ -1,4 +1,6 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Renaissance.Application.Common;
 using Renaissance.Application.Common.Interfaces;
 using Renaissance.Application.DTOs;
@@ -15,8 +17,15 @@ public class FieldSyncService : IFieldSyncService
     /// <summary>Captured times older than this are treated as a wrong tablet clock, not a real capture.</summary>
     private static readonly TimeSpan MaxCaptureAge = TimeSpan.FromDays(365);
 
+    private static readonly JsonSerializerOptions OutboxJson = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true
+    };
+
     private readonly IApplicationDbContext _db;
     private readonly ITenantContext _tenant;
+    private readonly DeploymentOptions _deployment;
     private readonly IOutreachModeService _outreach;
     private readonly ICareProgramService _carePrograms;
     private readonly ITriageService _triage;
@@ -30,6 +39,7 @@ public class FieldSyncService : IFieldSyncService
     public FieldSyncService(
         IApplicationDbContext db,
         ITenantContext tenant,
+        IOptions<DeploymentOptions> deployment,
         IOutreachModeService outreach,
         ICareProgramService carePrograms,
         ITriageService triage,
@@ -42,6 +52,7 @@ public class FieldSyncService : IFieldSyncService
     {
         _db = db;
         _tenant = tenant;
+        _deployment = deployment.Value;
         _outreach = outreach;
         _carePrograms = carePrograms;
         _triage = triage;
@@ -96,14 +107,15 @@ public class FieldSyncService : IFieldSyncService
         }
 
         var deviceId = request.DeviceId.Trim();
-        await TouchDeviceAsync(deviceId, request.DeviceLabel, actor, pull: false, push: true, cancellationToken);
+        var deviceLabel = request.DeviceLabel;
+        await TouchDeviceAsync(deviceId, deviceLabel, actor, pull: false, push: true, cancellationToken);
 
         var result = new FieldSyncPushResultDto { ServerTimeUtc = DateTime.UtcNow };
         var patientMap = new Dictionary<Guid, Guid>();
 
         foreach (var pending in request.Patients)
         {
-            var item = await UpsertPatientAsync(pending, deviceId, actor, cancellationToken);
+            var item = await UpsertPatientAsync(pending, deviceId, deviceLabel, actor, cancellationToken);
             result.Patients.Add(item);
             if (item.Success && item.ServerId.HasValue)
             {
@@ -113,37 +125,37 @@ public class FieldSyncService : IFieldSyncService
 
         foreach (var pending in request.Triages)
         {
-            result.Triages.Add(await UpsertTriageAsync(pending, deviceId, actor, patientMap, cancellationToken));
+            result.Triages.Add(await UpsertTriageAsync(pending, deviceId, deviceLabel, actor, patientMap, cancellationToken));
         }
 
         foreach (var pending in request.Laboratories)
         {
-            result.Laboratories.Add(await UpsertLaboratoryAsync(pending, deviceId, actor, patientMap, cancellationToken));
+            result.Laboratories.Add(await UpsertLaboratoryAsync(pending, deviceId, deviceLabel, actor, patientMap, cancellationToken));
         }
 
         foreach (var pending in request.Consultations)
         {
-            result.Consultations.Add(await UpsertConsultationAsync(pending, deviceId, actor, patientMap, cancellationToken));
+            result.Consultations.Add(await UpsertConsultationAsync(pending, deviceId, deviceLabel, actor, patientMap, cancellationToken));
         }
 
         foreach (var pending in request.Pharmacies)
         {
-            result.Pharmacies.Add(await UpsertPharmacyAsync(pending, deviceId, actor, patientMap, cancellationToken));
+            result.Pharmacies.Add(await UpsertPharmacyAsync(pending, deviceId, deviceLabel, actor, patientMap, cancellationToken));
         }
 
         foreach (var pending in request.Dentals)
         {
-            result.Dentals.Add(await UpsertDentalAsync(pending, deviceId, actor, patientMap, cancellationToken));
+            result.Dentals.Add(await UpsertDentalAsync(pending, deviceId, deviceLabel, actor, patientMap, cancellationToken));
         }
 
         foreach (var pending in request.Eyes)
         {
-            result.Eyes.Add(await UpsertEyeAsync(pending, deviceId, actor, patientMap, cancellationToken));
+            result.Eyes.Add(await UpsertEyeAsync(pending, deviceId, deviceLabel, actor, patientMap, cancellationToken));
         }
 
         foreach (var pending in request.Secondaries)
         {
-            result.Secondaries.Add(await UpsertSecondaryAsync(pending, deviceId, actor, userId, isSystemAdmin, cancellationToken));
+            result.Secondaries.Add(await UpsertSecondaryAsync(pending, deviceId, deviceLabel, actor, userId, isSystemAdmin, cancellationToken));
         }
 
         var all = result.Patients
@@ -229,10 +241,7 @@ public class FieldSyncService : IFieldSyncService
         await _db.SaveChangesAsync(cancellationToken);
     }
 
-    private async Task<FieldSyncItemResultDto> UpsertPatientAsync(
-        FieldPendingPatientDto pending,
-        string deviceId,
-        string actor,
+    private async Task<FieldSyncItemResultDto> UpsertPatientAsync(FieldPendingPatientDto pending, string deviceId, string? deviceLabel, string actor,
         CancellationToken cancellationToken)
     {
         if (pending.ClientRecordId == Guid.Empty)
@@ -247,12 +256,13 @@ public class FieldSyncService : IFieldSyncService
         }
 
         var createdBy = CreatedBy(actor, deviceId);
-        return await SaveWithReceiptAsync(pending.ClientRecordId, deviceId, "Patient", async ct =>
+        return await SaveWithReceiptAsync(pending.ClientRecordId, deviceId, deviceLabel, "Patient", pending, pending.CapturedAtUtc, async ct =>
         {
             var patient = await _carePrograms.RegisterPatientAsync(new RegisterOutreachPatientRequest
             {
                 CareProgramId = pending.CareProgramId,
                 ProgramPatientIdCode = pending.ProgramPatientIdCode,
+                ClientNumber = pending.ClientNumber,
                 FullName = pending.FullName,
                 Age = pending.Age,
                 AgeUnit = pending.AgeUnit,
@@ -271,10 +281,7 @@ public class FieldSyncService : IFieldSyncService
         }, cancellationToken);
     }
 
-    private async Task<FieldSyncItemResultDto> UpsertTriageAsync(
-        FieldPendingTriageDto pending,
-        string deviceId,
-        string actor,
+    private async Task<FieldSyncItemResultDto> UpsertTriageAsync(FieldPendingTriageDto pending, string deviceId, string? deviceLabel, string actor,
         Dictionary<Guid, Guid> patientMap,
         CancellationToken cancellationToken)
     {
@@ -285,7 +292,7 @@ public class FieldSyncService : IFieldSyncService
         }
 
         var createdBy = CreatedBy(actor, deviceId);
-        return await SaveWithReceiptAsync(pending.ClientRecordId, deviceId, "Triage", async ct =>
+        return await SaveWithReceiptAsync(pending.ClientRecordId, deviceId, deviceLabel, "Triage", pending, pending.CapturedAtUtc, async ct =>
         {
             var triage = await _triage.CreateAsync(new Triage
             {
@@ -310,10 +317,7 @@ public class FieldSyncService : IFieldSyncService
         }, cancellationToken);
     }
 
-    private async Task<FieldSyncItemResultDto> UpsertLaboratoryAsync(
-        FieldPendingLaboratoryDto pending,
-        string deviceId,
-        string actor,
+    private async Task<FieldSyncItemResultDto> UpsertLaboratoryAsync(FieldPendingLaboratoryDto pending, string deviceId, string? deviceLabel, string actor,
         Dictionary<Guid, Guid> patientMap,
         CancellationToken cancellationToken)
     {
@@ -329,7 +333,7 @@ public class FieldSyncService : IFieldSyncService
         }
 
         var createdBy = CreatedBy(actor, deviceId);
-        return await SaveWithReceiptAsync(pending.ClientRecordId, deviceId, "Laboratory", async ct =>
+        return await SaveWithReceiptAsync(pending.ClientRecordId, deviceId, deviceLabel, "Laboratory", pending, pending.CapturedAtUtc, async ct =>
         {
             var lab = await _laboratory.CreateAsync(new Laboratory
             {
@@ -346,10 +350,7 @@ public class FieldSyncService : IFieldSyncService
         }, cancellationToken);
     }
 
-    private async Task<FieldSyncItemResultDto> UpsertConsultationAsync(
-        FieldPendingConsultationDto pending,
-        string deviceId,
-        string actor,
+    private async Task<FieldSyncItemResultDto> UpsertConsultationAsync(FieldPendingConsultationDto pending, string deviceId, string? deviceLabel, string actor,
         Dictionary<Guid, Guid> patientMap,
         CancellationToken cancellationToken)
     {
@@ -360,7 +361,7 @@ public class FieldSyncService : IFieldSyncService
         }
 
         var createdBy = CreatedBy(actor, deviceId);
-        return await SaveWithReceiptAsync(pending.ClientRecordId, deviceId, "Consultation", async ct =>
+        return await SaveWithReceiptAsync(pending.ClientRecordId, deviceId, deviceLabel, "Consultation", pending, pending.CapturedAtUtc, async ct =>
         {
             var consult = await _consultation.CreateAsync(new Consultation
             {
@@ -378,10 +379,7 @@ public class FieldSyncService : IFieldSyncService
         }, cancellationToken);
     }
 
-    private async Task<FieldSyncItemResultDto> UpsertPharmacyAsync(
-        FieldPendingPharmacyDto pending,
-        string deviceId,
-        string actor,
+    private async Task<FieldSyncItemResultDto> UpsertPharmacyAsync(FieldPendingPharmacyDto pending, string deviceId, string? deviceLabel, string actor,
         Dictionary<Guid, Guid> patientMap,
         CancellationToken cancellationToken)
     {
@@ -397,7 +395,7 @@ public class FieldSyncService : IFieldSyncService
         }
 
         var createdBy = CreatedBy(actor, deviceId);
-        return await SaveWithReceiptAsync(pending.ClientRecordId, deviceId, "Pharmacy", async ct =>
+        return await SaveWithReceiptAsync(pending.ClientRecordId, deviceId, deviceLabel, "Pharmacy", pending, pending.CapturedAtUtc, async ct =>
         {
             var rx = await _pharmacy.CreateAsync(new PharmacyPrescription
             {
@@ -419,10 +417,7 @@ public class FieldSyncService : IFieldSyncService
         }, cancellationToken);
     }
 
-    private async Task<FieldSyncItemResultDto> UpsertDentalAsync(
-        FieldPendingDentalDto pending,
-        string deviceId,
-        string actor,
+    private async Task<FieldSyncItemResultDto> UpsertDentalAsync(FieldPendingDentalDto pending, string deviceId, string? deviceLabel, string actor,
         Dictionary<Guid, Guid> patientMap,
         CancellationToken cancellationToken)
     {
@@ -433,7 +428,7 @@ public class FieldSyncService : IFieldSyncService
         }
 
         var createdBy = CreatedBy(actor, deviceId);
-        return await SaveWithReceiptAsync(pending.ClientRecordId, deviceId, "Dental", async ct =>
+        return await SaveWithReceiptAsync(pending.ClientRecordId, deviceId, deviceLabel, "Dental", pending, pending.CapturedAtUtc, async ct =>
         {
             var dental = await _dental.CreateAsync(new DentalConsultation
             {
@@ -454,10 +449,7 @@ public class FieldSyncService : IFieldSyncService
         }, cancellationToken);
     }
 
-    private async Task<FieldSyncItemResultDto> UpsertEyeAsync(
-        FieldPendingEyeDto pending,
-        string deviceId,
-        string actor,
+    private async Task<FieldSyncItemResultDto> UpsertEyeAsync(FieldPendingEyeDto pending, string deviceId, string? deviceLabel, string actor,
         Dictionary<Guid, Guid> patientMap,
         CancellationToken cancellationToken)
     {
@@ -468,7 +460,7 @@ public class FieldSyncService : IFieldSyncService
         }
 
         var createdBy = CreatedBy(actor, deviceId);
-        return await SaveWithReceiptAsync(pending.ClientRecordId, deviceId, "Eye", async ct =>
+        return await SaveWithReceiptAsync(pending.ClientRecordId, deviceId, deviceLabel, "Eye", pending, pending.CapturedAtUtc, async ct =>
         {
             var eye = await _optometrist.CreateAsync(new Optometrist
             {
@@ -490,10 +482,7 @@ public class FieldSyncService : IFieldSyncService
         }, cancellationToken);
     }
 
-    private async Task<FieldSyncItemResultDto> UpsertSecondaryAsync(
-        FieldPendingSecondaryDto pending,
-        string deviceId,
-        string actor,
+    private async Task<FieldSyncItemResultDto> UpsertSecondaryAsync(FieldPendingSecondaryDto pending, string deviceId, string? deviceLabel, string actor,
         Guid userId,
         bool isSystemAdmin,
         CancellationToken cancellationToken)
@@ -515,12 +504,13 @@ public class FieldSyncService : IFieldSyncService
         }
 
         var createdBy = CreatedBy(actor, deviceId);
-        return await SaveWithReceiptAsync(pending.ClientRecordId, deviceId, "Secondary", async ct =>
+        return await SaveWithReceiptAsync(pending.ClientRecordId, deviceId, deviceLabel, "Secondary", pending, pending.CapturedAtUtc, async ct =>
         {
             var reg = await _secondary.RegisterAsync(new RegisterSecondaryOutreachRequest
             {
                 CareProgramId = pending.CareProgramId,
                 ProgramPatientIdCode = pending.ProgramPatientIdCode,
+                RegistrationCode = pending.RegistrationCode,
                 FullName = pending.FullName,
                 Age = pending.Age,
                 Sex = pending.Sex,
@@ -568,12 +558,16 @@ public class FieldSyncService : IFieldSyncService
 
     /// <summary>
     /// Creates the record and its sync receipt in one transaction, so a retry after a failure
-    /// can never create a second copy of the same tablet record.
+    /// can never create a second copy of the same tablet record. On a LAN server, also queues
+    /// the raw tablet payload for later upload to the cloud.
     /// </summary>
     private async Task<FieldSyncItemResultDto> SaveWithReceiptAsync(
         Guid clientRecordId,
         string deviceId,
+        string? deviceLabel,
         string recordType,
+        object payload,
+        DateTime capturedAtUtc,
         Func<CancellationToken, Task<(Guid ServerId, string? ClientNumber)>> create,
         CancellationToken cancellationToken)
     {
@@ -591,6 +585,24 @@ public class FieldSyncService : IFieldSyncService
                     ClientNumber = created.ClientNumber,
                     SyncedAtUtc = DateTime.UtcNow
                 });
+
+                if (_deployment.EnableCloudUpload)
+                {
+                    _db.FieldForwardOutboxes.Add(new FieldForwardOutbox
+                    {
+                        ClientRecordId = clientRecordId,
+                        RecordType = recordType,
+                        DeviceId = deviceId,
+                        DeviceLabel = string.IsNullOrWhiteSpace(deviceLabel) ? null : deviceLabel.Trim(),
+                        PayloadJson = JsonSerializer.Serialize(payload, OutboxJson),
+                        ClientNumber = created.ClientNumber,
+                        LanServerId = created.ServerId,
+                        Status = FieldForwardStatuses.Pending,
+                        CapturedAtUtc = capturedAtUtc == default ? DateTime.UtcNow : capturedAtUtc,
+                        QueuedAtUtc = DateTime.UtcNow
+                    });
+                }
+
                 await _db.SaveChangesAsync(ct);
                 return created;
             }, cancellationToken);

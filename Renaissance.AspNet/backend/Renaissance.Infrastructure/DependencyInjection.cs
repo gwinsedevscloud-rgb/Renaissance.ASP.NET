@@ -26,7 +26,9 @@ public static class DependencyInjection
         services.AddScoped<IApplicationDbContext>(sp => sp.GetRequiredService<RenaissanceDbContext>());
         services.AddScoped<IBackupService, Services.DatabaseBackupService>();
         services.AddScoped<IRecordsExportService, Services.RecordsExportService>();
+        services.AddScoped<IFieldForwardService, Services.FieldForwardService>();
         services.AddScoped<IClientNumberGenerator, ClientNumberGenerator>();
+        services.AddHttpClient("CloudMedReach");
         services.AddSingleton<IPasswordHasher, Security.Pbkdf2PasswordHasher>();
         services.AddSingleton<IJwtTokenGenerator, Security.JwtTokenGenerator>();
         return services;

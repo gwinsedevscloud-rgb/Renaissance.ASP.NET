@@ -99,6 +99,8 @@ public class RegisterSecondaryOutreachRequest
 {
     public Guid CareProgramId { get; set; }
     public string? ProgramPatientIdCode { get; set; }
+    /// <summary>When set (LAN→cloud forward), keep this registration code instead of minting a new one.</summary>
+    public string? RegistrationCode { get; set; }
     public string FullName { get; set; } = string.Empty;
     public int Age { get; set; }
     public string Sex { get; set; } = string.Empty;
@@ -169,6 +171,8 @@ public class ResolveProgramIdResult
 public class RegisterOutreachPatientRequest
 {
     public string? ProgramPatientIdCode { get; set; }
+    /// <summary>When set (LAN→cloud forward), keep this patient number instead of minting a new one.</summary>
+    public string? ClientNumber { get; set; }
     public Guid? CareProgramId { get; set; }
     public string FullName { get; set; } = string.Empty;
     public int Age { get; set; }

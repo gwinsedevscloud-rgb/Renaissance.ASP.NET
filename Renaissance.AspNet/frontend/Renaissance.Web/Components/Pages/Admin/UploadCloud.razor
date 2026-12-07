@@ -1,0 +1,251 @@
+@page "/admin/upload-cloud"
+@rendermode InteractiveServer
+@inject RenaissanceApiClient Api
+@inject AuthStateService Auth
+@inject NavigationManager Nav
+
+<PageTitle>Upload to cloud - MedReach</PageTitle>
+
+<div class="module-page">
+    <PageHeader Title="Upload to cloud"
+                Subtitle="Send outreach records from this laptop to the live MedReach site after a trip"
+                Icon="bi-cloud-upload"
+                BackHref="/admin/settings"
+                BackLabel="Settings">
+        <Actions>
+            <a class="btn btn-outline-secondary" href="/admin/field-devices">
+                <i class="bi bi-tablet me-1"></i> Field devices
+            </a>
+            <button class="btn btn-outline-primary" type="button" disabled="@_busy" @onclick="ReloadAsync">
+                @if (_loading)
+                {
+                    <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
+                }
+                else
+                {
+                    <i class="bi bi-arrow-repeat me-1"></i>
+                }
+                Refresh
+            </button>
+        </Actions>
+    </PageHeader>
+
+    @if (!string.IsNullOrWhiteSpace(_message))
+    {
+        <div class="alert alert-success alert-dismissible fade show" role="alert">
+            @_message
+            <button type="button" class="btn-close" aria-label="Dismiss" @onclick="() => _message = null"></button>
+        </div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <div class="alert alert-danger alert-dismissible fade show" role="alert">
+            @_error
+            <button type="button" class="btn-close" aria-label="Dismiss" @onclick="() => _error = null"></button>
+        </div>
+    }
+
+    @if (_loading && _status is null)
+    {
+        <LoadingState Message="Loading upload queue..." />
+    }
+    else if (_status is null)
+    {
+        <EmptyPanel Icon="bi-cloud-upload" Title="Unable to load status" Message="Refresh and try again." />
+    }
+    else if (!_status.Enabled)
+    {
+        <div class="alert alert-warning">
+            <i class="bi bi-info-circle me-1"></i>
+            Cloud upload is only available when this computer is running as a LAN outreach server
+            (<code>.\start-lan.ps1</code>). The live internet site does not use this page.
+        </div>
+    }
+    else
+    {
+        <div class="row g-3 mb-4">
+            <div class="col-sm-4">
+                <div class="section-card p-3 h-100">
+                    <div class="text-muted small text-uppercase fw-semibold">Waiting to upload</div>
+                    <div class="fs-3 fw-bold">@_status.PendingCount</div>
+                </div>
+            </div>
+            <div class="col-sm-4">
+                <div class="section-card p-3 h-100">
+                    <div class="text-muted small text-uppercase fw-semibold">Failed</div>
+                    <div class="fs-3 fw-bold">@_status.FailedCount</div>
+                </div>
+            </div>
+            <div class="col-sm-4">
+                <div class="section-card p-3 h-100">
+                    <div class="text-muted small text-uppercase fw-semibold">Already uploaded</div>
+                    <div class="fs-3 fw-bold">@_status.UploadedCount</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="row g-4">
+            <div class="col-lg-5">
+                <div class="section-card p-4">
+                    <h2 class="h5 mb-3">Sign in to the cloud</h2>
+                    <p class="text-muted small mb-3">
+                        Use an ECEWS admin or clinician account that exists on the live site.
+                        The password is used for this upload only and is not saved on the laptop.
+                    </p>
+
+                    <div class="mb-3">
+                        <label class="form-label" for="cloud-url">Cloud API URL</label>
+                        <input id="cloud-url" class="form-control" @bind="_cloudUrl" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="org">Organization code</label>
+                        <input id="org" class="form-control" @bind="_organizationCode" autocomplete="organization" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="user">Username</label>
+                        <input id="user" class="form-control" @bind="_userName" autocomplete="username" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="password">Password</label>
+                        <input id="password" type="password" class="form-control" @bind="_password" autocomplete="current-password" />
+                    </div>
+
+                    <button class="btn btn-primary w-100" type="button" disabled="@(_busy || WaitingCount == 0)" @onclick="UploadAsync">
+                        @if (_uploading)
+                        {
+                            <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
+                            <span>Uploading…</span>
+                        }
+                        else
+                        {
+                            <i class="bi bi-cloud-upload me-1"></i>
+                            <span>Upload @(WaitingCount > 0 ? WaitingCount.ToString() : "") to cloud</span>
+                        }
+                    </button>
+
+                    @if (WaitingCount == 0)
+                    {
+                        <p class="text-muted small mt-3 mb-0">No records are waiting. Capture patients on Field while this laptop is the server, then come back here.</p>
+                    }
+                    else
+                    {
+                        <p class="text-muted small mt-3 mb-0">Each click uploads up to 40 records. Run it again until the waiting count is 0.</p>
+                    }
+                </div>
+            </div>
+
+            <div class="col-lg-7">
+                <div class="section-card p-4">
+                    <h2 class="h5 mb-3">Recent failures</h2>
+                    @if (_status.RecentFailures.Count == 0)
+                    {
+                        <p class="text-muted mb-0">No failed uploads.</p>
+                    }
+                    else
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-sm mb-0">
+                                <thead>
+                                    <tr>
+                                        <th>Type</th>
+                                        <th>Number</th>
+                                        <th>Error</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                @foreach (var item in _status.RecentFailures)
+                                {
+                                    <tr>
+                                        <td>@item.RecordType</td>
+                                        <td>@(item.ClientNumber ?? "—")</td>
+                                        <td class="small text-danger">@item.LastError</td>
+                                    </tr>
+                                }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private FieldForwardStatusDto? _status;
+    private string _cloudUrl = "https://medreach.ecews.org/api/";
+    private string _organizationCode = "ecews";
+    private string _userName = "";
+    private string _password = "";
+    private string? _message;
+    private string? _error;
+    private bool _loading = true;
+    private bool _uploading;
+    private bool _busy => _loading || _uploading;
+
+    private int WaitingCount => (_status?.PendingCount ?? 0) + (_status?.FailedCount ?? 0);
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Auth.IsAuthenticated)
+        {
+            Nav.NavigateTo("/login");
+            return;
+        }
+
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            _status = await Api.GetFieldForwardStatusAsync();
+            if (!string.IsNullOrWhiteSpace(_status.DefaultCloudApiBaseUrl))
+            {
+                _cloudUrl = _status.DefaultCloudApiBaseUrl;
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task UploadAsync()
+    {
+        _uploading = true;
+        _error = null;
+        _message = null;
+        try
+        {
+            var result = await Api.UploadFieldForwardAsync(new FieldForwardUploadRequest
+            {
+                CloudApiBaseUrl = _cloudUrl,
+                OrganizationCode = _organizationCode,
+                UserName = _userName,
+                Password = _password,
+                BatchSize = 40
+            });
+
+            _message = result.Message;
+            _password = string.Empty;
+            await ReloadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _uploading = false;
+        }
+    }
+}

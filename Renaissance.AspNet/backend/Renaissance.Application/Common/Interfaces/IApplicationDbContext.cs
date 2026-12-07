@@ -31,6 +31,7 @@ public interface IApplicationDbContext
     DbSet<SecondaryOutreachRegistration> SecondaryOutreachRegistrations { get; }
     DbSet<FieldSyncReceipt> FieldSyncReceipts { get; }
     DbSet<FieldDevice> FieldDevices { get; }
+    DbSet<FieldForwardOutbox> FieldForwardOutboxes { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 

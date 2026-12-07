@@ -79,3 +79,46 @@ public class FieldDeviceDto
     public int ReceiptCount { get; set; }
     public string? LastActor { get; set; }
 }
+
+public class FieldForwardStatusDto
+{
+    public bool Enabled { get; set; }
+    public string DefaultCloudApiBaseUrl { get; set; } = string.Empty;
+    public int PendingCount { get; set; }
+    public int FailedCount { get; set; }
+    public int UploadedCount { get; set; }
+    public DateTime? OldestPendingUtc { get; set; }
+    public DateTime? LastUploadedUtc { get; set; }
+    public List<FieldForwardItemDto> RecentFailures { get; set; } = [];
+}
+
+public class FieldForwardItemDto
+{
+    public Guid ClientRecordId { get; set; }
+    public string RecordType { get; set; } = string.Empty;
+    public string? ClientNumber { get; set; }
+    public string Status { get; set; } = string.Empty;
+    public string? LastError { get; set; }
+    public DateTime CapturedAtUtc { get; set; }
+    public DateTime QueuedAtUtc { get; set; }
+    public DateTime? UploadedAtUtc { get; set; }
+}
+
+public class FieldForwardUploadRequest
+{
+    public string? CloudApiBaseUrl { get; set; }
+    public string OrganizationCode { get; set; } = string.Empty;
+    public string UserName { get; set; } = string.Empty;
+    public string Password { get; set; } = string.Empty;
+    public int BatchSize { get; set; } = 40;
+}
+
+public class FieldForwardUploadResultDto
+{
+    public int Attempted { get; set; }
+    public int Uploaded { get; set; }
+    public int Failed { get; set; }
+    public int Remaining { get; set; }
+    public string? Message { get; set; }
+    public List<FieldForwardItemDto> Failures { get; set; } = [];
+}

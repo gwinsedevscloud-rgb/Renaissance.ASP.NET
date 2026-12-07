@@ -9,4 +9,12 @@ public class DeploymentOptions
     public string BindAddress { get; set; } = "0.0.0.0";
     public bool AllowLanAccess { get; set; } = true;
     public List<string> CorsAllowedOrigins { get; set; } = [];
+
+    /// <summary>
+    /// When true, successful Field pushes are queued for later upload to the cloud (LAN laptop mode).
+    /// </summary>
+    public bool EnableCloudUpload { get; set; }
+
+    /// <summary>Default cloud API base URL for post-trip upload (must end with /).</summary>
+    public string CloudApiBaseUrl { get; set; } = "https://medreach.ecews.org/api/";
 }

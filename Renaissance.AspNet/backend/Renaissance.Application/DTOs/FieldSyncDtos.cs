@@ -76,6 +76,8 @@ public class FieldPendingPatientDto
     public DateTime CapturedAtUtc { get; set; }
     public Guid? CareProgramId { get; set; }
     public string? ProgramPatientIdCode { get; set; }
+    /// <summary>Set when a LAN laptop forwards a patient that already received this number offline.</summary>
+    public string? ClientNumber { get; set; }
     public string FullName { get; set; } = string.Empty;
     public int Age { get; set; }
     public string AgeUnit { get; set; } = "Years";
@@ -171,10 +173,55 @@ public class FieldPendingSecondaryDto
     public DateTime CapturedAtUtc { get; set; }
     public Guid CareProgramId { get; set; }
     public string? ProgramPatientIdCode { get; set; }
+    /// <summary>Set when a LAN laptop forwards a secondary registration that already received this code offline.</summary>
+    public string? RegistrationCode { get; set; }
     public string FullName { get; set; } = string.Empty;
     public int Age { get; set; }
     public string Sex { get; set; } = string.Empty;
     public string Status { get; set; } = "Dewormed";
+}
+
+public class FieldForwardStatusDto
+{
+    public bool Enabled { get; set; }
+    public string DefaultCloudApiBaseUrl { get; set; } = string.Empty;
+    public int PendingCount { get; set; }
+    public int FailedCount { get; set; }
+    public int UploadedCount { get; set; }
+    public DateTime? OldestPendingUtc { get; set; }
+    public DateTime? LastUploadedUtc { get; set; }
+    public List<FieldForwardItemDto> RecentFailures { get; set; } = [];
+}
+
+public class FieldForwardItemDto
+{
+    public Guid ClientRecordId { get; set; }
+    public string RecordType { get; set; } = string.Empty;
+    public string? ClientNumber { get; set; }
+    public string Status { get; set; } = string.Empty;
+    public string? LastError { get; set; }
+    public DateTime CapturedAtUtc { get; set; }
+    public DateTime QueuedAtUtc { get; set; }
+    public DateTime? UploadedAtUtc { get; set; }
+}
+
+public class FieldForwardUploadRequest
+{
+    public string? CloudApiBaseUrl { get; set; }
+    public string OrganizationCode { get; set; } = string.Empty;
+    public string UserName { get; set; } = string.Empty;
+    public string Password { get; set; } = string.Empty;
+    public int BatchSize { get; set; } = 40;
+}
+
+public class FieldForwardUploadResultDto
+{
+    public int Attempted { get; set; }
+    public int Uploaded { get; set; }
+    public int Failed { get; set; }
+    public int Remaining { get; set; }
+    public string? Message { get; set; }
+    public List<FieldForwardItemDto> Failures { get; set; } = [];
 }
 
 public class FieldSyncPushResultDto
