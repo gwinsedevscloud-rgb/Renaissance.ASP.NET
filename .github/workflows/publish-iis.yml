@@ -126,7 +126,7 @@ jobs:
           path: ${{ runner.temp }}/medreach-pkg
 
       - name: Deploy to IIS
-        shell: pwsh
+        shell: powershell
         run: |
           $ErrorActionPreference = "Stop"
           $zip = Get-ChildItem "${{ runner.temp }}/medreach-pkg" -Filter "*.zip" | Select-Object -First 1
