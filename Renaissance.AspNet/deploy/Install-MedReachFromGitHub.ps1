@@ -154,6 +154,20 @@ if (Test-Path $fieldSrc) {
     New-Item -ItemType Directory -Force -Path $fieldPath | Out-Null
 }
 
+# Earlier failed iisreset attempts can leave WAS/W3SVC stopped.
+foreach ($svcName in @("WAS", "W3SVC")) {
+    try {
+        $svc = Get-Service -Name $svcName -ErrorAction Stop
+        if ($svc.Status -ne "Running") {
+            Write-Host "Starting Windows service $svcName ..."
+            Start-Service -Name $svcName -ErrorAction Stop
+            $svc.WaitForStatus("Running", [TimeSpan]::FromSeconds(60))
+        }
+    } catch {
+        Write-Warning "Could not start ${svcName}: $($_.Exception.Message)"
+    }
+}
+
 $appcmd = Join-Path $env:windir "System32\inetsrv\appcmd.exe"
 function Invoke-AppCmd([string[]]$AppCmdArgs) {
     if (-not (Test-Path $appcmd)) { return 1 }
