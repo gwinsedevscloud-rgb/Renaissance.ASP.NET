@@ -165,29 +165,40 @@ public class SettingsService : ISettingsService
         var primaryIp = ips.FirstOrDefault() ?? "127.0.0.1";
         var suggestedStaffUrl = $"http://{primaryIp}:{_deployment.WebPort}";
         var suggestedApiUrl = $"http://{primaryIp}:{_deployment.ApiPort}";
+        var suggestedFieldUrl = $"http://{primaryIp}:{_deployment.FieldPort}";
         var staffUrl = string.IsNullOrWhiteSpace(settings.WebAccessUrl) ? suggestedStaffUrl : settings.WebAccessUrl;
         var lanReady = _deployment.AllowLanAccess
             && string.Equals(_deployment.BindAddress, "0.0.0.0", StringComparison.OrdinalIgnoreCase);
+        var apiListening = IsPortListening(_deployment.ApiPort);
+        var webListening = IsPortListening(_deployment.WebPort);
+        var fieldListening = IsPortListening(_deployment.FieldPort);
 
         return new DeploymentInfoDto
         {
             LocalIpAddresses = ips,
             ApiPort = _deployment.ApiPort,
             WebPort = _deployment.WebPort,
+            FieldPort = _deployment.FieldPort,
             BindAddress = _deployment.BindAddress,
             AllowLanAccess = _deployment.AllowLanAccess,
             LanReady = lanReady,
+            ApiListening = apiListening,
+            WebListening = webListening,
+            FieldListening = fieldListening,
+            LanServicesRunning = apiListening && webListening && fieldListening,
             SuggestedStaffUrl = suggestedStaffUrl,
             SuggestedApiUrl = suggestedApiUrl,
+            SuggestedFieldUrl = suggestedFieldUrl,
             StaffAccessUrl = staffUrl,
             SetupSteps =
             [
-                "Run the app on the hospital server using start-lan.ps1 (listens on all network interfaces).",
-                $"On each workstation browser, open: {staffUrl}",
+                "On the outreach laptop: Administration → LAN access → Start LAN server (or double-click Start MedReach LAN on the Desktop).",
+                $"Tablets (Field): {suggestedFieldUrl}",
+                $"Web workstations: {staffUrl}",
                 "Allow inbound Windows Firewall rules for ports "
-                    + $"{_deployment.WebPort} (web) and {_deployment.ApiPort} (API) on the server.",
-                "Keep SQL Server on the same machine or update the connection string on the server.",
-                "Create staff accounts under Admin → Users and assign the modules they need."
+                    + $"{_deployment.WebPort} (web), {_deployment.ApiPort} (API), and {_deployment.FieldPort} (Field) on the laptop.",
+                "Keep SQL Server Express on the same laptop (MedReachLan) or update the LAN connection string.",
+                "After the trip: Administration → Upload to cloud to send Field records to the live site."
             ]
         };
     }
@@ -377,6 +388,20 @@ public class SettingsService : ISettingsService
         }
 
         return trimmed.TrimEnd('/');
+    }
+
+    private static bool IsPortListening(int port)
+    {
+        try
+        {
+            return IPGlobalProperties.GetIPGlobalProperties()
+                .GetActiveTcpListeners()
+                .Any(endpoint => endpoint.Port == port);
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private static IReadOnlyList<string> GetLocalIpAddresses()

@@ -245,6 +245,36 @@ public sealed class FieldApiClient
         return true;
     }
 
+    public async Task<FieldDeviceDto?> RegisterDeviceAsync(CancellationToken ct = default)
+    {
+        await EnsureFreshTokenAsync(ct);
+        ApplyAuth();
+        var request = new FieldDeviceRegisterRequest
+        {
+            DeviceId = await _device.GetOrCreateAsync(),
+            DeviceLabel = await _device.GetLabelAsync()
+        };
+        var response = await _http.PostAsJsonAsync("api/field-sync/devices/register", request, JsonOptions.Default, ct);
+        if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
+        {
+            if (await EnsureFreshTokenAsync(ct))
+            {
+                ApplyAuth();
+                response = await _http.PostAsJsonAsync("api/field-sync/devices/register", request, JsonOptions.Default, ct);
+            }
+        }
+
+        if (!response.IsSuccessStatusCode)
+        {
+            var body = await response.Content.ReadAsStringAsync(ct);
+            throw new InvalidOperationException(string.IsNullOrWhiteSpace(body)
+                ? $"Device registration failed ({(int)response.StatusCode})"
+                : body.Trim('"'));
+        }
+
+        return await response.Content.ReadFromJsonAsync<FieldDeviceDto>(JsonOptions.Default, ct);
+    }
+
     public async Task<FieldSyncPullDto?> PullAsync(CancellationToken ct = default)
     {
         await EnsureFreshTokenAsync(ct);
@@ -265,7 +295,10 @@ public sealed class FieldApiClient
 
         if (!response.IsSuccessStatusCode)
         {
-            return null;
+            var body = await response.Content.ReadAsStringAsync(ct);
+            throw new InvalidOperationException(string.IsNullOrWhiteSpace(body)
+                ? $"Settings pull failed ({(int)response.StatusCode})"
+                : body.Trim('"'));
         }
 
         return await response.Content.ReadFromJsonAsync<FieldSyncPullDto>(JsonOptions.Default, ct);
@@ -673,6 +706,19 @@ public sealed class SyncOrchestrator
         {
             // Reload role modules so new stations (e.g. Optometry) appear without signing out.
             await _api.RefreshSessionAsync(ct);
+
+            // Announce this tablet so hospital admins can authorize or kick it out.
+            var registration = await _api.RegisterDeviceAsync(ct);
+            if (registration is not null
+                && !string.Equals(registration.Status, "Authorized", StringComparison.OrdinalIgnoreCase))
+            {
+                if (string.Equals(registration.Status, "Blocked", StringComparison.OrdinalIgnoreCase))
+                {
+                    return (false, "This tablet was kicked out by an administrator.");
+                }
+
+                return (false, "This tablet is waiting for administrator approval on the hospital laptop (Administration → Field devices).");
+            }
 
             var pull = await _api.PullAsync(ct);
             if (pull is null)

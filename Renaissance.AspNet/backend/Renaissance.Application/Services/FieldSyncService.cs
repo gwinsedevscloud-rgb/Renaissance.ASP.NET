@@ -79,7 +79,7 @@ public class FieldSyncService : IFieldSyncService
 
         if (!string.IsNullOrWhiteSpace(deviceId))
         {
-            await TouchDeviceAsync(deviceId.Trim(), deviceLabel, actor, pull: true, push: false, cancellationToken);
+            await TouchDeviceAsync(deviceId.Trim(), deviceLabel, actor, pull: true, push: false, requireAuthorized: true, cancellationToken);
         }
 
         return new FieldSyncPullDto
@@ -108,7 +108,7 @@ public class FieldSyncService : IFieldSyncService
 
         var deviceId = request.DeviceId.Trim();
         var deviceLabel = request.DeviceLabel;
-        await TouchDeviceAsync(deviceId, deviceLabel, actor, pull: false, push: true, cancellationToken);
+        await TouchDeviceAsync(deviceId, deviceLabel, actor, pull: false, push: true, requireAuthorized: true, cancellationToken);
 
         var result = new FieldSyncPushResultDto { ServerTimeUtc = DateTime.UtcNow };
         var patientMap = new Dictionary<Guid, Guid>();
@@ -184,24 +184,84 @@ public class FieldSyncService : IFieldSyncService
             .Select(g => new { DeviceId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.DeviceId, x => x.Count, cancellationToken);
 
-        return devices.Select(d => new FieldDeviceDto
-        {
-            DeviceId = d.DeviceId,
-            DeviceLabel = d.DeviceLabel,
-            LastSeenUtc = d.LastSeenUtc,
-            LastPullUtc = d.LastPullUtc,
-            LastPushUtc = d.LastPushUtc,
-            LastActor = d.LastActor,
-            ReceiptCount = counts.GetValueOrDefault(d.DeviceId)
-        }).ToList();
+        return devices.Select(d => ToDeviceDto(d, counts.GetValueOrDefault(d.DeviceId))).ToList();
     }
 
-    private async Task TouchDeviceAsync(
+    public async Task<FieldDeviceDto> RegisterDeviceAsync(
+        FieldDeviceRegisterRequest request,
+        string actor,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(request.DeviceId))
+        {
+            throw new InvalidOperationException("DeviceId is required.");
+        }
+
+        var device = await TouchDeviceAsync(
+            request.DeviceId.Trim(),
+            request.DeviceLabel,
+            actor,
+            pull: false,
+            push: false,
+            requireAuthorized: false,
+            cancellationToken);
+
+        return ToDeviceDto(device);
+    }
+
+    public async Task<FieldDeviceDto> AuthorizeDeviceAsync(
+        string deviceId,
+        string actor,
+        CancellationToken cancellationToken = default)
+    {
+        var device = await GetDeviceOrThrowAsync(deviceId, cancellationToken);
+        device.Status = FieldDeviceStatus.Authorized;
+        device.AuthorizedAtUtc = DateTime.UtcNow;
+        device.AuthorizedBy = actor;
+        device.BlockedAtUtc = null;
+        device.BlockedBy = null;
+        device.LastSeenUtc = DateTime.UtcNow;
+        await _db.SaveChangesAsync(cancellationToken);
+        return ToDeviceDto(device);
+    }
+
+    public async Task<FieldDeviceDto> BlockDeviceAsync(
+        string deviceId,
+        string actor,
+        CancellationToken cancellationToken = default)
+    {
+        var device = await GetDeviceOrThrowAsync(deviceId, cancellationToken);
+        device.Status = FieldDeviceStatus.Blocked;
+        device.BlockedAtUtc = DateTime.UtcNow;
+        device.BlockedBy = actor;
+        device.LastSeenUtc = DateTime.UtcNow;
+        await _db.SaveChangesAsync(cancellationToken);
+        return ToDeviceDto(device);
+    }
+
+    private async Task<FieldDevice> GetDeviceOrThrowAsync(string deviceId, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(deviceId))
+        {
+            throw new InvalidOperationException("DeviceId is required.");
+        }
+
+        var device = await _db.FieldDevices.FirstOrDefaultAsync(x => x.DeviceId == deviceId.Trim(), cancellationToken);
+        if (device is null)
+        {
+            throw new InvalidOperationException("Device not found.");
+        }
+
+        return device;
+    }
+
+    private async Task<FieldDevice> TouchDeviceAsync(
         string deviceId,
         string? deviceLabel,
         string? actor,
         bool pull,
         bool push,
+        bool requireAuthorized,
         CancellationToken cancellationToken)
     {
         var now = DateTime.UtcNow;
@@ -211,6 +271,7 @@ public class FieldSyncService : IFieldSyncService
             device = new FieldDevice
             {
                 DeviceId = deviceId,
+                Status = FieldDeviceStatus.Pending,
                 FirstSeenUtc = now,
                 LastSeenUtc = now
             };
@@ -239,7 +300,47 @@ public class FieldSyncService : IFieldSyncService
         }
 
         await _db.SaveChangesAsync(cancellationToken);
+
+        if (requireAuthorized)
+        {
+            EnsureDeviceAuthorized(device);
+        }
+
+        return device;
     }
+
+    private static void EnsureDeviceAuthorized(FieldDevice device)
+    {
+        if (device.Status == FieldDeviceStatus.Blocked)
+        {
+            throw new InvalidOperationException(
+                "This tablet was kicked out by an administrator. Ask the hospital admin to authorize it again.");
+        }
+
+        if (device.Status != FieldDeviceStatus.Authorized)
+        {
+            throw new InvalidOperationException(
+                "This tablet is waiting for administrator approval. Open Administration → Field devices on the hospital laptop and tap Authorize.");
+        }
+    }
+
+    private static FieldDeviceDto ToDeviceDto(FieldDevice d, int receiptCount = 0)
+        => new()
+        {
+            DeviceId = d.DeviceId,
+            DeviceLabel = d.DeviceLabel,
+            Status = d.Status.ToString(),
+            FirstSeenUtc = d.FirstSeenUtc,
+            LastSeenUtc = d.LastSeenUtc,
+            LastPullUtc = d.LastPullUtc,
+            LastPushUtc = d.LastPushUtc,
+            LastActor = d.LastActor,
+            ReceiptCount = receiptCount,
+            AuthorizedAtUtc = d.AuthorizedAtUtc,
+            AuthorizedBy = d.AuthorizedBy,
+            BlockedAtUtc = d.BlockedAtUtc,
+            BlockedBy = d.BlockedBy
+        };
 
     private async Task<FieldSyncItemResultDto> UpsertPatientAsync(FieldPendingPatientDto pending, string deviceId, string? deviceLabel, string actor,
         CancellationToken cancellationToken)

@@ -2,16 +2,40 @@
 @using MedReach.Field.Services
 @inject DeviceIdentityService DeviceIdentity
 @inject AuthSessionService Auth
+@inject ServerConnectionService Server
 @inject NotificationService Notifications
+@inject NavigationManager Nav
 
 <PageTitle>Device - MedReach</PageTitle>
 
 <div class="module-page module-device">
     <StationHeader Title="This tablet" Subtitle="Label appears in Admin → Field devices after sync" Icon="bi-tablet" />
 
+    <div class="form-card form-card-create mb-3" style="max-width:32rem">
+        <div class="form-section">
+            <div class="form-section-header">
+                <span class="section-icon feature-icon-blue"><i class="bi bi-hdd-network"></i></span>
+                <h3>Laptop server</h3>
+            </div>
+            <p class="text-muted small mb-3">
+                Wi‑Fi address of the outreach laptop API (port 5280). Change this if the laptop IP changes.
+            </p>
+            <div class="mb-3">
+                <label class="form-label">Current server</label>
+                <div class="form-input-group">
+                    <span class="form-input-icon"><i class="bi bi-router"></i></span>
+                    <input class="form-control" readonly value="@(string.IsNullOrWhiteSpace(Server.DisplayHost) ? "Not set" : Server.DisplayHost)" />
+                </div>
+            </div>
+            <button class="btn btn-outline-primary" type="button" @onclick="GoToServer">
+                <i class="bi bi-pencil-square me-1"></i> Change laptop IP
+            </button>
+        </div>
+    </div>
+
     @if (!Auth.IsAuthenticated)
     {
-        <div class="alert alert-warning"><i class="bi bi-exclamation-triangle me-1"></i>Please <a href="login">sign in</a> first.</div>
+        <div class="alert alert-warning"><i class="bi bi-exclamation-triangle me-1"></i>Please <a href="login">sign in</a> first to edit the device label.</div>
     }
     else
     {
@@ -53,9 +77,12 @@
 
     protected override async Task OnInitializedAsync()
     {
+        await Server.InitializeAsync();
         _deviceId = await DeviceIdentity.GetOrCreateAsync();
         _label = await DeviceIdentity.GetLabelAsync();
     }
+
+    private void GoToServer() => Nav.NavigateTo("server");
 
     private async Task SaveAsync()
     {

@@ -18,4 +18,19 @@ public interface IFieldSyncService
         CancellationToken cancellationToken = default);
 
     Task<List<FieldDeviceDto>> ListDevicesAsync(CancellationToken cancellationToken = default);
+
+    Task<FieldDeviceDto> RegisterDeviceAsync(
+        FieldDeviceRegisterRequest request,
+        string actor,
+        CancellationToken cancellationToken = default);
+
+    Task<FieldDeviceDto> AuthorizeDeviceAsync(
+        string deviceId,
+        string actor,
+        CancellationToken cancellationToken = default);
+
+    Task<FieldDeviceDto> BlockDeviceAsync(
+        string deviceId,
+        string actor,
+        CancellationToken cancellationToken = default);
 }

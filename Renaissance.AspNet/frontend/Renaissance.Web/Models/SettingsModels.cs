@@ -60,24 +60,54 @@ public class DeploymentInfoDto
     public List<string> LocalIpAddresses { get; set; } = [];
     public int ApiPort { get; set; }
     public int WebPort { get; set; }
+    public int FieldPort { get; set; }
     public string BindAddress { get; set; } = string.Empty;
     public bool AllowLanAccess { get; set; }
     public bool LanReady { get; set; }
+    public bool ApiListening { get; set; }
+    public bool WebListening { get; set; }
+    public bool FieldListening { get; set; }
+    public bool LanServicesRunning { get; set; }
     public string SuggestedStaffUrl { get; set; } = string.Empty;
     public string SuggestedApiUrl { get; set; } = string.Empty;
+    public string SuggestedFieldUrl { get; set; } = string.Empty;
     public string StaffAccessUrl { get; set; } = string.Empty;
     public List<string> SetupSteps { get; set; } = [];
+}
+
+public class LanServerLaunchInfoDto
+{
+    public bool CanManageLanLauncher { get; set; }
+    public bool DesktopShortcutExists { get; set; }
+    public string? ProjectRoot { get; set; }
+    public string? StartCommand { get; set; }
+    public string? ShortcutPath { get; set; }
+    public bool EnableCloudUpload { get; set; }
+    public bool LanReady { get; set; }
+}
+
+public class LanServerLaunchResultDto
+{
+    public bool Success { get; set; }
+    public string Message { get; set; } = string.Empty;
+    public string? ShortcutPath { get; set; }
 }
 
 public class FieldDeviceDto
 {
     public string DeviceId { get; set; } = string.Empty;
     public string? DeviceLabel { get; set; }
+    public string Status { get; set; } = "Pending";
+    public DateTime? FirstSeenUtc { get; set; }
     public DateTime? LastSeenUtc { get; set; }
     public DateTime? LastPullUtc { get; set; }
     public DateTime? LastPushUtc { get; set; }
     public int ReceiptCount { get; set; }
     public string? LastActor { get; set; }
+    public DateTime? AuthorizedAtUtc { get; set; }
+    public string? AuthorizedBy { get; set; }
+    public DateTime? BlockedAtUtc { get; set; }
+    public string? BlockedBy { get; set; }
 }
 
 public class FieldForwardStatusDto

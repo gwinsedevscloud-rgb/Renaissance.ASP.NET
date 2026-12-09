@@ -4,7 +4,7 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#0B8F4E" />
+    <meta name="theme-color" content="#F3F1EE" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="application-version" content="1.1.0" />
@@ -14,12 +14,12 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+    <link rel="stylesheet" href="lib/bootstrap-icons/font/bootstrap-icons.min.css?v=field-local-icons-1" />
     <link rel="stylesheet" href="lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="css/site.css?v=field-login-carousel-transparent-3" />
-    <link rel="stylesheet" href="css/ecews-theme.css?v=field-login-transparent-3" />
-    <link rel="stylesheet" href="css/app.css" />
-    <link rel="stylesheet" href="css/field-premium.css?v=field-patient-avatar-green-1" />
+    <link rel="stylesheet" href="css/ecews-theme.css?v=field-warm-canvas-2" />
+    <link rel="stylesheet" href="css/app.css?v=field-boot-warm-2" />
+    <link rel="stylesheet" href="css/field-premium.css?v=field-warm-canvas-2" />
     <link rel="icon" type="image/png" href="favicon.png" />
     <link href="MedReach.Field.styles.css" rel="stylesheet" />
     <link href="manifest.webmanifest" rel="manifest" />
@@ -31,7 +31,11 @@
 <body>
     <div id="app">
         <div class="field-boot" role="status" aria-live="polite" aria-label="Loading MedReach Field">
-            <div class="field-boot-atmosphere" aria-hidden="true"></div>
+            <div class="field-boot-atmosphere" aria-hidden="true">
+                <span class="field-boot-orb field-boot-orb-a"></span>
+                <span class="field-boot-orb field-boot-orb-b"></span>
+                <span class="field-boot-grain"></span>
+            </div>
             <div class="field-boot-card">
                 <div class="field-boot-mark" aria-hidden="true">
                     <svg viewBox="0 0 24 24" width="28" height="28" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -41,7 +45,7 @@
                 </div>
                 <p class="field-boot-kicker">ECEWS</p>
                 <h1 class="field-boot-title">MedReach Field</h1>
-                <p class="field-boot-lead">Preparing outreach on this tablet</p>
+                <p class="field-boot-lead">Warming up outreach on this tablet</p>
                 <div class="field-boot-ring">
                     <svg class="loading-progress" aria-hidden="true">
                         <circle r="40%" cx="50%" cy="50%" />
@@ -49,6 +53,10 @@
                     </svg>
                     <div class="loading-progress-text"></div>
                 </div>
+                <div class="field-boot-track" aria-hidden="true">
+                    <span class="field-boot-track-fill"></span>
+                </div>
+                <p class="field-boot-hint">Offline-ready clinical capture</p>
             </div>
         </div>
     </div>

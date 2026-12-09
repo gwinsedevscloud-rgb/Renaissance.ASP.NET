@@ -41,6 +41,22 @@ public sealed class FieldSyncPullDto
     public FieldCatalogDto Catalog { get; set; } = new();
 }
 
+public sealed class FieldDeviceDto
+{
+    public string DeviceId { get; set; } = string.Empty;
+    public string? DeviceLabel { get; set; }
+    public string Status { get; set; } = "Pending";
+    public DateTime? FirstSeenUtc { get; set; }
+    public DateTime? LastSeenUtc { get; set; }
+    public string? LastActor { get; set; }
+}
+
+public sealed class FieldDeviceRegisterRequest
+{
+    public string DeviceId { get; set; } = string.Empty;
+    public string? DeviceLabel { get; set; }
+}
+
 public sealed class FieldCatalogDto
 {
     public List<FieldLabTestOptionDto> LabTests { get; set; } = [];

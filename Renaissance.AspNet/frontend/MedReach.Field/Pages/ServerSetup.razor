@@ -1,0 +1,183 @@
+@page "/server"
+@layout LoginLayout
+@using MedReach.Field.Services
+@inject ServerConnectionService Server
+@inject NotificationService Notifications
+@inject NavigationManager Nav
+
+<PageTitle>Laptop server - MedReach Field</PageTitle>
+
+<div class="field-login">
+    <LoginBackdrop />
+
+    <div class="field-login-frame">
+        <aside class="field-login-brand-pane">
+            <i class="bi bi-heart-pulse field-login-watermark" aria-hidden="true"></i>
+
+            <p class="field-login-kicker">
+                <span class="field-login-kicker-mark" aria-hidden="true">
+                    <i class="bi bi-wifi"></i>
+                </span>
+                ECEWS · Field
+            </p>
+            <h1 class="field-login-wordmark">Connect</h1>
+            <p class="field-login-tagline">
+                Enter the outreach laptop’s Wi‑Fi IP so this tablet can reach MedReach on the LAN.
+            </p>
+
+            <ul class="field-login-points">
+                <li>
+                    <span class="field-login-point-icon" aria-hidden="true"><i class="bi bi-laptop"></i></span>
+                    <span>
+                        <strong>Find the IP on the laptop</strong>
+                        <small>Web → Administration → LAN access → Laptop IP addresses.</small>
+                    </span>
+                </li>
+                <li>
+                    <span class="field-login-point-icon" aria-hidden="true"><i class="bi bi-tablet"></i></span>
+                    <span>
+                        <strong>Same Wi‑Fi as the laptop</strong>
+                        <small>Tablets must join the hotspot or clinic network.</small>
+                    </span>
+                </li>
+                <li>
+                    <span class="field-login-point-icon" aria-hidden="true"><i class="bi bi-bookmark-check"></i></span>
+                    <span>
+                        <strong>Saved on this tablet</strong>
+                        <small>Change it later from Device if the laptop IP changes.</small>
+                    </span>
+                </li>
+            </ul>
+        </aside>
+
+        <section class="field-login-panel" aria-labelledby="server-heading">
+            <header class="field-login-panel-head">
+                <div class="field-login-head-text">
+                    <h2 id="server-heading">Laptop address</h2>
+                    <p>API port defaults to 5280 when you enter only the IP.</p>
+                </div>
+            </header>
+
+            @if (!string.IsNullOrEmpty(_error))
+            {
+                <div class="field-login-alert" role="alert">@_error</div>
+            }
+            @if (!string.IsNullOrEmpty(_success))
+            {
+                <div class="field-login-alert is-success" role="status">@_success</div>
+            }
+
+            <EditForm Model="_model" OnValidSubmit="SaveAsync" class="field-login-form">
+                <div class="field-login-field">
+                    <label for="host">Laptop IP or URL</label>
+                    <div class="field-login-input">
+                        <i class="bi bi-hdd-network" aria-hidden="true"></i>
+                        <InputText id="host"
+                                   @bind-Value="_model.Host"
+                                   autocomplete="off"
+                                   inputmode="decimal"
+                                   placeholder="192.168.1.20" />
+                    </div>
+                    <p class="field-login-help mb-0 mt-2">
+                        Examples: <code>192.168.1.20</code> or <code>http://192.168.1.20:5280</code>
+                    </p>
+                </div>
+
+                @if (!string.IsNullOrWhiteSpace(Server.SuggestedHost) && !Server.IsConfigured)
+                {
+                    <button class="field-btn field-btn-ghost" type="button" @onclick="UseSuggestedAsync">
+                        <i class="bi bi-magic" aria-hidden="true"></i>
+                        Use @_suggestedDisplay
+                    </button>
+                }
+
+                <button class="field-btn field-btn-primary field-login-submit" type="submit" disabled="@_busy">
+                    @if (_busy)
+                    {
+                        <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                    }
+                    else
+                    {
+                        <i class="bi bi-check2-circle" aria-hidden="true"></i>
+                    }
+                    Save &amp; test connection
+                </button>
+            </EditForm>
+
+            <div class="field-login-footnote">
+                <p>
+                    <i class="bi bi-info-circle" aria-hidden="true"></i>
+                    @(Server.IsConfigured
+                        ? $"Currently using {Server.DisplayHost}"
+                        : "Not saved yet — connection is required before sign-in.")
+                </p>
+                @if (Server.IsConfigured)
+                {
+                    <p class="field-login-help">
+                        <a href="login">Back to sign in</a>
+                    </p>
+                }
+            </div>
+        </section>
+    </div>
+</div>
+
+@code {
+    private readonly HostModel _model = new();
+    private bool _busy;
+    private string? _error;
+    private string? _success;
+    private string _suggestedDisplay = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Server.InitializeAsync();
+        _model.Host = Server.IsConfigured
+            ? Server.DisplayHost
+            : (string.IsNullOrWhiteSpace(Server.SuggestedHost) ? string.Empty : Server.SuggestedHost);
+        _suggestedDisplay = Server.SuggestedHost;
+    }
+
+    private async Task UseSuggestedAsync()
+    {
+        _model.Host = Server.SuggestedHost;
+        await SaveAsync();
+    }
+
+    private async Task SaveAsync()
+    {
+        _busy = true;
+        _error = null;
+        _success = null;
+        try
+        {
+            await Server.SaveAsync(_model.Host);
+            var (ok, message) = await Server.TestConnectionAsync();
+            if (!ok)
+            {
+                _error = message;
+                Notifications.ToastError("Cannot reach laptop", message);
+                return;
+            }
+
+            _success = message;
+            Notifications.ToastSuccess("Laptop connected", message);
+            await Task.Delay(400);
+            Nav.NavigateTo("login");
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+            Notifications.ToastError("Invalid address", ex.Message);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private sealed class HostModel
+    {
+        public string Host { get; set; } = string.Empty;
+    }
+}

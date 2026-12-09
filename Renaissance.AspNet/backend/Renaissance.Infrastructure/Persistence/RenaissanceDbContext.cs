@@ -199,7 +199,11 @@ public class RenaissanceDbContext : DbContext, IApplicationDbContext
             e.HasKey(x => x.DeviceId);
             e.Property(x => x.DeviceId).HasMaxLength(80);
             e.Property(x => x.DeviceLabel).HasMaxLength(120);
+            e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20).IsRequired();
             e.Property(x => x.LastActor).HasMaxLength(120);
+            e.Property(x => x.AuthorizedBy).HasMaxLength(120);
+            e.Property(x => x.BlockedBy).HasMaxLength(120);
+            e.HasIndex(x => x.Status);
         });
 
         modelBuilder.Entity<FieldForwardOutbox>(e =>

@@ -14,11 +14,16 @@ public class SettingsController : ControllerBase
 {
     private readonly ISettingsService _settings;
     private readonly IHospitalModuleService _modules;
+    private readonly ILanServerLauncher _lanLauncher;
 
-    public SettingsController(ISettingsService settings, IHospitalModuleService modules)
+    public SettingsController(
+        ISettingsService settings,
+        IHospitalModuleService modules,
+        ILanServerLauncher lanLauncher)
     {
         _settings = settings;
         _modules = modules;
+        _lanLauncher = lanLauncher;
     }
 
     [HttpGet("public")]
@@ -65,6 +70,30 @@ public class SettingsController : ControllerBase
     [RequireLanAccess]
     public async Task<ActionResult<DeploymentInfoDto>> GetDeployment(CancellationToken cancellationToken)
         => Ok(await _settings.GetDeploymentInfoAsync(cancellationToken));
+
+    [HttpGet("lan/launcher")]
+    [RequireModule(AppModule.Administration)]
+    [RequireLanAccess]
+    public ActionResult<LanServerLaunchInfo> GetLanLauncher()
+        => Ok(_lanLauncher.GetInfo());
+
+    [HttpPost("lan/desktop-shortcut")]
+    [RequireModule(AppModule.Administration)]
+    [RequireLanAccess]
+    public ActionResult<LanServerLaunchResult> InstallLanDesktopShortcut()
+    {
+        var result = _lanLauncher.InstallDesktopShortcut();
+        return result.Success ? Ok(result) : BadRequest(result.Message);
+    }
+
+    [HttpPost("lan/start")]
+    [RequireModule(AppModule.Administration)]
+    [RequireLanAccess]
+    public ActionResult<LanServerLaunchResult> StartLanServer()
+    {
+        var result = _lanLauncher.StartLanServer();
+        return result.Success ? Ok(result) : BadRequest(result.Message);
+    }
 
     [HttpPut("lan")]
     [RequireModule(AppModule.Administration)]

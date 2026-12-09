@@ -8,6 +8,7 @@
 @inject ConnectivityService Connectivity
 @inject OutreachCacheService Cache
 @inject NotificationService Notifications
+@inject ServerConnectionService Server
 @inject NavigationManager Nav
 
 <PageTitle>Sign in - MedReach Field</PageTitle>
@@ -151,6 +152,10 @@
                             ? "Use your ECEWS MedReach account"
                             : "Connect to the network for the first sign-in, then continue offline.")
                     </p>
+                    <p class="field-login-help">
+                        Laptop: <strong>@(string.IsNullOrWhiteSpace(Server.DisplayHost) ? "not set" : Server.DisplayHost)</strong>
+                        · <a href="server">Change IP</a>
+                    </p>
                     <p class="field-login-help">Forgot your password? Ask your facility admin.</p>
                 </div>
             }
@@ -171,6 +176,13 @@
 
     protected override async Task OnInitializedAsync()
     {
+        await Server.InitializeAsync();
+        if (!Server.IsConfigured)
+        {
+            Nav.NavigateTo("server");
+            return;
+        }
+
         await Auth.LoadAsync();
         await Cache.LoadAsync();
         try
@@ -205,10 +217,17 @@
             }
 
             await Auth.SetAsync(result);
-            await SyncOrch.PullConfigAsync();
+            var (ok, pullMessage) = await SyncOrch.PullConfigAsync();
             await Cache.LoadAsync();
             _facilityName = Cache.Cached?.FacilityName;
-            Notifications.ToastSuccess("Welcome", Auth.User?.FullName ?? "Signed in");
+            if (!ok)
+            {
+                Notifications.ToastWarning("Signed in", pullMessage);
+            }
+            else
+            {
+                Notifications.ToastSuccess("Welcome", Auth.User?.FullName ?? "Signed in");
+            }
             Nav.NavigateTo("");
         }
         catch (Exception ex)

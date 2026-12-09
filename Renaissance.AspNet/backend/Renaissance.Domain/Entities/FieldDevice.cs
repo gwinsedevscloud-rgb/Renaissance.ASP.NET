@@ -1,15 +1,22 @@
+using Renaissance.Domain.Enums;
+
 namespace Renaissance.Domain.Entities;
 
 /// <summary>
-/// Field tablet that has pulled/pushed via api/field-sync.
+/// Field tablet that has joined or synced via api/field-sync.
 /// </summary>
 public class FieldDevice
 {
     public string DeviceId { get; set; } = string.Empty;
     public string? DeviceLabel { get; set; }
+    public FieldDeviceStatus Status { get; set; } = FieldDeviceStatus.Pending;
     public DateTime FirstSeenUtc { get; set; }
     public DateTime LastSeenUtc { get; set; }
     public DateTime? LastPullUtc { get; set; }
     public DateTime? LastPushUtc { get; set; }
     public string? LastActor { get; set; }
+    public DateTime? AuthorizedAtUtc { get; set; }
+    public string? AuthorizedBy { get; set; }
+    public DateTime? BlockedAtUtc { get; set; }
+    public string? BlockedBy { get; set; }
 }

@@ -252,9 +252,26 @@ public class FieldDeviceDto
 {
     public string DeviceId { get; set; } = string.Empty;
     public string? DeviceLabel { get; set; }
+    public string Status { get; set; } = "Pending";
+    public DateTime? FirstSeenUtc { get; set; }
     public DateTime? LastSeenUtc { get; set; }
     public DateTime? LastPullUtc { get; set; }
     public DateTime? LastPushUtc { get; set; }
     public int ReceiptCount { get; set; }
     public string? LastActor { get; set; }
+    public DateTime? AuthorizedAtUtc { get; set; }
+    public string? AuthorizedBy { get; set; }
+    public DateTime? BlockedAtUtc { get; set; }
+    public string? BlockedBy { get; set; }
+}
+
+public class FieldDeviceRegisterRequest
+{
+    public string DeviceId { get; set; } = string.Empty;
+    public string? DeviceLabel { get; set; }
+}
+
+public class FieldDeviceDecisionRequest
+{
+    public string? Note { get; set; }
 }

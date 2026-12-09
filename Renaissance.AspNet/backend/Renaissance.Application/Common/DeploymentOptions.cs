@@ -6,6 +6,7 @@ public class DeploymentOptions
 
     public int ApiPort { get; set; } = 5280;
     public int WebPort { get; set; } = 5281;
+    public int FieldPort { get; set; } = 5121;
     public string BindAddress { get; set; } = "0.0.0.0";
     public bool AllowLanAccess { get; set; } = true;
     public List<string> CorsAllowedOrigins { get; set; } = [];

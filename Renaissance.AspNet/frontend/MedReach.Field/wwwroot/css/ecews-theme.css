@@ -36,14 +36,14 @@
   --ren-accent-rgb: 43, 182, 115;
   --ren-copper: var(--ecews-leaf);
   --ren-surface: var(--ecews-white);
-  --ren-bg: var(--ecews-green-mist);
-  --ren-bg-cream: var(--ecews-green-mist);
-  --ren-bg-gradient: var(--ecews-green-mist);
-  --ren-text: #14241c;
-  --ren-text-muted: #5a6f63;
-  --ren-border: #d5e6dc;
-  --ren-shadow: 0 1px 2px rgba(10, 46, 28, 0.04), 0 6px 18px rgba(10, 46, 28, 0.05);
-  --ren-shadow-lg: 0 10px 32px rgba(10, 46, 28, 0.08);
+  --ren-bg: #f3f1ee;
+  --ren-bg-cream: #f3f1ee;
+  --ren-bg-gradient: #f3f1ee;
+  --ren-text: #1f2a24;
+  --ren-text-muted: #6a655e;
+  --ren-border: #e3dfd8;
+  --ren-shadow: 0 1px 2px rgba(42, 36, 28, 0.04), 0 6px 18px rgba(42, 36, 28, 0.05);
+  --ren-shadow-lg: 0 10px 32px rgba(42, 36, 28, 0.07);
   --ren-radius: 0.75rem;
   --ren-radius-lg: 1rem;
 
@@ -86,7 +86,7 @@
 
 body {
   color: var(--ren-text);
-  background-color: var(--ecews-green-mist);
+  background-color: #f3f1ee;
   background-image: none;
 }
 

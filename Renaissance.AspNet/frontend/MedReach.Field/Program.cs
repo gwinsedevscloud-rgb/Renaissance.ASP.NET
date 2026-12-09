@@ -1,6 +1,6 @@
-using System.Net.Http.Json;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
+using Microsoft.JSInterop;
 using MedReach.Field;
 using MedReach.Field.Services;
 
@@ -8,15 +8,24 @@ var builder = WebAssemblyHostBuilder.CreateDefault(args);
 builder.RootComponents.Add<App>("#app");
 builder.RootComponents.Add<HeadOutlet>("head::after");
 
-// "{host}" resolves to the machine the tablet loaded Field from, so one build works on localhost and on a LAN server.
-var apiBase = (builder.Configuration["ApiBaseUrl"] ?? "http://{host}:5280/")
-    .Replace("{host}", new Uri(builder.HostEnvironment.BaseAddress).Host, StringComparison.OrdinalIgnoreCase);
-if (!apiBase.EndsWith('/'))
-{
-    apiBase += "/";
-}
+// Hint from wherever the tablet loaded Field (e.g. http://192.168.x.x:5121 → that host).
+// User confirms or overrides the laptop IP on the /server screen.
+var pageHost = new Uri(builder.HostEnvironment.BaseAddress).Host;
 
-builder.Services.AddScoped(sp => new HttpClient { BaseAddress = new Uri(apiBase) });
+builder.Services.AddScoped(_ => new HttpClient());
+// Cloud builds pin ApiBaseUrl (appsettings.Production.json). LAN builds use "{host}", which keeps the laptop setup screen.
+var configuredApiBase = builder.Configuration["ApiBaseUrl"];
+var pinnedApiBase = !string.IsNullOrWhiteSpace(configuredApiBase)
+    && !configuredApiBase.Contains("{host}", StringComparison.OrdinalIgnoreCase)
+        ? configuredApiBase
+        : null;
+
+builder.Services.AddScoped(sp =>
+{
+    var http = sp.GetRequiredService<HttpClient>();
+    var js = sp.GetRequiredService<IJSRuntime>();
+    return new ServerConnectionService(http, js, pageHost, pinnedApiBase);
+});
 builder.Services.AddScoped<AuthSessionService>();
 builder.Services.AddScoped<DeviceIdentityService>();
 builder.Services.AddScoped<ConnectivityService>();

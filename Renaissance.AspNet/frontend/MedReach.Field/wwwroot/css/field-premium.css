@@ -6,12 +6,12 @@
   --field-green: #0b8f4e;
   --field-green-dark: #066b3a;
   --field-green-ink: #054d2b;
-  --field-green-deep: #0a2e1c;
-  --field-mist: #f7fbf9;
-  --field-soft: #f6fbf8;
-  --field-line: #d5e8dc;
-  --field-text: #1a2e24;
-  --field-muted: #5f7368;
+  --field-green-deep: #163024;
+  --field-mist: #f3f1ee;
+  --field-soft: #ebe8e3;
+  --field-line: #e3dfd8;
+  --field-text: #1f2a24;
+  --field-muted: #6a655e;
   --field-surface: #ffffff;
   --field-dock-h: 4.35rem;
   --field-top-h: 3.35rem;
@@ -21,8 +21,8 @@
 
 body {
   background:
-    radial-gradient(1200px 480px at 10% -10%, rgba(11, 143, 78, 0.04), transparent 60%),
-    radial-gradient(900px 420px at 100% 0%, rgba(43, 182, 115, 0.03), transparent 55%),
+    radial-gradient(900px 420px at 8% -12%, rgba(196, 168, 120, 0.08), transparent 58%),
+    radial-gradient(760px 360px at 100% 0%, rgba(11, 143, 78, 0.035), transparent 52%),
     var(--field-mist);
   color: var(--field-text);
   font-family: "DM Sans", "Segoe UI", sans-serif;
@@ -288,8 +288,8 @@ body {
   padding: 1rem 1.05rem;
   border-radius: 1.1rem;
   background: #fff;
-  border: 0;
-  box-shadow: 0 8px 22px rgba(10, 46, 28, 0.05);
+  border: 1px solid var(--field-line);
+  box-shadow: 0 8px 22px rgba(42, 36, 28, 0.04);
   animation: field-rise 0.55s var(--field-ease) both;
 }
 
@@ -324,7 +324,7 @@ body {
 }
 
 .field-welcome-title span {
-  color: #2f7a55;
+  color: #3d5a48;
 }
 
 .field-welcome-lead {
@@ -411,10 +411,9 @@ body {
   justify-items: stretch;
   padding: 1rem 1.05rem;
   border-radius: 1.15rem;
-  background:
-    radial-gradient(520px 180px at 100% 0%, rgba(43, 182, 115, 0.06), transparent 55%),
-    #fff;
-  box-shadow: 0 8px 22px rgba(10, 46, 28, 0.05);
+  background: #fff;
+  border: 1px solid var(--field-line);
+  box-shadow: 0 8px 22px rgba(42, 36, 28, 0.04);
 }
 
 .field-progress-ring-wrap {
@@ -758,8 +757,8 @@ body {
 
 .field-module:hover {
   transform: translateY(-2px);
-  border-color: #b9dcc8;
-  box-shadow: 0 12px 24px rgba(10, 46, 28, 0.07);
+  border-color: #d3cec6;
+  box-shadow: 0 12px 24px rgba(42, 36, 28, 0.06);
   color: inherit;
 }
 

@@ -26,8 +26,15 @@ public class FieldSyncController : ControllerBase
         [FromQuery] string? deviceLabel = null,
         CancellationToken cancellationToken = default)
     {
-        var actor = User.Identity?.Name ?? "field";
-        return Ok(await _sync.PullAsync(deviceId, deviceLabel, actor, cancellationToken));
+        try
+        {
+            var actor = User.Identity?.Name ?? "field";
+            return Ok(await _sync.PullAsync(deviceId, deviceLabel, actor, cancellationToken));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
     }
 
     /// <summary>Upload queued offline clinical records from a field tablet.</summary>
@@ -56,9 +63,63 @@ public class FieldSyncController : ControllerBase
         }
     }
 
-    /// <summary>List field tablets that have synced (admin visibility).</summary>
+    /// <summary>Tablet announces itself after sign-in so admins can see and approve it.</summary>
+    [HttpPost("devices/register")]
+    [RequireModule(AppModule.Clients)]
+    public async Task<ActionResult<FieldDeviceDto>> RegisterDevice(
+        [FromBody] FieldDeviceRegisterRequest request,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var actor = User.Identity?.Name ?? "field";
+            return Ok(await _sync.RegisterDeviceAsync(request, actor, cancellationToken));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
+    /// <summary>List field tablets that have joined or synced (admin visibility).</summary>
     [HttpGet("devices")]
     [RequireModule(AppModule.Administration)]
     public async Task<ActionResult<List<FieldDeviceDto>>> Devices(CancellationToken cancellationToken)
         => Ok(await _sync.ListDevicesAsync(cancellationToken));
+
+    /// <summary>Authorize / save a tablet so it can pull and push.</summary>
+    [HttpPost("devices/{deviceId}/authorize")]
+    [RequireModule(AppModule.Administration)]
+    public async Task<ActionResult<FieldDeviceDto>> AuthorizeDevice(
+        string deviceId,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var actor = User.Identity?.Name ?? "admin";
+            return Ok(await _sync.AuthorizeDeviceAsync(deviceId, actor, cancellationToken));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
+    /// <summary>Kick out a tablet so it cannot sync until authorized again.</summary>
+    [HttpPost("devices/{deviceId}/block")]
+    [RequireModule(AppModule.Administration)]
+    public async Task<ActionResult<FieldDeviceDto>> BlockDevice(
+        string deviceId,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var actor = User.Identity?.Name ?? "admin";
+            return Ok(await _sync.BlockDeviceAsync(deviceId, actor, cancellationToken));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
 }

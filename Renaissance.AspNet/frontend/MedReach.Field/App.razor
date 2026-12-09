@@ -1,6 +1,28 @@
-﻿<Router AppAssembly="@typeof(App).Assembly" NotFoundPage="typeof(Pages.NotFound)">
-    <Found Context="routeData">
-        <RouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)"/>
-        <FocusOnNavigate RouteData="@routeData" Selector="h1" />
-    </Found>
-</Router>
+﻿@using MedReach.Field.Services
+@inject ServerConnectionService Server
+
+@if (!_ready)
+{
+    <div class="field-login-shell" style="display:grid;place-items:center;min-height:100dvh">
+        <p class="text-muted mb-0"><span class="spinner-border spinner-border-sm me-2"></span>Starting Field…</p>
+    </div>
+}
+else
+{
+    <Router AppAssembly="@typeof(App).Assembly" NotFoundPage="typeof(Pages.NotFound)">
+        <Found Context="routeData">
+            <RouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)"/>
+            <FocusOnNavigate RouteData="@routeData" Selector="h1" />
+        </Found>
+    </Router>
+}
+
+@code {
+    private bool _ready;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Server.InitializeAsync();
+        _ready = true;
+    }
+}

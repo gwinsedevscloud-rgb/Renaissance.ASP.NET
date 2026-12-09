@@ -60,11 +60,17 @@ public class DeploymentInfoDto
     public IReadOnlyList<string> LocalIpAddresses { get; set; } = [];
     public int ApiPort { get; set; }
     public int WebPort { get; set; }
+    public int FieldPort { get; set; }
     public string BindAddress { get; set; } = string.Empty;
     public bool AllowLanAccess { get; set; }
     public bool LanReady { get; set; }
+    public bool ApiListening { get; set; }
+    public bool WebListening { get; set; }
+    public bool FieldListening { get; set; }
+    public bool LanServicesRunning { get; set; }
     public string SuggestedStaffUrl { get; set; } = string.Empty;
     public string SuggestedApiUrl { get; set; } = string.Empty;
+    public string SuggestedFieldUrl { get; set; } = string.Empty;
     public string StaffAccessUrl { get; set; } = string.Empty;
     public IReadOnlyList<string> SetupSteps { get; set; } = [];
 }

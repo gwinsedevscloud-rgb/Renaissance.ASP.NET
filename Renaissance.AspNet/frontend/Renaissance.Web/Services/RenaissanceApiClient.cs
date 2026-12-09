@@ -548,6 +548,20 @@ public class RenaissanceApiClient
     public Task<List<FieldDeviceDto>?> GetFieldDevicesAsync(CancellationToken ct = default)
         => GetOrDefaultAsync<List<FieldDeviceDto>>("api/field-sync/devices", ct);
 
+    public async Task<FieldDeviceDto> AuthorizeFieldDeviceAsync(string deviceId, CancellationToken ct = default)
+    {
+        var response = await _http.PostAsync($"api/field-sync/devices/{Uri.EscapeDataString(deviceId)}/authorize", null, ct);
+        await EnsureSuccessWithMessageAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<FieldDeviceDto>(JsonOptions, ct))!;
+    }
+
+    public async Task<FieldDeviceDto> BlockFieldDeviceAsync(string deviceId, CancellationToken ct = default)
+    {
+        var response = await _http.PostAsync($"api/field-sync/devices/{Uri.EscapeDataString(deviceId)}/block", null, ct);
+        await EnsureSuccessWithMessageAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<FieldDeviceDto>(JsonOptions, ct))!;
+    }
+
     public Task<FieldForwardStatusDto> GetFieldForwardStatusAsync(CancellationToken ct = default)
         => GetRequiredAsync<FieldForwardStatusDto>("api/field-forward/status", ct);
 
@@ -588,6 +602,23 @@ public class RenaissanceApiClient
 
     public Task<DeploymentInfoDto> GetDeploymentInfoAsync(CancellationToken ct = default)
         => GetRequiredAsync<DeploymentInfoDto>("api/settings/deployment", ct);
+
+    public Task<LanServerLaunchInfoDto> GetLanLauncherAsync(CancellationToken ct = default)
+        => GetRequiredAsync<LanServerLaunchInfoDto>("api/settings/lan/launcher", ct);
+
+    public async Task<LanServerLaunchResultDto> InstallLanDesktopShortcutAsync(CancellationToken ct = default)
+    {
+        var response = await _http.PostAsync("api/settings/lan/desktop-shortcut", null, ct);
+        await EnsureSuccessWithMessageAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<LanServerLaunchResultDto>(JsonOptions, ct))!;
+    }
+
+    public async Task<LanServerLaunchResultDto> StartLanServerAsync(CancellationToken ct = default)
+    {
+        var response = await _http.PostAsync("api/settings/lan/start", null, ct);
+        await EnsureSuccessWithMessageAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<LanServerLaunchResultDto>(JsonOptions, ct))!;
+    }
 
     public async Task<LanSettingsDto> UpdateLanSettingsAsync(UpdateLanSettingsRequest request, CancellationToken ct = default)
     {

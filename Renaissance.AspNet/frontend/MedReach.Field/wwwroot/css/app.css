@@ -35,10 +35,11 @@ html, body {
     display: grid;
     place-items: center;
     padding: 1.5rem;
+    overflow: hidden;
     background:
-        radial-gradient(900px 420px at 12% -8%, rgba(11, 143, 78, 0.14), transparent 55%),
-        radial-gradient(700px 380px at 100% 0%, rgba(43, 182, 115, 0.12), transparent 50%),
-        linear-gradient(180deg, #f7fbf9 0%, #eef6f1 100%);
+        radial-gradient(920px 460px at 10% -10%, rgba(196, 168, 120, 0.16), transparent 58%),
+        radial-gradient(760px 400px at 100% 4%, rgba(11, 143, 78, 0.07), transparent 52%),
+        linear-gradient(180deg, #f7f4ef 0%, #efebe5 100%);
     font-family: "DM Sans", "Segoe UI", sans-serif;
     animation: field-boot-fade 0.55s ease both;
 }
@@ -47,71 +48,101 @@ html, body {
     position: absolute;
     inset: 0;
     pointer-events: none;
+}
+
+.field-boot-orb {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(2px);
+}
+
+.field-boot-orb-a {
+    width: 18rem;
+    height: 18rem;
+    left: -4rem;
+    top: 12%;
+    background: radial-gradient(circle, rgba(196, 168, 120, 0.22), transparent 68%);
+    animation: field-boot-drift 10s ease-in-out infinite alternate;
+}
+
+.field-boot-orb-b {
+    width: 16rem;
+    height: 16rem;
+    right: -3rem;
+    bottom: 10%;
+    background: radial-gradient(circle, rgba(11, 143, 78, 0.12), transparent 70%);
+    animation: field-boot-drift 12s ease-in-out infinite alternate-reverse;
+}
+
+.field-boot-grain {
+    position: absolute;
+    inset: 0;
+    opacity: 0.35;
     background-image:
-        linear-gradient(rgba(11, 143, 78, 0.035) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(11, 143, 78, 0.035) 1px, transparent 1px);
-    background-size: 28px 28px;
-    mask-image: radial-gradient(circle at 50% 42%, #000 20%, transparent 72%);
+        linear-gradient(rgba(42, 36, 28, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(42, 36, 28, 0.03) 1px, transparent 1px);
+    background-size: 32px 32px;
+    mask-image: radial-gradient(circle at 50% 42%, #000 18%, transparent 74%);
 }
 
 .field-boot-card {
     position: relative;
-    width: min(100%, 22rem);
-    padding: 2rem 1.6rem 1.75rem;
-    border-radius: 1.35rem;
-    background: rgba(255, 255, 255, 0.92);
-    border: 1px solid rgba(213, 232, 220, 0.95);
+    width: min(100%, 22.5rem);
+    padding: 2.15rem 1.7rem 1.55rem;
+    border-radius: 1.45rem;
+    background: rgba(255, 252, 248, 0.94);
+    border: 1px solid rgba(227, 223, 216, 0.95);
     box-shadow:
-        0 18px 40px rgba(10, 46, 28, 0.08),
-        0 2px 0 rgba(255, 255, 255, 0.8) inset;
+        0 22px 48px rgba(42, 36, 28, 0.08),
+        0 1px 0 rgba(255, 255, 255, 0.9) inset;
     text-align: center;
-    backdrop-filter: blur(10px);
-    animation: field-boot-rise 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+    backdrop-filter: blur(12px);
+    animation: field-boot-rise 0.75s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .field-boot-mark {
-    width: 3.4rem;
-    height: 3.4rem;
-    margin: 0 auto 0.95rem;
-    border-radius: 1rem;
+    width: 3.55rem;
+    height: 3.55rem;
+    margin: 0 auto 1rem;
+    border-radius: 1.05rem;
     display: grid;
     place-items: center;
-    background: linear-gradient(145deg, #12a35c, #0b8f4e 55%, #066b3a);
+    background: linear-gradient(155deg, #1aa45f, #0b8f4e 58%, #066b3a);
     color: #fff;
-    box-shadow: 0 12px 24px rgba(11, 143, 78, 0.28);
-    animation: field-boot-pulse 2.4s ease-in-out infinite;
+    box-shadow: 0 14px 28px rgba(11, 143, 78, 0.22);
+    animation: field-boot-pulse 2.6s ease-in-out infinite;
 }
 
 .field-boot-kicker {
-    margin: 0 0 0.25rem;
+    margin: 0 0 0.3rem;
     font-size: 0.68rem;
     font-weight: 700;
-    letter-spacing: 0.14em;
+    letter-spacing: 0.16em;
     text-transform: uppercase;
-    color: #0b8f4e;
+    color: #7a6a52;
 }
 
 .field-boot-title {
-    margin: 0 0 0.35rem;
+    margin: 0 0 0.4rem;
     font-family: Fraunces, "DM Sans", Georgia, serif;
-    font-size: clamp(1.45rem, 4vw, 1.75rem);
+    font-size: clamp(1.5rem, 4vw, 1.85rem);
     font-weight: 600;
     letter-spacing: -0.03em;
-    color: #0a2e1c;
+    color: #163024;
 }
 
 .field-boot-lead {
-    margin: 0 0 1.25rem;
-    color: #5f7368;
-    font-size: 0.88rem;
-    line-height: 1.4;
+    margin: 0 0 1.35rem;
+    color: #6a655e;
+    font-size: 0.9rem;
+    line-height: 1.45;
 }
 
 .field-boot-ring {
     position: relative;
-    width: 6.75rem;
-    height: 6.75rem;
-    margin: 0 auto;
+    width: 6.9rem;
+    height: 6.9rem;
+    margin: 0 auto 1rem;
 }
 
 .loading-progress {
@@ -124,8 +155,8 @@ html, body {
 
 .loading-progress circle {
     fill: none;
-    stroke: #e3efe8;
-    stroke-width: 0.55rem;
+    stroke: #ebe6de;
+    stroke-width: 0.5rem;
     transform-origin: 50% 50%;
     transform: rotate(-90deg);
 }
@@ -145,14 +176,39 @@ html, body {
     place-items: center;
     margin: 0;
     font-family: Fraunces, "DM Sans", Georgia, serif;
-    font-size: 1.05rem;
+    font-size: 1.08rem;
     font-weight: 600;
-    color: #054d2b;
+    color: #163024;
     letter-spacing: -0.02em;
 }
 
 .loading-progress-text:after {
     content: var(--blazor-load-percentage-text, "…");
+}
+
+.field-boot-track {
+    width: min(100%, 11.5rem);
+    height: 0.28rem;
+    margin: 0 auto 0.85rem;
+    border-radius: 999px;
+    overflow: hidden;
+    background: #ebe6de;
+}
+
+.field-boot-track-fill {
+    display: block;
+    height: 100%;
+    width: 42%;
+    border-radius: inherit;
+    background: linear-gradient(90deg, #c4a878, #0b8f4e);
+    animation: field-boot-track 1.8s ease-in-out infinite;
+}
+
+.field-boot-hint {
+    margin: 0;
+    color: #8a847b;
+    font-size: 0.74rem;
+    letter-spacing: 0.02em;
 }
 
 @keyframes field-boot-fade {
@@ -163,7 +219,7 @@ html, body {
 @keyframes field-boot-rise {
     from {
         opacity: 0;
-        transform: translateY(12px) scale(0.98);
+        transform: translateY(14px) scale(0.985);
     }
     to {
         opacity: 1;
@@ -172,8 +228,26 @@ html, body {
 }
 
 @keyframes field-boot-pulse {
-    0%, 100% { transform: translateY(0); box-shadow: 0 12px 24px rgba(11, 143, 78, 0.28); }
-    50% { transform: translateY(-2px); box-shadow: 0 16px 28px rgba(11, 143, 78, 0.34); }
+    0%, 100% { transform: translateY(0); box-shadow: 0 14px 28px rgba(11, 143, 78, 0.22); }
+    50% { transform: translateY(-2px); box-shadow: 0 18px 32px rgba(11, 143, 78, 0.28); }
+}
+
+@keyframes field-boot-drift {
+    from { transform: translate3d(0, 0, 0); }
+    to { transform: translate3d(12px, -10px, 0); }
+}
+
+@keyframes field-boot-track {
+    0% { transform: translateX(-120%); }
+    100% { transform: translateX(280%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .field-boot-mark,
+    .field-boot-orb,
+    .field-boot-track-fill {
+        animation: none;
+    }
 }
 
 .field-conn-chip {

@@ -3,7 +3,6 @@
 @rendermode InteractiveServer
 
 @inject RenaissanceApiClient Api
-@inject LanAccessStateService LanAccessState
 @inject IJSRuntime Js
 
 <PageTitle>LAN access - MedReach</PageTitle>
@@ -32,83 +31,215 @@
         </div>
     }
 
-    @if (!LanAccessState.IsUnlocked)
+    @if (_loading)
     {
-        <div class="form-card admin-lan-gate">
-            <div class="admin-lan-gate-icon feature-icon-blue">
-                <i class="bi bi-shield-lock-fill"></i>
-            </div>
-            <h2 class="h5 mb-2">Protected network settings</h2>
-            <p class="text-muted mb-4">
-                Enter the LAN access password to view deployment details, staff URLs, and firewall guidance.
-                This is separate from your admin login.
-            </p>
-
-            <EditForm Model="_unlock" OnValidSubmit="UnlockAsync">
-                <div class="mb-3">
-                    <FormLabel Text="LAN access password" Icon="bi-key-fill" />
-                    <InputText type="password"
-                               class="form-control"
-                               autocomplete="current-password"
-                               @bind-Value="_unlock.Password" />
-                </div>
-                <button class="btn btn-primary" type="submit" disabled="@_unlocking">
-                    @if (_unlocking)
-                    {
-                        <span class="spinner-border spinner-border-sm me-1"></span>
-                    }
-                    <i class="bi bi-unlock me-1"></i>
-                    Unlock LAN settings
-                </button>
-            </EditForm>
-        </div>
+        <LoadingState Message="Loading network settings..." />
     }
-    else
+    else if (_deployment is not null)
     {
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-            <span class="record-chip is-positive"><i class="bi bi-shield-check"></i> LAN settings unlocked</span>
-            <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="LockAsync">
-                <i class="bi bi-lock me-1"></i> Lock
-            </button>
-        </div>
-
-        @if (_loading)
-        {
-            <LoadingState Message="Loading network settings..." />
-        }
-        else if (_deployment is not null)
-        {
             <div class="admin-settings-summary admin-lan-summary">
-                <div class="admin-settings-kpi @(_deployment.LanReady ? "is-positive" : "is-neutral")">
-                    <span class="admin-settings-kpi-icon @(_deployment.LanReady ? "feature-icon-emerald" : "feature-icon-gold")">
-                        <i class="bi @(_deployment.LanReady ? "bi-wifi" : "bi-wifi-off")"></i>
+                <div class="admin-settings-kpi @(_deployment.LanServicesRunning ? "is-positive" : _deployment.LanReady ? "is-neutral" : "is-neutral")">
+                    <span class="admin-settings-kpi-icon @(_deployment.LanServicesRunning ? "feature-icon-emerald" : "feature-icon-gold")">
+                        <i class="bi @(_deployment.LanServicesRunning ? "bi-broadcast-pin" : "bi-wifi-off")"></i>
                     </span>
                     <div>
-                        <span class="admin-settings-kpi-label">Status</span>
-                        <strong>@(_deployment.LanReady ? "LAN ready" : "Local only")</strong>
+                        <span class="admin-settings-kpi-label">LAN status</span>
+                        <strong>
+                            @if (_waitingForLan)
+                            {
+                                <text>Starting…</text>
+                            }
+                            else if (_deployment.LanServicesRunning)
+                            {
+                                <text>Running</text>
+                            }
+                            else if (_deployment.LanReady)
+                            {
+                                <text>Configured (services starting)</text>
+                            }
+                            else
+                            {
+                                <text>Not started</text>
+                            }
+                        </strong>
                     </div>
                 </div>
                 <div class="admin-settings-kpi">
-                    <span class="admin-settings-kpi-icon feature-icon-teal"><i class="bi bi-hdd-network"></i></span>
+                    <span class="admin-settings-kpi-icon feature-icon-teal"><i class="bi bi-tablet"></i></span>
                     <div>
-                        <span class="admin-settings-kpi-label">Web port</span>
-                        <strong>@_deployment.WebPort</strong>
+                        <span class="admin-settings-kpi-label">Field</span>
+                        <strong class="@(_deployment.FieldListening ? "text-success" : "text-muted")">
+                            @(_deployment.FieldListening ? "Up" : "Down") · @_deployment.FieldPort
+                        </strong>
                     </div>
                 </div>
                 <div class="admin-settings-kpi">
-                    <span class="admin-settings-kpi-icon feature-icon-violet"><i class="bi bi-diagram-3"></i></span>
+                    <span class="admin-settings-kpi-icon feature-icon-violet"><i class="bi bi-display"></i></span>
                     <div>
-                        <span class="admin-settings-kpi-label">API port</span>
-                        <strong>@_deployment.ApiPort</strong>
+                        <span class="admin-settings-kpi-label">Web</span>
+                        <strong class="@(_deployment.WebListening ? "text-success" : "text-muted")">
+                            @(_deployment.WebListening ? "Up" : "Down") · @_deployment.WebPort
+                        </strong>
                     </div>
                 </div>
                 <div class="admin-settings-kpi">
-                    <span class="admin-settings-kpi-icon feature-icon-charcoal"><i class="bi bi-ethernet"></i></span>
+                    <span class="admin-settings-kpi-icon feature-icon-charcoal"><i class="bi bi-hdd-network"></i></span>
                     <div>
-                        <span class="admin-settings-kpi-label">Bind address</span>
-                        <strong>@_deployment.BindAddress</strong>
+                        <span class="admin-settings-kpi-label">API</span>
+                        <strong class="@(_deployment.ApiListening ? "text-success" : "text-muted")">
+                            @(_deployment.ApiListening ? "Up" : "Down") · @_deployment.ApiPort
+                        </strong>
                     </div>
                 </div>
+            </div>
+
+            <div class="form-card admin-settings-card mb-4">
+                <FormSection Title="Share these links"
+                             Subtitle="Use the laptop Wi‑Fi IP so tablets and other PCs can connect"
+                             Icon="bi-qr-code"
+                             IconBgClass="feature-icon-blue">
+                    @if (_deployment.LocalIpAddresses.Count > 0)
+                    {
+                        <div class="mb-3">
+                            <FormLabel Text="Laptop IP addresses" Icon="bi-router" />
+                            <div class="d-flex flex-wrap gap-2">
+                                @foreach (var ip in _deployment.LocalIpAddresses)
+                                {
+                                    <span class="module-chip"><i class="bi bi-ethernet me-1"></i>@ip</span>
+                                }
+                            </div>
+                        </div>
+                    }
+
+                    <div class="mb-3">
+                        <FormLabel Text="Tablets — Field PWA" Icon="bi-tablet" />
+                        <div class="input-group admin-settings-input-group">
+                            <input class="form-control font-monospace" readonly value="@_deployment.SuggestedFieldUrl" />
+                            <button class="btn btn-outline-secondary" type="button" title="Copy Field URL"
+                                    @onclick="CopyFieldUrlAsync">
+                                <i class="bi bi-clipboard"></i>
+                            </button>
+                            <a class="btn btn-outline-primary" href="@_deployment.SuggestedFieldUrl" target="_blank" rel="noopener">
+                                <i class="bi bi-box-arrow-up-right"></i>
+                            </a>
+                        </div>
+                        <div class="form-text">Open this on Android/iPad browsers on the same Wi‑Fi.</div>
+                    </div>
+
+                    <div class="mb-3">
+                        <FormLabel Text="Web workstations" Icon="bi-display" />
+                        <div class="input-group admin-settings-input-group">
+                            <input class="form-control font-monospace" readonly
+                                   value="@(string.IsNullOrWhiteSpace(_form.WebAccessUrl) ? _deployment.SuggestedStaffUrl : _form.WebAccessUrl)" />
+                            <button class="btn btn-outline-secondary" type="button" title="Copy Web URL"
+                                    @onclick="() => CopyUrlAsync(_form.WebAccessUrl, _deployment.SuggestedStaffUrl)">
+                                <i class="bi bi-clipboard"></i>
+                            </button>
+                            <a class="btn btn-outline-primary"
+                               href="@(string.IsNullOrWhiteSpace(_form.WebAccessUrl) ? _deployment.SuggestedStaffUrl : _form.WebAccessUrl)"
+                               target="_blank" rel="noopener">
+                                <i class="bi bi-box-arrow-up-right"></i>
+                            </a>
+                        </div>
+                    </div>
+
+                    <div class="mb-0">
+                        <FormLabel Text="API (reference)" Icon="bi-hdd-network" />
+                        <div class="input-group admin-settings-input-group">
+                            <input class="form-control font-monospace" readonly value="@_deployment.SuggestedApiUrl" />
+                            <button class="btn btn-outline-secondary" type="button" title="Copy API URL"
+                                    @onclick="CopyApiUrlAsync">
+                                <i class="bi bi-clipboard"></i>
+                            </button>
+                        </div>
+                    </div>
+                </FormSection>
+            </div>
+
+            <div class="form-card admin-settings-card mb-4">
+                <FormSection Title="Start outreach LAN server"
+                             Subtitle="Run MedReach on this laptop so tablets can work without internet"
+                             Icon="bi-play-circle"
+                             IconBgClass="feature-icon-emerald">
+                    @if (_deployment.LanServicesRunning)
+                    {
+                        <div class="alert alert-success py-2 mb-3">
+                            <i class="bi bi-check-circle me-1"></i>
+                            LAN is running. Field, Web, and API ports are listening — share the links above.
+                        </div>
+                        @if (_launcher?.EnableCloudUpload == true)
+                        {
+                            <a class="btn btn-outline-primary mb-3" href="/admin/upload-cloud">
+                                <i class="bi bi-cloud-upload me-1"></i> Upload Field records to cloud
+                            </a>
+                        }
+                    }
+                    else if (_waitingForLan)
+                    {
+                        <div class="alert alert-info py-2 mb-3">
+                            <span class="spinner-border spinner-border-sm me-2"></span>
+                            Waiting for Field (@_deployment.FieldPort), Web (@_deployment.WebPort), and API (@_deployment.ApiPort) to come up…
+                        </div>
+                    }
+                    else
+                    {
+                        <p class="text-muted mb-3">
+                            Use this before an outreach trip. It starts API, Web, and Field on your Wi‑Fi.
+                            After start, this page refreshes the status and links automatically.
+                        </p>
+                    }
+
+                    <div class="d-flex flex-wrap gap-2 mb-3">
+                        @if (_launcher?.CanManageLanLauncher == true)
+                        {
+                            <button type="button" class="btn btn-primary" disabled="@(_startingLan || _waitingForLan)" @onclick="StartLanAsync">
+                                @if (_startingLan || _waitingForLan)
+                                {
+                                    <span class="spinner-border spinner-border-sm me-1"></span>
+                                }
+                                <i class="bi bi-play-fill me-1"></i>
+                                @(_deployment.LanServicesRunning ? "Restart LAN server" : "Start LAN server")
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary" disabled="@_refreshingStatus" @onclick="RefreshStatusAsync">
+                                @if (_refreshingStatus)
+                                {
+                                    <span class="spinner-border spinner-border-sm me-1"></span>
+                                }
+                                <i class="bi bi-arrow-clockwise me-1"></i>
+                                Refresh status
+                            </button>
+                            <button type="button" class="btn btn-outline-secondary" disabled="@_installingShortcut" @onclick="InstallShortcutAsync">
+                                @if (_installingShortcut)
+                                {
+                                    <span class="spinner-border spinner-border-sm me-1"></span>
+                                }
+                                <i class="bi bi-pin-angle me-1"></i>
+                                @(_launcher.DesktopShortcutExists ? "Refresh desktop shortcut" : "Add desktop shortcut")
+                            </button>
+                        }
+                        else
+                        {
+                            <div class="alert alert-warning mb-0">
+                                Open MedReach from the outreach laptop checkout to start LAN from this page,
+                                or double‑click <code>Start-MedReach-LAN.cmd</code> in the project folder.
+                            </div>
+                        }
+                    </div>
+
+                    @if (!string.IsNullOrWhiteSpace(_launcher?.StartCommand))
+                    {
+                        <div class="mb-0">
+                            <FormLabel Text="Or run in PowerShell" Icon="bi-terminal" />
+                            <div class="input-group">
+                                <input class="form-control font-monospace" readonly value="@_launcher.StartCommand" />
+                                <button class="btn btn-outline-secondary" type="button" title="Copy command"
+                                        @onclick="CopyStartCommandAsync">
+                                    <i class="bi bi-clipboard"></i>
+                                </button>
+                            </div>
+                        </div>
+                    }
+                </FormSection>
             </div>
 
             <EditForm Model="_form" OnValidSubmit="SaveAsync" class="admin-settings-form">
@@ -124,7 +255,7 @@
                             }
                             else
                             {
-                                <span class="record-chip"><i class="bi bi-info-circle"></i> Run start-lan.ps1 on the server</span>
+                                <span class="record-chip"><i class="bi bi-info-circle"></i> Start the LAN server from the section above</span>
                             }
                         </div>
 
@@ -144,19 +275,6 @@
                             <FormLabel Text="API URL (reference)" Icon="bi-hdd-network" />
                             <InputText class="form-control" @bind-Value="_form.ApiAccessUrl" placeholder="@_deployment.SuggestedApiUrl" />
                         </div>
-
-                        @if (_deployment.LocalIpAddresses.Count > 0)
-                        {
-                            <div class="mb-3">
-                                <FormLabel Text="Server IP addresses" Icon="bi-router" />
-                                <div class="d-flex flex-wrap gap-2">
-                                    @foreach (var ip in _deployment.LocalIpAddresses)
-                                    {
-                                        <span class="module-chip"><i class="bi bi-ethernet me-1"></i>@ip</span>
-                                    }
-                                </div>
-                            </div>
-                        }
 
                         <div class="admin-settings-checklist">
                             <FormLabel Text="Deployment checklist" Icon="bi-list-check" />
@@ -183,89 +301,25 @@
                 </div>
             </EditForm>
 
-            <div class="form-card admin-settings-card mt-4">
-                <FormSection Title="Change LAN password"
-                             Subtitle="Update the separate password required to open this page"
-                             Icon="bi-key"
-                             IconBgClass="feature-icon-gold"
-                             Collapsible="true"
-                             InitiallyExpanded="false">
-                    <EditForm Model="_passwordForm" OnValidSubmit="ChangePasswordAsync">
-                        <div class="row g-3">
-                            <div class="col-md-4">
-                                <FormLabel Text="Current password" Icon="bi-key" />
-                                <InputText type="password" class="form-control" @bind-Value="_passwordForm.CurrentPassword" />
-                            </div>
-                            <div class="col-md-4">
-                                <FormLabel Text="New password" Icon="bi-key-fill" />
-                                <InputText type="password" class="form-control" @bind-Value="_passwordForm.NewPassword" />
-                            </div>
-                            <div class="col-md-4 d-flex align-items-end">
-                                <button class="btn btn-outline-primary w-100" type="submit" disabled="@_changingPassword">
-                                    @if (_changingPassword)
-                                    {
-                                        <span class="spinner-border spinner-border-sm me-1"></span>
-                                    }
-                                    Update password
-                                </button>
-                            </div>
-                        </div>
-                    </EditForm>
-                </FormSection>
-            </div>
-        }
     }
 </div>
 
 @code {
     private UpdateLanSettingsRequest _form = new();
-    private ChangeLanAccessPasswordRequest _passwordForm = new();
-    private LanAccessUnlockRequest _unlock = new();
     private DeploymentInfoDto? _deployment;
+    private LanServerLaunchInfoDto? _launcher;
     private bool _loading = true;
     private bool _saving;
-    private bool _unlocking;
-    private bool _changingPassword;
+    private bool _startingLan;
+    private bool _waitingForLan;
+    private bool _refreshingStatus;
+    private bool _installingShortcut;
     private string? _message;
     private string? _error;
 
     protected override async Task OnInitializedAsync()
     {
-        if (LanAccessState.IsUnlocked)
-        {
-            await LoadAsync();
-        }
-    }
-
-    private async Task UnlockAsync()
-    {
-        _unlocking = true;
-        _error = null;
-        try
-        {
-            var result = await Api.UnlockLanAccessAsync(_unlock.Password);
-            LanAccessState.ApplyUnlock(result.Token, result.ExpiresAtUtc);
-            _unlock = new LanAccessUnlockRequest();
-            _message = "LAN settings unlocked.";
-            await LoadAsync();
-        }
-        catch (Exception ex)
-        {
-            _error = ex.Message;
-        }
-        finally
-        {
-            _unlocking = false;
-        }
-    }
-
-    private void LockAsync()
-    {
-        LanAccessState.Clear();
-        _deployment = null;
-        _form = new UpdateLanSettingsRequest();
-        _message = null;
-        _error = null;
+        await LoadAsync();
     }
 
     private async Task LoadAsync()
@@ -281,19 +335,127 @@
                 ApiAccessUrl = settings.ApiAccessUrl
             };
             _deployment = await Api.GetDeploymentInfoAsync();
+            _launcher = await Api.GetLanLauncherAsync();
         }
         catch (Exception ex)
         {
             _error = ex.Message;
-            if (ex.Message.Contains("401") || ex.Message.Contains("403") || ex.Message.Contains("Forbidden"))
-            {
-                LanAccessState.Clear();
-            }
         }
         finally
         {
             _loading = false;
         }
+    }
+
+    private async Task StartLanAsync()
+    {
+        _startingLan = true;
+        _waitingForLan = true;
+        _error = null;
+        _message = null;
+        try
+        {
+            var result = await Api.StartLanServerAsync();
+            _message = result.Message;
+            _startingLan = false;
+            await WaitForLanServicesAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+            _waitingForLan = false;
+        }
+        finally
+        {
+            _startingLan = false;
+        }
+    }
+
+    private async Task WaitForLanServicesAsync()
+    {
+        _waitingForLan = true;
+        try
+        {
+            for (var attempt = 0; attempt < 30; attempt++)
+            {
+                await Task.Delay(2000);
+                try
+                {
+                    _deployment = await Api.GetDeploymentInfoAsync();
+                    _launcher = await Api.GetLanLauncherAsync();
+                    await InvokeAsync(StateHasChanged);
+                    if (_deployment.LanServicesRunning)
+                    {
+                        _message = $"LAN is running. Tablets: {_deployment.SuggestedFieldUrl} · Web: {_deployment.SuggestedStaffUrl}";
+                        return;
+                    }
+                }
+                catch
+                {
+                    // Expected while processes restart / this circuit reconnects.
+                }
+            }
+
+            _message = "LAN start was launched. If links still show Down, wait a minute then tap Refresh status.";
+        }
+        finally
+        {
+            _waitingForLan = false;
+        }
+    }
+
+    private async Task RefreshStatusAsync()
+    {
+        _refreshingStatus = true;
+        _error = null;
+        try
+        {
+            _deployment = await Api.GetDeploymentInfoAsync();
+            _launcher = await Api.GetLanLauncherAsync();
+            _message = _deployment.LanServicesRunning
+                ? $"LAN is running. Tablets: {_deployment.SuggestedFieldUrl} · Web: {_deployment.SuggestedStaffUrl}"
+                : "LAN services are not all up yet. Start or wait, then refresh again.";
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _refreshingStatus = false;
+        }
+    }
+
+    private async Task InstallShortcutAsync()
+    {
+        _installingShortcut = true;
+        _error = null;
+        _message = null;
+        try
+        {
+            var result = await Api.InstallLanDesktopShortcutAsync();
+            _message = result.Message;
+            _launcher = await Api.GetLanLauncherAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _installingShortcut = false;
+        }
+    }
+
+    private async Task CopyStartCommandAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_launcher?.StartCommand))
+        {
+            return;
+        }
+
+        await Js.InvokeVoidAsync("renaissanceCopyText", _launcher.StartCommand);
+        _message = "Start command copied.";
     }
 
     private async Task SaveAsync()
@@ -317,31 +479,26 @@
         }
     }
 
-    private async Task ChangePasswordAsync()
-    {
-        _changingPassword = true;
-        _error = null;
-        _message = null;
-        try
-        {
-            await Api.ChangeLanAccessPasswordAsync(_passwordForm);
-            _passwordForm = new ChangeLanAccessPasswordRequest();
-            _message = "LAN access password updated.";
-        }
-        catch (Exception ex)
-        {
-            _error = ex.Message;
-        }
-        finally
-        {
-            _changingPassword = false;
-        }
-    }
-
     private async Task CopyUrlAsync(string configured, string suggested)
     {
         var url = string.IsNullOrWhiteSpace(configured) ? suggested : configured;
-        await Js.InvokeVoidAsync("renaissanceCopyText", url);
-        _message = "URL copied to clipboard.";
+        await CopyExactUrlAsync(url, "Web URL copied.");
     }
+
+    private async Task CopyExactUrlAsync(string url, string successMessage)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            return;
+        }
+
+        await Js.InvokeVoidAsync("renaissanceCopyText", url);
+        _message = successMessage;
+    }
+
+    private Task CopyFieldUrlAsync()
+        => CopyExactUrlAsync(_deployment?.SuggestedFieldUrl ?? string.Empty, "Field URL copied.");
+
+    private Task CopyApiUrlAsync()
+        => CopyExactUrlAsync(_deployment?.SuggestedApiUrl ?? string.Empty, "API URL copied.");
 }

@@ -8,6 +8,7 @@
 @inject FieldApiClient Api
 @inject ConnectivityService Connectivity
 @inject NotificationService Notifications
+@inject ServerConnectionService Server
 @inject NavigationManager Nav
 @implements IAsyncDisposable
 
@@ -215,6 +216,13 @@ else
 
     protected override async Task OnInitializedAsync()
     {
+        await Server.InitializeAsync();
+        if (!Server.IsConfigured)
+        {
+            Nav.NavigateTo("server");
+            return;
+        }
+
         if (!Auth.IsAuthenticated)
         {
             Nav.NavigateTo("login");
