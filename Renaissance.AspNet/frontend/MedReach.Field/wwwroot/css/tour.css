@@ -1,0 +1,451 @@
+/* MedReach guided tour. Identical in the Web and Field apps (Field moves the button above its dock). */
+.mr-tour-fab,
+.mr-tour-chooser,
+.mr-tour-card {
+    --mr-green: #0b8f4e;
+    --mr-green-deep: #065c36;
+    --mr-mint: #e8f5ee;
+    --mr-gold: #f5c46b;
+    --mr-ink: #163024;
+    --mr-muted: #66756c;
+}
+
+.mr-tour-fab svg,
+.mr-tour-chooser svg,
+.mr-tour-card svg {
+    display: block;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+/* ----- Guide button ----- */
+.mr-tour-fab {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    z-index: 1030;
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    border: 0;
+    border-radius: 999px;
+    padding: 7px 18px 7px 8px;
+    background: linear-gradient(135deg, #12a861, var(--mr-green-deep));
+    color: #fff;
+    font-weight: 700;
+    font-size: 14px;
+    letter-spacing: 0.01em;
+    box-shadow: 0 10px 24px rgba(6, 92, 54, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    cursor: pointer;
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.mr-tour-fab:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 14px 30px rgba(6, 92, 54, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.mr-tour-fab-ico {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: #fff;
+    color: var(--mr-green);
+}
+
+.mr-tour-fab-ico svg {
+    width: 20px;
+    height: 20px;
+}
+
+/* A few soft rings to draw the eye when the button first appears. */
+.mr-tour-fab::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 2px solid var(--mr-green);
+    border-radius: inherit;
+    opacity: 0;
+    pointer-events: none;
+    animation: mr-tour-ring 1.8s ease-out 0.6s 3;
+}
+
+/* ----- Chooser ----- */
+.mr-tour-chooser {
+    position: fixed;
+    right: 16px;
+    bottom: 76px;
+    z-index: 1090;
+    width: min(300px, calc(100vw - 32px));
+    overflow: hidden;
+    border-radius: 18px;
+    background: #fff;
+    color: var(--mr-ink);
+    box-shadow: 0 22px 50px rgba(8, 40, 26, 0.24), 0 0 0 1px rgba(8, 40, 26, 0.06);
+    transform-origin: bottom right;
+    animation: mr-tour-pop 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mr-tour-chooser-head {
+    padding: 15px 18px 13px;
+    background: linear-gradient(135deg, #12a861, var(--mr-green-deep));
+    color: #fff;
+}
+
+.mr-tour-chooser-head strong {
+    display: block;
+    font-size: 16px;
+    font-weight: 700;
+}
+
+.mr-tour-chooser-head span {
+    display: block;
+    font-size: 12.5px;
+    opacity: 0.85;
+}
+
+.mr-tour-chooser-list {
+    display: grid;
+    gap: 4px;
+    padding: 8px;
+}
+
+.mr-tour-choice {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    border: 0;
+    border-radius: 12px;
+    padding: 10px;
+    background: transparent;
+    color: var(--mr-ink);
+    text-align: left;
+    cursor: pointer;
+    transition: background 0.15s ease;
+}
+
+.mr-tour-choice:hover,
+.mr-tour-choice:focus-visible {
+    background: var(--mr-mint);
+}
+
+.mr-tour-choice-ico {
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: var(--mr-mint);
+    color: var(--mr-green);
+}
+
+.mr-tour-choice:hover .mr-tour-choice-ico {
+    background: #fff;
+}
+
+.mr-tour-choice-ico svg {
+    width: 21px;
+    height: 21px;
+}
+
+.mr-tour-choice b {
+    display: block;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.mr-tour-choice small {
+    display: block;
+    color: var(--mr-muted);
+    font-size: 12px;
+    line-height: 1.35;
+}
+
+/* ----- Tour overlay ----- */
+/* Stops taps reaching the app while the tour is open. */
+.mr-tour-block {
+    position: fixed;
+    inset: 0;
+    z-index: 20000;
+}
+
+.mr-tour-spot {
+    position: fixed;
+    z-index: 20001;
+    border-radius: 12px;
+    box-shadow: 0 0 0 2px #fff, 0 0 0 5px #f5c46b, 0 0 0 9999px rgba(8, 30, 20, 0.6);
+    pointer-events: none;
+    transition: top 0.28s ease, left 0.28s ease, width 0.28s ease, height 0.28s ease;
+}
+
+.mr-tour-spot::after {
+    content: "";
+    position: absolute;
+    inset: -9px;
+    border: 2px solid #f5c46b;
+    border-radius: 18px;
+    opacity: 0;
+    animation: mr-tour-glow 1.8s ease-out infinite;
+}
+
+.mr-tour-spot.is-empty::after {
+    display: none;
+}
+
+/* ----- Step card ----- */
+.mr-tour-card {
+    position: fixed;
+    z-index: 20002;
+    display: flex;
+    flex-direction: column;
+    width: min(360px, calc(100vw - 24px));
+    max-height: calc(100vh - 24px);
+    overflow: hidden;
+    border-radius: 18px;
+    background: #fff;
+    color: var(--mr-ink);
+    box-shadow: 0 24px 60px rgba(4, 24, 15, 0.38);
+}
+
+.mr-tour-card.is-entering {
+    animation: mr-tour-rise 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mr-tour-head {
+    position: relative;
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 12px;
+    padding: 14px 48px 14px 16px;
+    overflow: hidden;
+    background: linear-gradient(135deg, #12a861, var(--mr-green-deep));
+    color: #fff;
+}
+
+/* Soft decorative circle in the header corner. */
+.mr-tour-head::after {
+    content: "";
+    position: absolute;
+    top: -46px;
+    right: -28px;
+    width: 120px;
+    height: 120px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.1);
+    pointer-events: none;
+}
+
+.mr-tour-badge {
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.18);
+}
+
+.mr-tour-badge svg {
+    width: 22px;
+    height: 22px;
+}
+
+.mr-tour-count {
+    display: block;
+    color: #ffe2a8;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.mr-tour-card .mr-tour-title {
+    margin: 1px 0 0;
+    color: #fff;
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 1.25;
+}
+
+.mr-tour-close {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border: 0;
+    border-radius: 50%;
+    padding: 0;
+    background: rgba(255, 255, 255, 0.16);
+    color: #fff;
+    cursor: pointer;
+}
+
+.mr-tour-close:hover {
+    background: rgba(255, 255, 255, 0.3);
+}
+
+.mr-tour-close svg {
+    width: 16px;
+    height: 16px;
+}
+
+.mr-tour-progress {
+    flex: 0 0 auto;
+    height: 4px;
+    background: var(--mr-mint);
+}
+
+.mr-tour-progress span {
+    display: block;
+    height: 100%;
+    border-radius: 0 4px 4px 0;
+    background: var(--mr-gold);
+    transition: width 0.3s ease;
+}
+
+.mr-tour-text {
+    min-height: 0;
+    overflow-y: auto;
+    margin: 0;
+    padding: 16px 18px 4px;
+    color: #33463b;
+    font-size: 14.5px;
+    line-height: 1.6;
+}
+
+.mr-tour-actions {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 16px 16px 18px;
+}
+
+.mr-tour-gap {
+    flex: 1;
+}
+
+.mr-tour-btn {
+    border: 1px solid #d6e0da;
+    border-radius: 999px;
+    padding: 8px 16px;
+    background: #fff;
+    color: var(--mr-ink);
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.mr-tour-btn:hover:not(:disabled) {
+    background: var(--mr-mint);
+}
+
+.mr-tour-btn.is-primary {
+    border-color: transparent;
+    padding-left: 20px;
+    padding-right: 18px;
+    background: linear-gradient(135deg, #12a861, var(--mr-green-deep));
+    color: #fff;
+    box-shadow: 0 6px 14px rgba(6, 92, 54, 0.3);
+}
+
+.mr-tour-btn.is-primary:hover {
+    transform: translateY(-1px);
+    background: linear-gradient(135deg, #14b569, #076a3e);
+}
+
+.mr-tour-btn.is-primary::after {
+    content: " \2192";
+}
+
+.mr-tour-btn.is-primary.is-finish::after {
+    content: " \2713";
+}
+
+.mr-tour-btn.is-link {
+    border-color: transparent;
+    padding-left: 0;
+    padding-right: 0;
+    background: transparent;
+    color: var(--mr-muted);
+    font-weight: 600;
+}
+
+.mr-tour-btn.is-link:hover:not(:disabled) {
+    background: transparent;
+    color: var(--mr-ink);
+    text-decoration: underline;
+}
+
+.mr-tour-btn:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.mr-tour-fab:focus-visible,
+.mr-tour-choice:focus-visible,
+.mr-tour-btn:focus-visible,
+.mr-tour-close:focus-visible {
+    outline: 3px solid var(--mr-gold);
+    outline-offset: 2px;
+}
+
+@keyframes mr-tour-ring {
+    0% { opacity: 0.7; transform: scale(1); }
+    100% { opacity: 0; transform: scale(1.25, 1.55); }
+}
+
+@keyframes mr-tour-glow {
+    0% { opacity: 0.8; transform: scale(0.98); }
+    100% { opacity: 0; transform: scale(1.04); }
+}
+
+@keyframes mr-tour-pop {
+    from { opacity: 0; transform: translateY(8px) scale(0.94); }
+    to { opacity: 1; transform: none; }
+}
+
+@keyframes mr-tour-rise {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .mr-tour-spot,
+    .mr-tour-progress span,
+    .mr-tour-fab,
+    .mr-tour-btn {
+        transition: none;
+    }
+
+    .mr-tour-fab::after,
+    .mr-tour-spot::after,
+    .mr-tour-chooser,
+    .mr-tour-card.is-entering {
+        animation: none;
+    }
+}
+
+@media print {
+    .mr-tour-fab,
+    .mr-tour-chooser {
+        display: none;
+    }
+}
+
+/* Field: sit above the bottom dock. */
+.mr-tour-fab { bottom: 92px; }
+.mr-tour-chooser { bottom: 152px; }

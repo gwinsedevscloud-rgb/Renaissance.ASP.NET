@@ -36,12 +36,13 @@
   --ren-accent-rgb: 43, 182, 115;
   --ren-copper: var(--ecews-leaf);
   --ren-surface: var(--ecews-white);
-  --ren-bg: var(--ecews-green-mist);
-  --ren-bg-cream: var(--ecews-green-mist);
-  --ren-bg-gradient: var(--ecews-green-mist);
+  /* A softer take on the green mist, so pages do not read as green */
+  --ren-bg: #f6f9f7;
+  --ren-bg-cream: #f6f9f7;
+  --ren-bg-gradient: #f6f9f7;
   --ren-text: #14241c;
   --ren-text-muted: #5a6f63;
-  --ren-border: #d5e6dc;
+  --ren-border: #dde6e1;
   --ren-shadow: 0 1px 2px rgba(10, 46, 28, 0.04), 0 6px 18px rgba(10, 46, 28, 0.05);
   --ren-shadow-lg: 0 10px 32px rgba(10, 46, 28, 0.08);
   --ren-radius: 0.75rem;
@@ -86,7 +87,7 @@
 
 body {
   color: var(--ren-text);
-  background-color: var(--ecews-green-mist);
+  background-color: var(--ren-bg);
   background-image: none;
 }
 
@@ -167,7 +168,13 @@ body {
   --ren-side-soft: color-mix(in srgb, var(--ecews-green) 8%, #ffffff);
   --ren-side-soft-strong: color-mix(in srgb, var(--ecews-green) 14%, #ffffff);
   background: #ffffff;
-  border-right: 1px solid var(--ren-side-line);
+  border-right: none;
+  box-shadow: none;
+}
+
+.ren-sidebar-brand {
+  border: none;
+  box-shadow: none;
 }
 
 .ren-sidebar-brand .brand-icon,
