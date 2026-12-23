@@ -277,6 +277,7 @@ public class FieldSyncService : IFieldSyncService
         {
             device = new FieldDevice
             {
+                TenantId = _tenant.TenantId ?? Tenant.DefaultTenantId,
                 DeviceId = deviceId,
                 Status = FieldDeviceStatus.Pending,
                 FirstSeenUtc = now,

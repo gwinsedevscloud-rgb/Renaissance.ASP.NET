@@ -11,19 +11,29 @@ public class RoleService : IRoleService
 {
     private readonly IApplicationDbContext _db;
     private readonly IHospitalModuleService _hospitalModules;
+    private readonly ITenantContext _tenant;
 
-    public RoleService(IApplicationDbContext db, IHospitalModuleService hospitalModules)
+    public RoleService(IApplicationDbContext db, IHospitalModuleService hospitalModules, ITenantContext tenant)
     {
         _db = db;
         _hospitalModules = hospitalModules;
+        _tenant = tenant;
+    }
+
+    private IQueryable<AppRole> VisibleRoles() => RoleScope.VisibleTo(_db.Roles, _tenant.TenantId);
+
+    /// <summary>Standard roles are used by every organization, so only this organization's users are counted.</summary>
+    private IQueryable<AppRole> WithDetails(IQueryable<AppRole> roles)
+    {
+        var tenantId = _tenant.TenantId;
+        return roles
+            .Include(r => r.ModuleAccess)
+            .Include(r => r.Users.Where(u => tenantId == null || u.TenantId == tenantId));
     }
 
     public async Task<List<RoleDto>> GetAllAsync(CancellationToken cancellationToken = default)
     {
-        var roles = await _db.Roles.AsNoTracking()
-            .Where(r => !r.Archived)
-            .Include(r => r.ModuleAccess)
-            .Include(r => r.Users)
+        var roles = await WithDetails(VisibleRoles().AsNoTracking())
             .OrderBy(r => r.Name)
             .ToListAsync(cancellationToken);
 
@@ -32,10 +42,8 @@ public class RoleService : IRoleService
 
     public async Task<RoleDto?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var role = await _db.Roles.AsNoTracking()
-            .Include(r => r.ModuleAccess)
-            .Include(r => r.Users)
-            .FirstOrDefaultAsync(r => r.Id == id && !r.Archived, cancellationToken);
+        var role = await WithDetails(VisibleRoles().AsNoTracking())
+            .FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
         return role is null ? null : ToDto(role);
     }
 
@@ -57,7 +65,7 @@ public class RoleService : IRoleService
     public async Task<RoleDto> CreateAsync(SaveRoleRequest request, CancellationToken cancellationToken = default)
     {
         var name = ValidateName(request.Name);
-        if (await _db.Roles.AnyAsync(r => r.Name == name && !r.Archived, cancellationToken))
+        if (await VisibleRoles().AnyAsync(r => r.Name == name, cancellationToken))
         {
             throw new InvalidOperationException("A role with that name already exists.");
         }
@@ -65,6 +73,7 @@ public class RoleService : IRoleService
         var role = new AppRole
         {
             Id = Guid.NewGuid(),
+            TenantId = _tenant.TenantId,
             Name = name,
             Description = request.Description?.Trim(),
             IsSystem = false
@@ -78,19 +87,24 @@ public class RoleService : IRoleService
 
     public async Task<RoleDto?> UpdateAsync(Guid id, SaveRoleRequest request, CancellationToken cancellationToken = default)
     {
-        var role = await _db.Roles
+        var role = await VisibleRoles()
             .Include(r => r.ModuleAccess)
-            .Include(r => r.Users)
-            .FirstOrDefaultAsync(r => r.Id == id && !r.Archived, cancellationToken);
+            .FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
         if (role is null)
         {
             return null;
         }
 
+        EnsureEditable(role);
         var name = ValidateName(request.Name);
-        if (await _db.Roles.AnyAsync(r => r.Id != id && r.Name == name && !r.Archived, cancellationToken))
+        if (await VisibleRoles().AnyAsync(r => r.Id != id && r.Name == name, cancellationToken))
         {
             throw new InvalidOperationException("A role with that name already exists.");
+        }
+
+        if (_tenant.TenantId is Guid tenantId && role.TenantId is null)
+        {
+            role = await CopyForOrganizationAsync(role, tenantId, cancellationToken);
         }
 
         if (!role.IsSystem)
@@ -102,19 +116,19 @@ public class RoleService : IRoleService
         ApplyModules(role, request.Modules);
         AuditHelper.SetUpdated(role);
         await _db.SaveChangesAsync(cancellationToken);
-        return await GetByIdAsync(id, cancellationToken);
+        return await GetByIdAsync(role.Id, cancellationToken);
     }
 
     public async Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var role = await _db.Roles
-            .Include(r => r.Users)
-            .FirstOrDefaultAsync(r => r.Id == id && !r.Archived, cancellationToken);
+        var role = await WithDetails(VisibleRoles())
+            .FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
         if (role is null)
         {
             return false;
         }
 
+        EnsureEditable(role);
         if (role.IsSystem)
         {
             throw new InvalidOperationException("The Administrator role cannot be deleted.");
@@ -125,9 +139,61 @@ public class RoleService : IRoleService
             throw new InvalidOperationException("Reassign or remove users before deleting this role.");
         }
 
-        AuditHelper.SoftDelete(role);
+        if (_tenant.TenantId is Guid tenantId && role.TenantId is null)
+        {
+            // Archived own version: hides the standard role here without touching other organizations.
+            var hidden = new AppRole
+            {
+                Id = Guid.NewGuid(),
+                TenantId = tenantId,
+                BaseRoleId = role.Id,
+                Name = role.Name,
+                Description = role.Description
+            };
+            AuditHelper.SetCreated(hidden);
+            AuditHelper.SoftDelete(hidden);
+            _db.Roles.Add(hidden);
+        }
+        else
+        {
+            AuditHelper.SoftDelete(role);
+        }
+
         await _db.SaveChangesAsync(cancellationToken);
         return true;
+    }
+
+    private void EnsureEditable(AppRole role)
+    {
+        if (RoleScope.IsReadOnlyFor(role, _tenant.TenantId))
+        {
+            throw new InvalidOperationException("This is a standard administrator role and cannot be changed.");
+        }
+    }
+
+    /// <summary>Gives the organization its own version of a standard role and moves its users onto it.</summary>
+    private async Task<AppRole> CopyForOrganizationAsync(AppRole standard, Guid tenantId, CancellationToken cancellationToken)
+    {
+        var copy = new AppRole
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            BaseRoleId = standard.Id,
+            Name = standard.Name,
+            Description = standard.Description
+        };
+        AuditHelper.SetCreated(copy);
+        _db.Roles.Add(copy);
+
+        var users = await _db.Users
+            .Where(u => u.TenantId == tenantId && u.RoleId == standard.Id)
+            .ToListAsync(cancellationToken);
+        foreach (var user in users)
+        {
+            user.RoleId = copy.Id;
+        }
+
+        return copy;
     }
 
     private static void ApplyModules(AppRole role, IEnumerable<AppModule> modules)
@@ -156,7 +222,7 @@ public class RoleService : IRoleService
         return value;
     }
 
-    private static RoleDto ToDto(AppRole role)
+    private RoleDto ToDto(AppRole role)
     {
         var modules = role.IsSystem
             ? AppModuleCatalog.All.ToList()
@@ -168,6 +234,7 @@ public class RoleService : IRoleService
             Name = role.Name,
             Description = role.Description,
             IsSystem = role.IsSystem,
+            IsReadOnly = RoleScope.IsReadOnlyFor(role, _tenant.TenantId),
             UserCount = role.Users.Count(u => !u.Archived),
             Modules = modules
         };

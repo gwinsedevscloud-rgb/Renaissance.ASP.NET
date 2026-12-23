@@ -24,15 +24,19 @@ else
         <div class="row g-3 mb-4">
             <div class="col-md-6">
                 <label class="form-label">Role name</label>
-                <InputText class="form-control" @bind-Value="_model.Name" disabled="@_isSystem" />
+                <InputText class="form-control" @bind-Value="_model.Name" disabled="@(_isSystem || _isReadOnly)" />
             </div>
             <div class="col-md-6">
                 <label class="form-label">Description</label>
-                <InputText class="form-control" @bind-Value="_model.Description" />
+                <InputText class="form-control" @bind-Value="_model.Description" disabled="@_isReadOnly" />
             </div>
         </div>
 
-        @if (_isSystem)
+        @if (_isReadOnly)
+        {
+            <div class="alert alert-info">This is a standard administrator role. It cannot be changed.</div>
+        }
+        else if (_isSystem)
         {
             <div class="alert alert-info">Administrator always has every module.</div>
         }
@@ -43,10 +47,10 @@ else
             {
                 var selected = _selected.Contains(module.Module);
                 <div class="col-md-6">
-                    <label class="form-check module-check @(_isSystem ? "opacity-75" : "")">
+                    <label class="form-check module-check @(_isSystem || _isReadOnly ? "opacity-75" : "")">
                         <input class="form-check-input" type="checkbox"
                                checked="@selected"
-                               disabled="@_isSystem"
+                               disabled="@(_isSystem || _isReadOnly)"
                                @onchange="e => Toggle(module.Module, e.Value)" />
                         <span>
                             <strong>@module.Name</strong>
@@ -57,8 +61,11 @@ else
             }
         </div>
 
-        <FormActions SaveLabel="Save role" CancelHref="/admin/roles" />
-        @if (!IsNew && !_isSystem)
+        @if (!_isReadOnly)
+        {
+            <FormActions SaveLabel="Save role" CancelHref="/admin/roles" />
+        }
+        @if (!IsNew && !_isSystem && !_isReadOnly)
         {
             <button type="button" class="btn btn-outline-danger mt-3" @onclick="DeleteAsync">
                 <i class="bi bi-trash me-1"></i> Delete role
@@ -72,6 +79,7 @@ else
     private bool IsNew => Id == Guid.Empty;
     private bool _loading = true;
     private bool _isSystem;
+    private bool _isReadOnly;
     private string? _error;
     private List<ModuleDescriptorDto> _catalog = [];
     private HashSet<AppModule> _selected = [];
@@ -90,6 +98,7 @@ else
             }
 
             _isSystem = role.IsSystem;
+            _isReadOnly = role.IsReadOnly;
             _model.Name = role.Name;
             _model.Description = role.Description ?? string.Empty;
             _selected = role.Modules.ToHashSet();

@@ -222,7 +222,7 @@ public partial class RenaissanceDbContext : DbContext, IApplicationDbContext
         modelBuilder.Entity<FieldDevice>(e =>
         {
             e.ToTable("field_device");
-            e.HasKey(x => x.DeviceId);
+            e.HasKey(x => new { x.TenantId, x.DeviceId });
             e.Property(x => x.DeviceId).HasMaxLength(80);
             e.Property(x => x.DeviceLabel).HasMaxLength(120);
             e.Property(x => x.Status).HasConversion<string>().HasMaxLength(20).IsRequired();
@@ -398,7 +398,7 @@ public partial class RenaissanceDbContext : DbContext, IApplicationDbContext
             e.ToTable("app_role");
             e.HasKey(x => x.Id);
             e.Property(x => x.Name).HasMaxLength(100).IsRequired();
-            e.HasIndex(x => x.Name).IsUnique();
+            e.HasIndex(x => new { x.TenantId, x.Name }).IsUnique().HasFilter("[Archived] = 0");
             e.Property(x => x.Description).HasMaxLength(500);
         });
 
@@ -473,14 +473,14 @@ public partial class RenaissanceDbContext : DbContext, IApplicationDbContext
         modelBuilder.Entity<HospitalModuleConfig>(e =>
         {
             e.ToTable("hospital_module_config");
-            e.HasKey(x => x.Module);
+            e.HasKey(x => new { x.TenantId, x.Module });
             e.Property(x => x.Module).HasConversion<string>().HasMaxLength(50);
         });
 
         modelBuilder.Entity<ModuleReferralLink>(e =>
         {
             e.ToTable("module_referral_link");
-            e.HasKey(x => new { x.SourceModule, x.TargetModule });
+            e.HasKey(x => new { x.TenantId, x.SourceModule, x.TargetModule });
             e.Property(x => x.SourceModule).HasConversion<string>().HasMaxLength(50);
             e.Property(x => x.TargetModule).HasConversion<string>().HasMaxLength(50);
         });

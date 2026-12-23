@@ -192,7 +192,7 @@ public class AuthService : IAuthService
             };
         }
 
-        var enabled = await _hospitalModules.GetEnabledModulesAsync(cancellationToken);
+        var enabled = await _hospitalModules.GetEnabledModulesForAsync(user.TenantId, cancellationToken);
         var enabledSet = enabled.ToHashSet();
         // Tenants module is never enabled for tenant users
         enabledSet.Remove(AppModule.Tenants);

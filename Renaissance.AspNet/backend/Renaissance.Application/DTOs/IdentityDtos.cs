@@ -81,6 +81,7 @@ public class RoleDto
     public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }
     public bool IsSystem { get; set; }
+    public bool IsReadOnly { get; set; }
     public int UserCount { get; set; }
     public List<AppModule> Modules { get; set; } = [];
 }

@@ -40,7 +40,7 @@
                                 <h2 class="h5 mb-1">@role.Name</h2>
                                 <p class="text-muted small mb-0">@role.Description</p>
                             </div>
-                            <a class="btn btn-sm btn-outline-primary" href="/admin/roles/edit/@role.Id">Edit</a>
+                            <a class="btn btn-sm btn-outline-primary" href="/admin/roles/edit/@role.Id">@(role.IsReadOnly ? "View" : "Edit")</a>
                         </div>
                         <p class="small text-muted mb-2">@role.UserCount user(s)</p>
                         <div class="d-flex flex-wrap gap-1">

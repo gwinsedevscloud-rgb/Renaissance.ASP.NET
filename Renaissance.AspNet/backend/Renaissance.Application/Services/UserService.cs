@@ -84,9 +84,9 @@ public class UserService : IUserService
             throw new InvalidOperationException("That username is already in use.");
         }
 
-        var role = await _db.Roles
+        var role = await RoleScope.VisibleTo(_db.Roles, _tenant.TenantId)
             .Include(r => r.ModuleAccess)
-            .FirstOrDefaultAsync(r => r.Id == request.RoleId && !r.Archived, cancellationToken)
+            .FirstOrDefaultAsync(r => r.Id == request.RoleId, cancellationToken)
             ?? throw new InvalidOperationException("Role not found.");
 
         if (string.Equals(role.Name, "Platform Administrator", StringComparison.OrdinalIgnoreCase)
@@ -130,9 +130,9 @@ public class UserService : IUserService
         }
 
         ValidateFullName(request.FullName);
-        var role = await _db.Roles
+        var role = await RoleScope.VisibleTo(_db.Roles, _tenant.TenantId)
             .Include(r => r.ModuleAccess)
-            .FirstOrDefaultAsync(r => r.Id == request.RoleId && !r.Archived, cancellationToken)
+            .FirstOrDefaultAsync(r => r.Id == request.RoleId, cancellationToken)
             ?? throw new InvalidOperationException("Role not found.");
 
         if (role.Id == TenantService.PlatformAdministratorRoleId)

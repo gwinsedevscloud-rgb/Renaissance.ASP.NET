@@ -9,20 +9,34 @@ namespace Renaissance.Application.Services;
 
 public class HospitalModuleService : IHospitalModuleService
 {
-    private readonly IApplicationDbContext _db;
+    /// <summary>Settings used by organizations that have not saved their own.</summary>
+    private static readonly Guid Shared = Guid.Empty;
 
-    public HospitalModuleService(IApplicationDbContext db)
+    private readonly IApplicationDbContext _db;
+    private readonly ITenantContext _tenant;
+
+    public HospitalModuleService(IApplicationDbContext db, ITenantContext tenant)
     {
         _db = db;
+        _tenant = tenant;
+    }
+
+    private async Task<Guid> ScopeForAsync(Guid? tenantId, CancellationToken cancellationToken)
+    {
+        await EnsureSeededAsync(cancellationToken);
+        return tenantId is Guid id && await _db.HospitalModuleConfigs.AnyAsync(c => c.TenantId == id, cancellationToken)
+            ? id
+            : Shared;
     }
 
     public async Task<HospitalModulesConfigDto> GetConfigurationAsync(CancellationToken cancellationToken = default)
     {
-        await EnsureSeededAsync(cancellationToken);
+        var scope = await ScopeForAsync(_tenant.TenantId, cancellationToken);
         var configs = await _db.HospitalModuleConfigs.AsNoTracking()
+            .Where(c => c.TenantId == scope)
             .OrderBy(c => c.SortOrder)
             .ToListAsync(cancellationToken);
-        var links = await _db.ModuleReferralLinks.AsNoTracking().ToListAsync(cancellationToken);
+        var links = await _db.ModuleReferralLinks.AsNoTracking().Where(l => l.TenantId == scope).ToListAsync(cancellationToken);
         var latest = configs.MaxBy(c => c.UpdatedAtUtc);
 
         return new HospitalModulesConfigDto
@@ -38,7 +52,8 @@ public class HospitalModuleService : IHospitalModuleService
     {
         var enabled = await GetEnabledModulesAsync(cancellationToken);
         var enabledSet = enabled.ToHashSet();
-        var links = await _db.ModuleReferralLinks.AsNoTracking().ToListAsync(cancellationToken);
+        var scope = await ScopeForAsync(_tenant.TenantId, cancellationToken);
+        var links = await _db.ModuleReferralLinks.AsNoTracking().Where(l => l.TenantId == scope).ToListAsync(cancellationToken);
 
         return new HospitalModulesStateDto
         {
@@ -68,10 +83,21 @@ public class HospitalModuleService : IHospitalModuleService
         }
 
         var now = DateTime.UtcNow;
-        var configs = await _db.HospitalModuleConfigs.ToListAsync(cancellationToken);
-        foreach (var config in configs)
+        // An organization saves its own copy; a platform admin changes the shared default.
+        var target = _tenant.TenantId ?? Shared;
+        var configs = await _db.HospitalModuleConfigs.Where(c => c.TenantId == target).ToListAsync(cancellationToken);
+        var sort = 0;
+        foreach (var module in HospitalModuleCatalog.ConfigurableModules)
         {
-            config.IsEnabled = enabled.Contains(config.Module);
+            var config = configs.FirstOrDefault(c => c.Module == module);
+            if (config is null)
+            {
+                config = new HospitalModuleConfig { TenantId = target, Module = module };
+                _db.HospitalModuleConfigs.Add(config);
+            }
+
+            config.SortOrder = sort++;
+            config.IsEnabled = enabled.Contains(module);
             config.UpdatedAtUtc = now;
         }
 
@@ -84,11 +110,12 @@ public class HospitalModuleService : IHospitalModuleService
             .DistinctBy(l => (l.SourceModule, l.TargetModule))
             .ToList();
 
-        await _db.ModuleReferralLinks.ExecuteDeleteAsync(cancellationToken);
+        await _db.ModuleReferralLinks.Where(l => l.TenantId == target).ExecuteDeleteAsync(cancellationToken);
         foreach (var link in validLinks)
         {
             _db.ModuleReferralLinks.Add(new ModuleReferralLink
             {
+                TenantId = target,
                 SourceModule = link.SourceModule,
                 TargetModule = link.TargetModule
             });
@@ -101,11 +128,14 @@ public class HospitalModuleService : IHospitalModuleService
         return result;
     }
 
-    public async Task<IReadOnlyList<AppModule>> GetEnabledModulesAsync(CancellationToken cancellationToken = default)
+    public Task<IReadOnlyList<AppModule>> GetEnabledModulesAsync(CancellationToken cancellationToken = default)
+        => GetEnabledModulesForAsync(_tenant.TenantId, cancellationToken);
+
+    public async Task<IReadOnlyList<AppModule>> GetEnabledModulesForAsync(Guid? tenantId, CancellationToken cancellationToken = default)
     {
-        await EnsureSeededAsync(cancellationToken);
+        var scope = await ScopeForAsync(tenantId, cancellationToken);
         var enabledConfigurable = await _db.HospitalModuleConfigs.AsNoTracking()
-            .Where(c => c.IsEnabled)
+            .Where(c => c.TenantId == scope && c.IsEnabled)
             .Select(c => c.Module)
             .ToListAsync(cancellationToken);
 
@@ -123,9 +153,9 @@ public class HospitalModuleService : IHospitalModuleService
             return true;
         }
 
-        await EnsureSeededAsync(cancellationToken);
+        var scope = await ScopeForAsync(_tenant.TenantId, cancellationToken);
         var config = await _db.HospitalModuleConfigs.AsNoTracking()
-            .FirstOrDefaultAsync(c => c.Module == module, cancellationToken);
+            .FirstOrDefaultAsync(c => c.TenantId == scope && c.Module == module, cancellationToken);
         return config?.IsEnabled ?? false;
     }
 
@@ -142,8 +172,9 @@ public class HospitalModuleService : IHospitalModuleService
             return false;
         }
 
+        var scope = await ScopeForAsync(_tenant.TenantId, cancellationToken);
         return await _db.ModuleReferralLinks.AsNoTracking()
-            .AnyAsync(l => l.SourceModule == source && l.TargetModule == target, cancellationToken);
+            .AnyAsync(l => l.TenantId == scope && l.SourceModule == source && l.TargetModule == target, cancellationToken);
     }
 
     public async Task<IReadOnlyList<AppModule>> GetReferralTargetsAsync(
@@ -155,8 +186,9 @@ public class HospitalModuleService : IHospitalModuleService
             return [];
         }
 
+        var scope = await ScopeForAsync(_tenant.TenantId, cancellationToken);
         var links = await _db.ModuleReferralLinks.AsNoTracking()
-            .Where(l => l.SourceModule == source)
+            .Where(l => l.TenantId == scope && l.SourceModule == source)
             .Select(l => l.TargetModule)
             .ToListAsync(cancellationToken);
 
@@ -172,7 +204,7 @@ public class HospitalModuleService : IHospitalModuleService
 
     private async Task EnsureSeededAsync(CancellationToken cancellationToken)
     {
-        if (await _db.HospitalModuleConfigs.AnyAsync(cancellationToken))
+        if (await _db.HospitalModuleConfigs.AnyAsync(c => c.TenantId == Shared, cancellationToken))
         {
             return;
         }

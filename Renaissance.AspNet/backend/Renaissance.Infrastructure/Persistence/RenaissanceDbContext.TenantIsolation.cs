@@ -32,6 +32,7 @@ public partial class RenaissanceDbContext
         modelBuilder.Entity<Patient>().HasQueryFilter(x => !Isolated || (x.TenantId == CurrentTenantId
             && (!OutreachLimited || x.CareProgramId == null || VisiblePrograms.Contains(x.CareProgramId.Value))));
         modelBuilder.Entity<CareProgram>().HasQueryFilter(x => !Isolated || x.TenantId == CurrentTenantId);
+        modelBuilder.Entity<FieldDevice>().HasQueryFilter(x => !Isolated || x.TenantId == CurrentTenantId);
 
         modelBuilder.Entity<OutreachStockItem>().HasQueryFilter(x => !Isolated || (x.CareProgram!.TenantId == CurrentTenantId
             && (!OutreachLimited || VisiblePrograms.Contains(x.CareProgramId))));
@@ -128,7 +129,8 @@ public partial class RenaissanceDbContext
         foreach (var entry in changes)
         {
             if ((entry.Entity is Patient patient && patient.TenantId != CurrentTenantId)
-                || (entry.Entity is CareProgram program && program.TenantId != CurrentTenantId))
+                || (entry.Entity is CareProgram program && program.TenantId != CurrentTenantId)
+                || (entry.Entity is FieldDevice device && device.TenantId != CurrentTenantId))
             {
                 throw new InvalidOperationException("This record belongs to another organization.");
             }

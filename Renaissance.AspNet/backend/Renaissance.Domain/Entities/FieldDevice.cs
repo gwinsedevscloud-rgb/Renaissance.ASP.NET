@@ -7,6 +7,8 @@ namespace Renaissance.Domain.Entities;
 /// </summary>
 public class FieldDevice
 {
+    /// <summary>Each organization approves or blocks a tablet for itself.</summary>
+    public Guid TenantId { get; set; }
     public string DeviceId { get; set; } = string.Empty;
     public string? DeviceLabel { get; set; }
     public FieldDeviceStatus Status { get; set; } = FieldDeviceStatus.Pending;

@@ -69,6 +69,9 @@ namespace Renaissance.Infrastructure.Persistence.Migrations
                     b.Property<bool>("Archived")
                         .HasColumnType("bit");
 
+                    b.Property<Guid?>("BaseRoleId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("CreatedBy")
                         .HasColumnType("nvarchar(max)");
 
@@ -87,6 +90,9 @@ namespace Renaissance.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<Guid?>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("UpdatedBy")
                         .HasColumnType("nvarchar(max)");
 
@@ -95,8 +101,9 @@ namespace Renaissance.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Name")
-                        .IsUnique();
+                    b.HasIndex("TenantId", "Name")
+                        .IsUnique()
+                        .HasFilter("[Archived] = 0");
 
                     b.ToTable("app_role", (string)null);
                 });
@@ -416,6 +423,9 @@ namespace Renaissance.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Renaissance.Domain.Entities.FieldDevice", b =>
                 {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("DeviceId")
                         .HasMaxLength(80)
                         .HasColumnType("nvarchar(80)");
@@ -459,7 +469,7 @@ namespace Renaissance.Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 
-                    b.HasKey("DeviceId");
+                    b.HasKey("TenantId", "DeviceId");
 
                     b.HasIndex("Status");
 
@@ -565,6 +575,9 @@ namespace Renaissance.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Renaissance.Domain.Entities.HospitalModuleConfig", b =>
                 {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Module")
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
@@ -578,7 +591,7 @@ namespace Renaissance.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("UpdatedAtUtc")
                         .HasColumnType("datetime2");
 
-                    b.HasKey("Module");
+                    b.HasKey("TenantId", "Module");
 
                     b.ToTable("hospital_module_config", (string)null);
                 });
@@ -696,6 +709,9 @@ namespace Renaissance.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Renaissance.Domain.Entities.ModuleReferralLink", b =>
                 {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("SourceModule")
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
@@ -704,7 +720,7 @@ namespace Renaissance.Infrastructure.Persistence.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
 
-                    b.HasKey("SourceModule", "TargetModule");
+                    b.HasKey("TenantId", "SourceModule", "TargetModule");
 
                     b.ToTable("module_referral_link", (string)null);
                 });
