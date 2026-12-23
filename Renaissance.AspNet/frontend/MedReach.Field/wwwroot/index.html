@@ -44,7 +44,15 @@
                         <path d="M4.5 12.2h3.2l1.5-3.2 2.2 6.2 1.6-3h6.5" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
                     </svg>
                 </div>
-                <p class="field-boot-kicker">ECEWS</p>
+                <p class="field-boot-kicker" id="field-boot-brand">ECEWS</p>
+                <script>
+                    // A tablet signed in to the MedReach company shows its own brand while loading.
+                    try {
+                        if (JSON.parse(localStorage.getItem('mr.field.user') || '{}').organizationCode === 'medreach') {
+                            document.getElementById('field-boot-brand').textContent = 'Renaissance';
+                        }
+                    } catch (e) { /* keep the default */ }
+                </script>
                 <h1 class="field-boot-title">MedReach Field</h1>
                 <p class="field-boot-lead">Warming up outreach on this tablet</p>
                 <div class="field-boot-ring">

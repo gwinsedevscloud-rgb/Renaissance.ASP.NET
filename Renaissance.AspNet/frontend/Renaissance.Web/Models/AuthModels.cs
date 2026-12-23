@@ -38,6 +38,12 @@ public class CurrentUserDto
     public Guid? TenantId { get; set; }
     public string? TenantName { get; set; }
     public string? OrganizationCode { get; set; }
+
+    /// <summary>Company name shown after sign-in: the MedReach company is branded Renaissance.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string BrandName =>
+        string.Equals(OrganizationCode, "medreach", StringComparison.OrdinalIgnoreCase) ? "Renaissance" : "ECEWS";
+
     public string UserName { get; set; } = string.Empty;
     public string FullName { get; set; } = string.Empty;
     public Guid RoleId { get; set; }

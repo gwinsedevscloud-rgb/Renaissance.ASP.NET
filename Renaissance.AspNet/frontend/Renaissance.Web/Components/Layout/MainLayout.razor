@@ -17,7 +17,7 @@
                 <span class="brand-icon"><i class="bi bi-heart-pulse-fill"></i></span>
                 <span class="brand-copy">
                     <span class="brand-text">@(_facilityName ?? "MedReach")</span>
-                    <span class="brand-tagline">ECEWS clinical outreach</span>
+                    <span class="brand-tagline">@(Auth.User?.BrandName ?? "ECEWS") clinical outreach</span>
                 </span>
             </a>
             <button type="button"
