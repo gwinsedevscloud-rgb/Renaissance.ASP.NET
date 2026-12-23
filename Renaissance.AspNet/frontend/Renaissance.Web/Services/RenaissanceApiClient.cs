@@ -134,7 +134,7 @@ public class RenaissanceApiClient
     public async Task<string> PeekNextClientNumberAsync(CancellationToken ct = default)
     {
         var response = await _http.GetAsync("api/patients/next-client-number", ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessWithMessageAsync(response, ct);
         var value = (await response.Content.ReadAsStringAsync(ct)).Trim();
         // API may return plain text (ACH0001) or a JSON-encoded string ("ACH0001")
         if (value.Length >= 2 && value.StartsWith('"') && value.EndsWith('"'))
@@ -148,21 +148,21 @@ public class RenaissanceApiClient
     public async Task<Patient> CreatePatientAsync(Patient patient, CancellationToken ct = default)
     {
         var response = await _http.PostAsJsonAsync("api/patients", patient, JsonOptions, ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessWithMessageAsync(response, ct);
         return (await response.Content.ReadFromJsonAsync<Patient>(JsonOptions, ct))!;
     }
 
     public async Task<Patient> UpdatePatientAsync(Guid id, Patient patient, CancellationToken ct = default)
     {
         var response = await _http.PutAsJsonAsync($"api/patients/{id}", patient, JsonOptions, ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessWithMessageAsync(response, ct);
         return (await response.Content.ReadFromJsonAsync<Patient>(JsonOptions, ct))!;
     }
 
     public async Task DeletePatientAsync(Guid id, CancellationToken ct = default)
     {
         var response = await _http.DeleteAsync($"api/patients/{id}", ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessWithMessageAsync(response, ct);
     }
 
     public async Task<bool> PatientExistsAsync(Guid patientId, CancellationToken ct = default)
@@ -214,7 +214,7 @@ public class RenaissanceApiClient
     public async Task<ReferralQueueItem> ReturnReferralToQueueAsync(Guid id, CancellationToken ct = default)
     {
         var response = await _http.PostAsync($"api/referrals/{id}/return-to-queue", null, ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessWithMessageAsync(response, ct);
         return (await response.Content.ReadFromJsonAsync<ReferralQueueItem>(JsonOptions, ct))!;
     }
 
@@ -237,26 +237,26 @@ public class RenaissanceApiClient
     public async Task MarkReferralReadAsync(Guid id, CancellationToken ct = default)
     {
         var response = await _http.PostAsync($"api/referrals/{id}/mark-read", null, ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessWithMessageAsync(response, ct);
     }
 
     public async Task MarkAllReferralsReadAsync(CancellationToken ct = default)
     {
         var response = await _http.PostAsync("api/referrals/mark-all-read", null, ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessWithMessageAsync(response, ct);
     }
 
     public async Task<ReferralQueueItem> ClaimReferralAsync(Guid id, CancellationToken ct = default)
     {
         var response = await _http.PostAsync($"api/referrals/{id}/claim", null, ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessWithMessageAsync(response, ct);
         return (await response.Content.ReadFromJsonAsync<ReferralQueueItem>(JsonOptions, ct))!;
     }
 
     public async Task<ReferralQueueItem> CompleteReferralAsync(Guid id, CancellationToken ct = default)
     {
         var response = await _http.PostAsync($"api/referrals/{id}/complete", null, ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessWithMessageAsync(response, ct);
         return (await response.Content.ReadFromJsonAsync<ReferralQueueItem>(JsonOptions, ct))!;
     }
 
@@ -274,21 +274,21 @@ public class RenaissanceApiClient
     public async Task<Triage> CreateTriageAsync(Triage triage, CancellationToken ct = default)
     {
         var response = await _http.PostAsJsonAsync("api/triage", triage, JsonOptions, ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessWithMessageAsync(response, ct);
         return (await response.Content.ReadFromJsonAsync<Triage>(JsonOptions, ct))!;
     }
 
     public async Task<Triage> UpdateTriageAsync(Guid id, Triage triage, CancellationToken ct = default)
     {
         var response = await _http.PutAsJsonAsync($"api/triage/{id}", triage, JsonOptions, ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessWithMessageAsync(response, ct);
         return (await response.Content.ReadFromJsonAsync<Triage>(JsonOptions, ct))!;
     }
 
     public async Task DeleteTriageAsync(Guid id, CancellationToken ct = default)
     {
         var response = await _http.DeleteAsync($"api/triage/{id}", ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessWithMessageAsync(response, ct);
     }
 
     // ----- Consultations -----
@@ -302,14 +302,14 @@ public class RenaissanceApiClient
     public async Task<Consultation> CreateConsultationAsync(Consultation consultation, CancellationToken ct = default)
     {
         var response = await _http.PostAsJsonAsync("api/consultations", consultation, JsonOptions, ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessWithMessageAsync(response, ct);
         return (await response.Content.ReadFromJsonAsync<Consultation>(JsonOptions, ct))!;
     }
 
     public async Task<Consultation> UpdateConsultationAsync(Guid id, Consultation consultation, CancellationToken ct = default)
     {
         var response = await _http.PutAsJsonAsync($"api/consultations/{id}", consultation, JsonOptions, ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessWithMessageAsync(response, ct);
         return (await response.Content.ReadFromJsonAsync<Consultation>(JsonOptions, ct))!;
     }
 
@@ -322,13 +322,48 @@ public class RenaissanceApiClient
             Content = content
         };
         var response = await _http.SendAsync(request, ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessWithMessageAsync(response, ct);
     }
 
     public async Task DeleteConsultationAsync(Guid id, CancellationToken ct = default)
     {
         var response = await _http.DeleteAsync($"api/consultations/{id}", ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessWithMessageAsync(response, ct);
+    }
+
+    // ----- Outreach stock -----
+
+    public Task<List<StockItem>> GetStockLevelsAsync(Guid? patientId = null, CancellationToken ct = default)
+        => GetRequiredAsync<List<StockItem>>(patientId is null ? "api/stock/levels" : $"api/stock/levels?patientId={patientId}", ct);
+
+    public Task<List<StockItem>> GetStockAlertsAsync(CancellationToken ct = default)
+        => GetRequiredAsync<List<StockItem>>("api/stock/alerts", ct);
+
+    public Task<List<StockItem>> GetProgramStockAsync(Guid programId, CancellationToken ct = default)
+        => GetRequiredAsync<List<StockItem>>($"api/stock/programs/{programId}", ct);
+
+    public async Task AddStockItemAsync(Guid programId, SaveStockItemRequest request, CancellationToken ct = default)
+    {
+        var response = await _http.PostAsJsonAsync($"api/stock/programs/{programId}", request, JsonOptions, ct);
+        await EnsureSuccessWithMessageAsync(response, ct);
+    }
+
+    public async Task UpdateStockItemAsync(Guid itemId, SaveStockItemRequest request, CancellationToken ct = default)
+    {
+        var response = await _http.PutAsJsonAsync($"api/stock/items/{itemId}", request, JsonOptions, ct);
+        await EnsureSuccessWithMessageAsync(response, ct);
+    }
+
+    public async Task ReceiveStockAsync(Guid itemId, int quantity, CancellationToken ct = default)
+    {
+        var response = await _http.PostAsJsonAsync($"api/stock/items/{itemId}/receive", new { quantity }, JsonOptions, ct);
+        await EnsureSuccessWithMessageAsync(response, ct);
+    }
+
+    public async Task RemoveStockItemAsync(Guid itemId, CancellationToken ct = default)
+    {
+        var response = await _http.DeleteAsync($"api/stock/items/{itemId}", ct);
+        await EnsureSuccessWithMessageAsync(response, ct);
     }
 
     // ----- Pharmacy -----
@@ -345,20 +380,20 @@ public class RenaissanceApiClient
     public async Task<PharmacyPrescription> CreatePharmacyAsync(PharmacyPrescription prescription, CancellationToken ct = default)
     {
         var response = await _http.PostAsJsonAsync("api/pharmacy", prescription, JsonOptions, ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessWithMessageAsync(response, ct);
         return (await response.Content.ReadFromJsonAsync<PharmacyPrescription>(JsonOptions, ct))!;
     }
 
     public async Task DispensePharmacyAsync(IEnumerable<PharmacyDispenseUpdate> updates, CancellationToken ct = default)
     {
         var response = await _http.PutAsJsonAsync("api/pharmacy/dispense", updates, JsonOptions, ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessWithMessageAsync(response, ct);
     }
 
     public async Task DeletePharmacyAsync(Guid id, CancellationToken ct = default)
     {
         var response = await _http.DeleteAsync($"api/pharmacy/{id}", ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessWithMessageAsync(response, ct);
     }
 
     // ----- Laboratory -----
@@ -372,21 +407,21 @@ public class RenaissanceApiClient
     public async Task<Laboratory> CreateLaboratoryAsync(Laboratory laboratory, CancellationToken ct = default)
     {
         var response = await _http.PostAsJsonAsync("api/laboratory", laboratory, JsonOptions, ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessWithMessageAsync(response, ct);
         return (await response.Content.ReadFromJsonAsync<Laboratory>(JsonOptions, ct))!;
     }
 
     public async Task<Laboratory> UpdateLaboratoryAsync(Guid id, Laboratory laboratory, CancellationToken ct = default)
     {
         var response = await _http.PutAsJsonAsync($"api/laboratory/{id}", laboratory, JsonOptions, ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessWithMessageAsync(response, ct);
         return (await response.Content.ReadFromJsonAsync<Laboratory>(JsonOptions, ct))!;
     }
 
     public async Task DeleteLaboratoryAsync(Guid id, CancellationToken ct = default)
     {
         var response = await _http.DeleteAsync($"api/laboratory/{id}", ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessWithMessageAsync(response, ct);
     }
 
     // ----- Dental -----
@@ -400,21 +435,21 @@ public class RenaissanceApiClient
     public async Task<DentalConsultation> CreateDentalAsync(DentalConsultation dental, CancellationToken ct = default)
     {
         var response = await _http.PostAsJsonAsync("api/dental-consultations", dental, JsonOptions, ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessWithMessageAsync(response, ct);
         return (await response.Content.ReadFromJsonAsync<DentalConsultation>(JsonOptions, ct))!;
     }
 
     public async Task<DentalConsultation> UpdateDentalAsync(Guid id, DentalConsultation dental, CancellationToken ct = default)
     {
         var response = await _http.PutAsJsonAsync($"api/dental-consultations/{id}", dental, JsonOptions, ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessWithMessageAsync(response, ct);
         return (await response.Content.ReadFromJsonAsync<DentalConsultation>(JsonOptions, ct))!;
     }
 
     public async Task DeleteDentalAsync(Guid id, CancellationToken ct = default)
     {
         var response = await _http.DeleteAsync($"api/dental-consultations/{id}", ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessWithMessageAsync(response, ct);
     }
 
     // ----- Ancillary -----
@@ -428,21 +463,21 @@ public class RenaissanceApiClient
     public async Task<Ancillary> CreateAncillaryAsync(Ancillary ancillary, CancellationToken ct = default)
     {
         var response = await _http.PostAsJsonAsync("api/ancillary-services", ancillary, JsonOptions, ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessWithMessageAsync(response, ct);
         return (await response.Content.ReadFromJsonAsync<Ancillary>(JsonOptions, ct))!;
     }
 
     public async Task<Ancillary> UpdateAncillaryAsync(Guid id, Ancillary ancillary, CancellationToken ct = default)
     {
         var response = await _http.PutAsJsonAsync($"api/ancillary-services/{id}", ancillary, JsonOptions, ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessWithMessageAsync(response, ct);
         return (await response.Content.ReadFromJsonAsync<Ancillary>(JsonOptions, ct))!;
     }
 
     public async Task DeleteAncillaryAsync(Guid id, CancellationToken ct = default)
     {
         var response = await _http.DeleteAsync($"api/ancillary-services/{id}", ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessWithMessageAsync(response, ct);
     }
 
     // ----- Optometrists -----
@@ -456,21 +491,21 @@ public class RenaissanceApiClient
     public async Task<Optometrist> CreateOptometristAsync(Optometrist optometrist, CancellationToken ct = default)
     {
         var response = await _http.PostAsJsonAsync("api/optometrists", optometrist, JsonOptions, ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessWithMessageAsync(response, ct);
         return (await response.Content.ReadFromJsonAsync<Optometrist>(JsonOptions, ct))!;
     }
 
     public async Task<Optometrist> UpdateOptometristAsync(Guid id, Optometrist optometrist, CancellationToken ct = default)
     {
         var response = await _http.PutAsJsonAsync($"api/optometrists/{id}", optometrist, JsonOptions, ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessWithMessageAsync(response, ct);
         return (await response.Content.ReadFromJsonAsync<Optometrist>(JsonOptions, ct))!;
     }
 
     public async Task DeleteOptometristAsync(Guid id, CancellationToken ct = default)
     {
         var response = await _http.DeleteAsync($"api/optometrists/{id}", ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessWithMessageAsync(response, ct);
     }
 
     // ----- Ophthalmologists -----
@@ -484,27 +519,31 @@ public class RenaissanceApiClient
     public async Task<Ophthalmologist> CreateOphthalmologistAsync(Ophthalmologist ophthalmologist, CancellationToken ct = default)
     {
         var response = await _http.PostAsJsonAsync("api/ophthalmologists", ophthalmologist, JsonOptions, ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessWithMessageAsync(response, ct);
         return (await response.Content.ReadFromJsonAsync<Ophthalmologist>(JsonOptions, ct))!;
     }
 
     public async Task<Ophthalmologist> UpdateOphthalmologistAsync(Guid id, Ophthalmologist ophthalmologist, CancellationToken ct = default)
     {
         var response = await _http.PutAsJsonAsync($"api/ophthalmologists/{id}", ophthalmologist, JsonOptions, ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessWithMessageAsync(response, ct);
         return (await response.Content.ReadFromJsonAsync<Ophthalmologist>(JsonOptions, ct))!;
     }
 
     public async Task DeleteOphthalmologistAsync(Guid id, CancellationToken ct = default)
     {
         var response = await _http.DeleteAsync($"api/ophthalmologists/{id}", ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessWithMessageAsync(response, ct);
     }
 
     // ----- Backups -----
 
-    public Task<List<BackupInfoDto>> GetBackupsAsync(CancellationToken ct = default)
-        => GetRequiredAsync<List<BackupInfoDto>>("api/backups", ct);
+    public async Task<List<BackupInfoDto>> GetBackupsAsync(CancellationToken ct = default)
+    {
+        var response = await _http.GetAsync("api/backups", ct);
+        await EnsureSuccessWithMessageAsync(response, ct);
+        return await response.Content.ReadFromJsonAsync<List<BackupInfoDto>>(JsonOptions, ct) ?? [];
+    }
 
     public async Task<BackupCreateResultDto> CreateBackupAsync(CancellationToken ct = default)
     {
@@ -517,7 +556,7 @@ public class RenaissanceApiClient
     {
         var encoded = Uri.EscapeDataString(fileName);
         var response = await _http.GetAsync($"api/backups/{encoded}/download", ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessWithMessageAsync(response, ct);
         return await response.Content.ReadAsByteArrayAsync(ct);
     }
 
@@ -744,7 +783,7 @@ public class RenaissanceApiClient
     public async Task<ValidateProgramIdResult> ValidateProgramPatientIdAsync(string code, CancellationToken ct = default)
     {
         var response = await _http.PostAsJsonAsync("api/care-programs/validate-id", new ValidateProgramIdRequest { Code = code }, JsonOptions, ct);
-        response.EnsureSuccessStatusCode();
+        await EnsureSuccessWithMessageAsync(response, ct);
         return (await response.Content.ReadFromJsonAsync<ValidateProgramIdResult>(JsonOptions, ct))!;
     }
 

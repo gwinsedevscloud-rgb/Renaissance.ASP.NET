@@ -35,6 +35,7 @@ public class FieldSyncService : IFieldSyncService
     private readonly IDentalConsultationService _dental;
     private readonly IOptometristService _optometrist;
     private readonly ISecondaryOutreachService _secondary;
+    private readonly IOutreachStockService _stock;
 
     public FieldSyncService(
         IApplicationDbContext db,
@@ -48,8 +49,10 @@ public class FieldSyncService : IFieldSyncService
         IPharmacyService pharmacy,
         IDentalConsultationService dental,
         IOptometristService optometrist,
-        ISecondaryOutreachService secondary)
+        ISecondaryOutreachService secondary,
+        IOutreachStockService stock)
     {
+        _stock = stock;
         _db = db;
         _tenant = tenant;
         _deployment = deployment.Value;
@@ -88,6 +91,7 @@ public class FieldSyncService : IFieldSyncService
             OutreachModuleEnabled = status.OutreachModuleEnabled,
             IsOutreachMode = status.IsOutreachMode,
             ActivePrimaryProgram = status.ActiveProgram,
+            StockLevels = await _stock.GetLevelsAsync(cancellationToken: cancellationToken),
             ActiveSecondaryPrograms = status.ActiveSecondaryPrograms,
             FacilityName = facility ?? "MedReach",
             Catalog = FieldCatalogBuilder.Build()
@@ -109,6 +113,9 @@ public class FieldSyncService : IFieldSyncService
         var deviceId = request.DeviceId.Trim();
         var deviceLabel = request.DeviceLabel;
         await TouchDeviceAsync(deviceId, deviceLabel, actor, pull: false, push: true, requireAuthorized: true, cancellationToken);
+
+        // These items were already handed out in the field, so they are recorded even if stock has since run out.
+        _db.AllowStockShortfall = true;
 
         var result = new FieldSyncPushResultDto { ServerTimeUtc = DateTime.UtcNow };
         var patientMap = new Dictionary<Guid, Guid>();

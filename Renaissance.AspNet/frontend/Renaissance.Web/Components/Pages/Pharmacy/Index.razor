@@ -1,116 +1,117 @@
 @page "/pharmacy"
 @rendermode InteractiveServer
 @inject RenaissanceApiClient Api
+@inject StockStateService Stock
 
 <PageTitle>Pharmacy - MedReach</PageTitle>
 
-<div class="module-page">
-    <PageHeader Title="Pharmacy" Subtitle="Prescribe medications and dispense pending orders" Icon="bi-capsule" IconBgClass="feature-icon-violet" />
+<div class="module-page rx-page">
+    <PageHeader Title="Pharmacy" Subtitle="Find the patient, tap the medicine, give it" Icon="bi-capsule" IconBgClass="feature-icon-violet" />
 
-    <ReferralQueuePanel Module="AppModule.Pharmacy" />
-
-    <PatientQuickSearch CreateHrefPrefix="/pharmacy/create" ActionLabel="Prescribe" />
-
-    @if (_pendingItnCount > 0)
-    {
-        <div class="record-meta mb-2">
-            <span class="module-chip"><i class="bi bi-bag-plus me-1"></i>@_pendingItnCount pending ITN order@(_pendingItnCount == 1 ? "" : "s") in queue</span>
-        </div>
-    }
+    <PatientQuickSearch CreateHrefPrefix="/pharmacy/dispense" ActionLabel="Give medicine" />
 
     @if (_loading)
     {
-        <LoadingState Message="Loading prescriptions..." />
-    }
-    else if (_items.Count == 0)
-    {
-        <EmptyPanel Icon="bi-capsule" Title="No prescriptions yet" Message="Search for a patient above to prescribe medication." />
+        <LoadingState Message="Loading pharmacy..." />
     }
     else
     {
-        <div class="record-meta"><strong>@_items.Count</strong> recent records</div>
-
-        <div class="module-mobile-list d-lg-none">
-            @foreach (var p in _items)
+        <div class="section-card rx-card">
+            <h2 class="rx-step">Waiting for medicine <span class="rx-count">@_waiting.Count</span></h2>
+            @if (_waiting.Count == 0)
             {
-                var isPendingItn = p.DrugCategory == "ITN" && p.Status == DispensationStatus.PENDING;
-                <ModuleMobileCard Patient="Patient(p.PatientId)"
-                                  Primary="@(p.DrugName ?? "—")"
-                                  Secondary="@(string.IsNullOrWhiteSpace(p.Dosage) ? p.Status.ToString() : $"{p.Dosage} · {p.Status}")"
-                                  Date="p.CreatedDate"
-                                  Href="@($"/pharmacy/dispense/{p.PatientId}")"
-                                  Title="Dispense"
-                                  Icon="bi-check2-all"
-                                  Label="Dispense">
-                    @if (isPendingItn)
-                    {
-                        <span class="record-chip mt-1"><i class="bi bi-bag-plus"></i>ITN queue</span>
-                    }
-                </ModuleMobileCard>
+                <p class="text-muted mb-0">Nobody is waiting. Search for a patient above to give medicine.</p>
+            }
+            @foreach (var group in _waiting)
+            {
+                var patient = Patient(group.Key);
+                <a class="rx-waiting" href="/pharmacy/dispense/@group.Key">
+                    <ClientIdentity Patient="patient" />
+                    <span class="rx-waiting-items">
+                        @foreach (var p in group)
+                        {
+                            <span class="record-chip"><i class="bi bi-capsule"></i>@(p.DrugName ?? "Medicine")</span>
+                        }
+                    </span>
+                    <span class="btn btn-primary">Give <i class="bi bi-arrow-right ms-1"></i></span>
+                </a>
             }
         </div>
 
-        <div class="section-card table-card p-0 d-none d-lg-block">
-            <div class="table-responsive">
-                <table class="table table-hover mb-0 module-record-table module-table-pharmacy">
-                    <ModuleRecordColGroup Widths="@(new[] { "24%", "30%", "16%", "16%", "7.25rem" })" />
-                    <thead>
-                        <tr>
-                            <ModuleTableTh Label="Patient" Icon="bi-person" />
-                            <ModuleTableTh Label="Drug" Icon="bi-capsule" />
-                            <ModuleTableTh Label="Status" Icon="bi-check2-circle" />
-                            <ModuleTableTh Label="Recorded" Icon="bi-calendar3" CssClass="d-none d-sm-table-cell" />
-                            <ModuleTableActionTh />
-                        </tr>
-                    </thead>
-                    <tbody>
-                    @foreach (var p in _items)
+        @if (MedicineStock.Count > 0)
+        {
+            <div class="section-card rx-card">
+                <h2 class="rx-step">Stock left</h2>
+                <div class="rx-stock-list">
+                    @foreach (var item in MedicineStock)
                     {
-                        var isPendingItn = p.DrugCategory == "ITN" && p.Status == DispensationStatus.PENDING;
-                        <tr class="@(isPendingItn ? "table-warning-subtle" : null)">
-                            <td><ClientIdentity Patient="Patient(p.PatientId)" /></td>
-                            <td>
-                                <span class="record-field">
-                                    <i class="bi bi-capsule"></i>
-                                    @(p.DrugName ?? "—")
-                                    @if (!string.IsNullOrWhiteSpace(p.Dosage))
-                                    {
-                                        <span class="record-field-muted">@p.Dosage</span>
-                                    }
-                                </span>
-                                @if (isPendingItn)
-                                {
-                                    <span class="record-chip ms-1"><i class="bi bi-bag-plus"></i>ITN queue</span>
-                                }
-                            </td>
-                            <td><StatusBadge Status="p.Status" /></td>
-                            <ModuleRecordDate Value="p.CreatedDate" CssClass="d-none d-sm-table-cell" />
-                            <ModuleTableAction Href="@($"/pharmacy/dispense/{p.PatientId}")" Title="Dispense" Icon="bi-check2-all" Label="Dispense" />
-                        </tr>
+                        <span class="rx-stock-item @(item.IsOut ? "is-out" : item.IsLow ? "is-low" : null)">
+                            <span>@item.Name</span>
+                            <strong>@(item.IsOut ? "Out" : item.QuantityOnHand.ToString())</strong>
+                        </span>
                     }
-                    </tbody>
-                </table>
+                </div>
             </div>
-        </div>
+        }
+
+        <ReferralQueuePanel Module="AppModule.Pharmacy" />
+
+        @if (_recent.Count > 0)
+        {
+            <div class="section-card rx-card">
+                <h2 class="rx-step">Recently given</h2>
+                <ul class="rx-history">
+                    @foreach (var p in _recent)
+                    {
+                        <li>
+                            <span>
+                                <strong>@p.DrugName</strong>
+                                @if (p.QuantityDispensed is > 0)
+                                {
+                                    <span class="text-muted"> × @p.QuantityDispensed</span>
+                                }
+                                <span class="text-muted d-block small">
+                                    @(Patient(p.PatientId) is { } patient ? ClientDisplayHelper.DisplayName(patient) : "—")
+                                </span>
+                            </span>
+                            <a class="btn btn-sm btn-outline-secondary" href="/pharmacy/dispense/@p.PatientId">Open</a>
+                        </li>
+                    }
+                </ul>
+            </div>
+        }
     }
 </div>
 
 @code {
     private bool _loading = true;
-    private int _pendingItnCount;
-    private List<PharmacyPrescription> _items = [];
+    private List<IGrouping<Guid, PharmacyPrescription>> _waiting = [];
+    private List<PharmacyPrescription> _recent = [];
     private Dictionary<Guid, Patient> _patients = [];
+
+    private List<StockItem> MedicineStock => Stock.Levels
+        .Where(i => i.Category is StockCategory.Medicine or StockCategory.Net)
+        .OrderBy(i => i.QuantityOnHand > i.LowStockLevel)
+        .ThenBy(i => i.Name)
+        .ToList();
 
     protected override async Task OnInitializedAsync()
     {
+        await Stock.RefreshAsync();
         var patients = await Api.GetPatientsAsync();
         _patients = patients.ToDictionary(p => p.Id);
         var all = await Api.GetPharmacyPrescriptionsAsync();
-        _pendingItnCount = all.Count(p => p.DrugCategory == "ITN" && p.Status == DispensationStatus.PENDING);
-        _items = all
-            .OrderByDescending(p => p.DrugCategory == "ITN" && p.Status == DispensationStatus.PENDING)
-            .ThenByDescending(p => p.CreatedDate)
-            .Take(50)
+
+        // Longest waiting first.
+        _waiting = all
+            .Where(p => p.Status == DispensationStatus.PENDING)
+            .OrderBy(p => p.CreatedDate)
+            .GroupBy(p => p.PatientId)
+            .ToList();
+        _recent = all
+            .Where(p => p.Status == DispensationStatus.DISPENSED)
+            .OrderByDescending(p => p.UpdatedDate ?? p.CreatedDate)
+            .Take(15)
             .ToList();
         _loading = false;
     }

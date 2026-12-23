@@ -275,6 +275,16 @@ public sealed class FieldApiClient
         return await response.Content.ReadFromJsonAsync<FieldDeviceDto>(JsonOptions.Default, ct);
     }
 
+    public async Task<List<FieldStockDto>?> GetStockLevelsAsync(CancellationToken ct = default)
+    {
+        await EnsureFreshTokenAsync(ct);
+        ApplyAuth();
+        var response = await _http.GetAsync("api/stock/levels", ct);
+        return response.IsSuccessStatusCode
+            ? await response.Content.ReadFromJsonAsync<List<FieldStockDto>>(JsonOptions.Default, ct)
+            : null;
+    }
+
     public async Task<FieldSyncPullDto?> PullAsync(CancellationToken ct = default)
     {
         await EnsureFreshTokenAsync(ct);
@@ -347,6 +357,17 @@ public sealed class OutreachCacheService
         Cached = string.IsNullOrWhiteSpace(json)
             ? null
             : JsonSerializer.Deserialize<FieldSyncPullDto>(json, JsonOptions.Default);
+    }
+
+    public async Task SaveStockAsync(List<FieldStockDto> levels)
+    {
+        if (Cached is null)
+        {
+            return;
+        }
+
+        Cached.StockLevels = levels;
+        await SaveAsync(Cached);
     }
 
     public async Task SaveAsync(FieldSyncPullDto pull)
@@ -792,6 +813,19 @@ public sealed class SyncOrchestrator
                          .Concat(result.Secondaries))
             {
                 await ApplyResultAsync(item);
+            }
+
+            // The sent records are no longer counted from the queue, so take the server's new figures.
+            try
+            {
+                if (await _api.GetStockLevelsAsync(ct) is { } levels)
+                {
+                    await _cache.SaveStockAsync(levels);
+                }
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+            {
+                // The next refresh will bring them.
             }
 
             return (result.AcceptedCount, result.FailedCount,

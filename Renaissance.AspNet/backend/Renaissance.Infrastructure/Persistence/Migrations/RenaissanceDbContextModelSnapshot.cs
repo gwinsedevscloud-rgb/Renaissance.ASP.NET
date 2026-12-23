@@ -835,6 +835,104 @@ namespace Renaissance.Infrastructure.Persistence.Migrations
                     b.ToTable("ren_optometrist", (string)null);
                 });
 
+            modelBuilder.Entity("Renaissance.Domain.Entities.OutreachStockItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("Archived")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid>("CareProgramId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("CreatedDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("GivePerRegistration")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("LowStockLevel")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("QuantityOnHand")
+                        .HasColumnType("int");
+
+                    b.Property<int>("QuantityReceived")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Unit")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("UpdatedDate")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CareProgramId", "Name")
+                        .IsUnique()
+                        .HasFilter("[Archived] = 0");
+
+                    b.ToTable("outreach_stock_item", (string)null);
+                });
+
+            modelBuilder.Entity("Renaissance.Domain.Entities.OutreachStockMovement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Change")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CreatedBy")
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<int>("Shortfall")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("SourceRecordId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("StockItemId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SourceRecordId");
+
+                    b.HasIndex("StockItemId");
+
+                    b.ToTable("outreach_stock_movement", (string)null);
+                });
+
             modelBuilder.Entity("Renaissance.Domain.Entities.Patient", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1199,6 +1297,10 @@ namespace Renaissance.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("ProgramPatientIdId");
 
+                    b.HasIndex("CareProgramId", "RegistrationCode")
+                        .IsUnique()
+                        .HasFilter("[RegistrationCode] IS NOT NULL");
+
                     b.ToTable("secondary_outreach_registration", (string)null);
                 });
 
@@ -1442,6 +1544,28 @@ namespace Renaissance.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Patient");
+                });
+
+            modelBuilder.Entity("Renaissance.Domain.Entities.OutreachStockItem", b =>
+                {
+                    b.HasOne("Renaissance.Domain.Entities.CareProgram", "CareProgram")
+                        .WithMany()
+                        .HasForeignKey("CareProgramId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("CareProgram");
+                });
+
+            modelBuilder.Entity("Renaissance.Domain.Entities.OutreachStockMovement", b =>
+                {
+                    b.HasOne("Renaissance.Domain.Entities.OutreachStockItem", "StockItem")
+                        .WithMany()
+                        .HasForeignKey("StockItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("StockItem");
                 });
 
             modelBuilder.Entity("Renaissance.Domain.Entities.Patient", b =>

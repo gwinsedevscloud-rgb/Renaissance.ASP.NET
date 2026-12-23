@@ -70,6 +70,10 @@
     }
 
     <main class="field-main">
+        @if (Auth.IsAuthenticated)
+        {
+            <MedReach.Field.Components.StockNotice />
+        }
         @Body
     </main>
 

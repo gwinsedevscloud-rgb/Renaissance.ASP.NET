@@ -16,6 +16,12 @@ public class DeploymentOptions
     /// </summary>
     public bool EnableCloudUpload { get; set; }
 
+    /// <summary>
+    /// Letters added to patient numbers issued by this server, so two servers never issue the same one.
+    /// Left empty, a LAN laptop derives its own from the computer name and the online server uses none.
+    /// </summary>
+    public string SiteCode { get; set; } = string.Empty;
+
     /// <summary>Default cloud API base URL for post-trip upload (must end with /).</summary>
     public string CloudApiBaseUrl { get; set; } = "https://medreach.ecews.org/api/";
 }

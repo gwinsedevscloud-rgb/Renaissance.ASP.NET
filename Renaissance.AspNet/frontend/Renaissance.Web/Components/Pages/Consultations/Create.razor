@@ -10,6 +10,10 @@
 else
 {
     <PageHeader Title="New Consultation" Subtitle="Record diagnosis, treatment, and optional referrals" Icon="bi-clipboard2-pulse" IconBgClass="feature-icon-blue" />
+    @if (_saveError is not null)
+    {
+        <div class="alert alert-danger" role="alert"><i class="bi bi-exclamation-octagon me-1"></i>@_saveError</div>
+    }
     <EditForm Model="_vm" OnValidSubmit="SaveAsync" class="form-card">
         <ConsultationForm Model="_vm" />
         <FormActions SaveLabel="Save consultation"
@@ -32,6 +36,7 @@ else
 
 @code {
     [Parameter] public Guid PatientId { get; set; }
+    private string? _saveError;
     private ConsultationFormViewModel _vm = new();
     private Patient? _patient;
     private bool _exists;
@@ -49,24 +54,28 @@ else
     private async Task SaveAsync()
     {
         _saving = true;
+        _saveError = null;
         try
         {
             await PersistAsync();
             Notifications.ShowSuccess(BuildSaveMessage());
             Nav.NavigateTo($"/patient-dashboard/{PatientId}");
         }
+        catch (InvalidOperationException ex) { _saveError = ex.Message; }
         finally { _saving = false; }
     }
 
     private async Task SaveAndReferAsync()
     {
         _saving = true;
+        _saveError = null;
         try
         {
             await PersistAsync();
             Notifications.ShowSuccess("Consultation saved. Select modules to refer the patient to.");
             _showReferral = true;
         }
+        catch (InvalidOperationException ex) { _saveError = ex.Message; }
         finally { _saving = false; }
     }
 

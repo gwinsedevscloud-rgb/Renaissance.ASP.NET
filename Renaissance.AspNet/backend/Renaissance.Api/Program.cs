@@ -254,6 +254,8 @@ app.UseRateLimiter();
 app.UseCors();
 app.UseHttpsRedirection();
 app.UseAuthentication();
+app.UseMiddleware<Renaissance.Api.Middleware.OutreachAccessMiddleware>();
+app.UseMiddleware<Renaissance.Api.Middleware.StockAlertMiddleware>();
 app.UseAuthorization();
 app.MapControllers();
 app.MapHub<ReferralHub>("/hubs/referrals");

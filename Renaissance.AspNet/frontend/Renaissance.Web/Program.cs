@@ -40,6 +40,7 @@ builder.Services.AddScoped<NotificationService>();
 builder.Services.AddScoped<ReferralRealtimeService>();
 builder.Services.AddScoped<HospitalModuleStateService>();
 builder.Services.AddScoped<OutreachStateService>();
+builder.Services.AddScoped<StockStateService>();
 
 var app = builder.Build();
 

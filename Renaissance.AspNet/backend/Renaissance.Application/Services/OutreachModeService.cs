@@ -81,6 +81,7 @@ public class OutreachModeService : IOutreachModeService
         var secondary = enabled ? await GetActiveSecondaryProgramsAsync(cancellationToken) : [];
 
         var flow = PrimaryFlow.ToList();
+        var outreachMode = active is not null;
         if (active is not null)
         {
             foreach (var clinicModule in secondary
@@ -95,10 +96,18 @@ public class OutreachModeService : IOutreachModeService
             }
         }
 
+        // Front-line staff are only offered the outreaches they belong to.
+        if (_tenant.OutreachRestricted)
+        {
+            var mine = _tenant.AssignedProgramIds;
+            active = active is not null && mine.Contains(active.Id) ? active : null;
+            secondary = secondary.Where(p => mine.Contains(p.Id)).ToList();
+        }
+
         return new OutreachStatusDto
         {
             OutreachModuleEnabled = enabled,
-            IsOutreachMode = active is not null,
+            IsOutreachMode = outreachMode,
             ActiveProgram = active,
             ActiveSecondaryPrograms = secondary,
             FlowModules = flow

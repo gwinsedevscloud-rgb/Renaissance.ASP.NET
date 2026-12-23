@@ -31,6 +31,7 @@ public static class DependencyInjection
         services.AddScoped<IOutreachModeService, OutreachModeService>();
         services.AddScoped<ISecondaryOutreachService, SecondaryOutreachService>();
         services.AddScoped<IFieldSyncService, FieldSyncService>();
+        services.AddScoped<IOutreachStockService, OutreachStockService>();
 
         return services;
     }

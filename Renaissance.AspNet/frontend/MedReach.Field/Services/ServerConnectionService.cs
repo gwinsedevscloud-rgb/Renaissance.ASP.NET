@@ -12,6 +12,7 @@ public sealed class ServerConnectionService
 {
     private const string StorageKey = "mr.field.apiBaseUrl";
     private readonly HttpClient _http;
+    private readonly ApiAddressHandler _address;
     private readonly IJSRuntime _js;
     private readonly string _suggestedFromPageHost;
     private readonly string? _pinnedApiBase;
@@ -20,9 +21,10 @@ public sealed class ServerConnectionService
     /// Absolute API URL baked into the build (for example the cloud build). When set, the LAN setup screen is skipped.
     /// Leave null for LAN builds that resolve the laptop host at runtime.
     /// </param>
-    public ServerConnectionService(HttpClient http, IJSRuntime js, string suggestedFromPageHost, string? pinnedApiBase = null)
+    public ServerConnectionService(HttpClient http, ApiAddressHandler address, IJSRuntime js, string suggestedFromPageHost, string? pinnedApiBase = null)
     {
         _http = http;
+        _address = address;
         _js = js;
         _suggestedFromPageHost = suggestedFromPageHost;
         _pinnedApiBase = string.IsNullOrWhiteSpace(pinnedApiBase) ? null : pinnedApiBase.Trim();
@@ -188,10 +190,9 @@ public sealed class ServerConnectionService
     {
         ApiBaseUrl = apiBaseUrl;
         IsConfigured = configured;
-        _http.BaseAddress = new Uri(apiBaseUrl);
-        DisplayHost = _http.BaseAddress.IsDefaultPort
-            ? _http.BaseAddress.Host
-            : $"{_http.BaseAddress.Host}:{_http.BaseAddress.Port}";
+        var target = new Uri(apiBaseUrl);
+        _address.Target = target;
+        DisplayHost = target.IsDefaultPort ? target.Host : $"{target.Host}:{target.Port}";
     }
 
     private static string PreferLanHint(string host)

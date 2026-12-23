@@ -1,100 +1,445 @@
 @page "/pharmacy/dispense/{PatientId:guid}"
+@page "/pharmacy/create/{PatientId:guid}"
 @rendermode InteractiveServer
 @inject RenaissanceApiClient Api
 @inject NavigationManager Nav
 @inject NotificationService Notifications
+@inject StockStateService Stock
 
-<PageTitle>Dispense Drugs - MedReach</PageTitle>
+<PageTitle>Give Medicine - MedReach</PageTitle>
 
-@if (_loading) { <LoadingState /> }
-else if (_vm is null) { <div class="empty-state"><i class="bi bi-exclamation-circle d-block"></i> Patient not found.</div> }
+@if (_loading)
+{
+    <LoadingState />
+}
+else if (_patient is null)
+{
+    <div class="empty-state"><i class="bi bi-exclamation-circle d-block"></i> Patient not found.</div>
+}
 else
 {
-    <PageHeader Title="@($"Dispense — {_vm.ClientNumber}")" Subtitle="Update dispensation status for prescriptions" Icon="bi-capsule" IconBgClass="feature-icon-violet" />
-    <EditForm Model="_vm" OnValidSubmit="SaveAsync" class="form-card">
-        @if (_vm.Items.Count == 0)
-        {
-            <div class="empty-state py-3"><i class="bi bi-inbox d-block"></i> No prescriptions to dispense.</div>
-        }
-        else
-        {
-            @for (var i = 0; i < _vm.Items.Count; i++)
+    <div class="module-page rx-page">
+        <PageHeader Title="Give medicine" Subtitle="@($"{ClientDisplayHelper.DisplayName(_patient)} · {_patient.ClientNumber}")" Icon="bi-capsule" IconBgClass="feature-icon-violet" />
+
+        <div class="section-card rx-card">
+            <h2 class="rx-step"><span>1</span> Tap the medicine</h2>
+            <input class="form-control form-control-lg rx-search"
+                   placeholder="Type to find a medicine…"
+                   aria-label="Find a medicine"
+                   @bind="_search"
+                   @bind:event="oninput" />
+            <div class="rx-tiles">
+                @foreach (var option in VisibleOptions)
+                {
+                    var stock = StockFor(option.Name);
+                    var added = _lines.Any(l => Same(l.Name, option.Name));
+                    <button type="button"
+                            class="rx-tile @(stock is { IsOut: true } ? "is-out" : stock is { IsLow: true } ? "is-low" : null) @(added ? "is-added" : null)"
+                            disabled="@(added || stock is { IsOut: true })"
+                            @onclick="() => AddLine(option)">
+                        <span class="rx-tile-name">@option.Name</span>
+                        @if (stock is null)
+                        {
+                            <span class="rx-tile-sub">@option.Dosage</span>
+                        }
+                        else
+                        {
+                            <span class="stock-pill @(stock.IsOut ? "is-out" : stock.IsLow ? "is-low" : "is-ok")">
+                                @(stock.IsOut ? "Out of stock" : $"{stock.QuantityOnHand} left")
+                            </span>
+                        }
+                    </button>
+                }
+                @if (CanAddTyped)
+                {
+                    <button type="button" class="rx-tile is-new" @onclick="AddTyped">
+                        <span class="rx-tile-name"><i class="bi bi-plus-circle me-1"></i>Add “@_search.Trim()”</span>
+                        <span class="rx-tile-sub">Not on the list</span>
+                    </button>
+                }
+            </div>
+        </div>
+
+        <div class="section-card rx-card">
+            <h2 class="rx-step"><span>2</span> Check and give</h2>
+
+            @if (_lines.Count == 0)
             {
-                var item = _vm.Items[i];
-                var idx = i;
-                <div class="border rounded-3 p-3 mb-3 bg-light">
-                    <div class="d-flex align-items-center gap-2 mb-2">
-                        <i class="bi bi-prescription2 text-primary"></i>
-                        <strong>@item.DrugName</strong>
+                <p class="text-muted mb-0">Nothing selected yet. Tap a medicine above.</p>
+            }
+
+            @foreach (var line in _lines)
+            {
+                var stock = StockFor(line.Name);
+                var max = stock?.QuantityOnHand;
+                <div class="rx-line @(line.Error is not null || stock is { IsOut: true } ? "has-error" : null)" @key="line">
+                    <div class="rx-line-main">
+                        <div class="rx-line-name">
+                            <strong>@line.Name</strong>
+                            <span class="text-muted small d-block">@Instructions(line)</span>
+                            @if (line.Id is not null)
+                            {
+                                <span class="record-chip"><i class="bi bi-prescription2"></i>Prescribed, waiting</span>
+                            }
+                            @if (stock is not null)
+                            {
+                                <span class="stock-pill @(stock.IsOut ? "is-out" : stock.IsLow ? "is-low" : "is-ok")">
+                                    @(stock.IsOut ? "Out of stock" : $"{stock.QuantityOnHand} {stock.Unit} in stock")
+                                </span>
+                            }
+                        </div>
+
+                        <div class="rx-qty" role="group" aria-label="@($"Quantity of {line.Name}")">
+                            <button type="button" aria-label="One less" disabled="@(line.Quantity <= 1)" @onclick="() => line.Quantity--">−</button>
+                            <input type="number" min="1" max="@max" aria-label="Quantity" @bind="line.Quantity" />
+                            <button type="button" aria-label="One more" disabled="@(max is not null && line.Quantity >= max)" @onclick="() => line.Quantity++">+</button>
+                        </div>
+
+                        @if (line.Id is null)
+                        {
+                            <button type="button" class="btn btn-outline-secondary rx-remove" @onclick="() => _lines.Remove(line)">
+                                <i class="bi bi-x-lg"></i> Remove
+                            </button>
+                        }
+                        else
+                        {
+                            <button type="button" class="btn btn-outline-danger rx-remove" disabled="@_saving" @onclick="() => DeclineAsync(line)">
+                                Can't give
+                            </button>
+                        }
                     </div>
-                    <div class="text-muted small mb-2">@item.DrugCategory · @item.Dosage · @item.Frequency · @item.Duration</div>
-                    <div class="row g-2">
-                        <div class="col-md-3">
-                            <label class="form-label">Status</label>
-                            <InputSelect class="form-select" @bind-Value="_vm.Items[idx].Status">
-                                @foreach (var s in Enum.GetValues<DispensationStatus>())
-                                { <option value="@s">@s</option> }
-                            </InputSelect>
+
+                    <details class="rx-more">
+                        <summary>Instructions and note</summary>
+                        <div class="row g-2 mt-1">
+                            <div class="col-md-4"><input class="form-control" placeholder="Dose, e.g. 500 mg" aria-label="Dose" @bind="line.Dosage" disabled="@(line.Id is not null)" /></div>
+                            <div class="col-md-4"><input class="form-control" placeholder="How often" aria-label="How often" @bind="line.Frequency" disabled="@(line.Id is not null)" /></div>
+                            <div class="col-md-4"><input class="form-control" placeholder="For how long" aria-label="For how long" @bind="line.Duration" disabled="@(line.Id is not null)" /></div>
+                            <div class="col-12"><input class="form-control" placeholder="Note (optional)" aria-label="Note" @bind="line.Note" /></div>
                         </div>
-                        <div class="col-md-3">
-                            <label class="form-label">Quantity</label>
-                            <InputNumber class="form-control" @bind-Value="_vm.Items[idx].QuantityDispensed" />
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label">Note</label>
-                            <InputText class="form-control" @bind-Value="_vm.Items[idx].DispensationNote" />
-                        </div>
-                    </div>
+                    </details>
+
+                    @if (line.Error is not null)
+                    {
+                        <div class="rx-line-error" role="alert"><i class="bi bi-exclamation-octagon me-1"></i>@line.Error</div>
+                    }
                 </div>
             }
-            <FormActions SaveLabel="Save Dispensation" SaveIcon="bi-check2-all" CancelHref="@($"/patient-dashboard/{PatientId}")" />
-        }
-        @if (_vm.Items.Count == 0)
+
+            @if (_error is not null)
+            {
+                <div class="alert alert-danger mt-3 mb-0" role="alert">@_error</div>
+            }
+
+            <div class="rx-actions">
+                <button type="button" class="btn btn-primary btn-lg rx-give" disabled="@(_saving || _lines.Count == 0)" @onclick="() => GiveAsync(false)">
+                    <i class="bi bi-check2-circle me-1"></i>
+                    @(_saving ? "Saving…" : _lines.Count == 0 ? "Give medicine" : _lines.Count == 1 ? "Give 1 medicine" : $"Give {_lines.Count} medicines")
+                </button>
+                <button type="button" class="btn btn-outline-primary" disabled="@(_saving || _lines.Count == 0)" @onclick="() => GiveAsync(true)">
+                    Give and refer
+                </button>
+                <button type="button" class="btn btn-outline-secondary" disabled="@(_saving || !_lines.Any(l => l.Id is null))" @onclick="SaveForLaterAsync">
+                    Save for later
+                </button>
+                <a class="btn btn-link" href="/pharmacy">Back to pharmacy</a>
+            </div>
+        </div>
+
+        @if (_history.Count > 0)
         {
-            <a class="btn btn-outline-secondary mt-2" href="/patient-dashboard/@PatientId"><i class="bi bi-arrow-left me-1"></i> Back</a>
+            <div class="section-card rx-card">
+                <h2 class="rx-step">Already recorded</h2>
+                <ul class="rx-history">
+                    @foreach (var p in _history)
+                    {
+                        <li>
+                            <span>
+                                <strong>@p.DrugName</strong>
+                                @if (p.QuantityDispensed is > 0)
+                                {
+                                    <span class="text-muted"> × @p.QuantityDispensed</span>
+                                }
+                            </span>
+                            <span class="stock-pill @(p.Status == DispensationStatus.DISPENSED ? "is-ok" : "is-out")">
+                                @(p.Status == DispensationStatus.DISPENSED ? "Given" : "Not given")
+                            </span>
+                        </li>
+                    }
+                </ul>
+            </div>
         }
-    </EditForm>
+    </div>
+
+    <ReferralPromptModal Visible="_showReferral" PatientId="PatientId" PatientName="@ClientDisplayHelper.DisplayName(_patient)"
+                         SourceModule="AppModule.Pharmacy" SourceRecordId="_savedId" OnSkipped="Finish" OnCompleted="Finish" />
 }
 
 @code {
     [Parameter] public Guid PatientId { get; set; }
-    private PharmacyDispenseViewModel? _vm;
+
+    private sealed record Option(string Category, string Name, string Dosage, string Frequency, string Duration);
+
+    private sealed class Line
+    {
+        public Guid? Id;
+        public string Category = string.Empty;
+        public string Name = string.Empty;
+        public string? Dosage;
+        public string? Frequency;
+        public string? Duration;
+        public string? Note;
+        public int Quantity = 1;
+        public string? Error;
+    }
+
+    private Patient? _patient;
     private bool _loading = true;
+    private bool _saving;
+    private bool _showReferral;
+    private Guid? _savedId;
+    private string _search = string.Empty;
+    private string? _error;
+    private List<StockItem> _stock = [];
+    private List<Option> _options = [];
+    private List<Line> _lines = [];
+    private List<PharmacyPrescription> _history = [];
 
     protected override async Task OnInitializedAsync()
     {
-        var patient = await Api.GetPatientAsync(PatientId);
-        if (patient is not null)
+        _patient = await Api.GetPatientAsync(PatientId);
+        if (_patient is not null)
         {
-            var prescriptions = await Api.GetPharmacyByPatientAsync(PatientId);
-            _vm = new PharmacyDispenseViewModel
-            {
-                PatientId = PatientId,
-                ClientNumber = patient.ClientNumber,
-                Items = prescriptions.Select(p => new PharmacyDispenseItemViewModel
-                {
-                    Id = p.Id, DrugCategory = p.DrugCategory, DrugName = p.DrugName,
-                    Dosage = p.Dosage, Frequency = p.Frequency, Duration = p.Duration,
-                    Status = p.Status, QuantityDispensed = p.QuantityDispensed,
-                    DispensationNote = p.DispensationNote
-                }).ToList()
-            };
+            await LoadStockAsync();
+            await LoadRecordsAsync();
         }
         _loading = false;
     }
 
-    private async Task SaveAsync()
+    private async Task LoadStockAsync()
     {
-        if (_vm is null) return;
-        var updates = _vm.Items.Select(item => new PharmacyDispenseUpdate
+        _stock = await Api.GetStockLevelsAsync(PatientId);
+
+        var formulary = DrugCatalog.Categories
+            .SelectMany(c => DrugCatalog.GetDrugs(c).Select(d => new Option(c, d.Name, d.Dosage, d.Frequency, d.Duration)))
+            .ToList();
+
+        // What the outreach brought comes first; the rest of the formulary follows.
+        var stocked = _stock
+            .Where(s => s.Category is StockCategory.Medicine or StockCategory.Net)
+            .OrderBy(s => s.IsOut)
+            .ThenBy(s => s.Name)
+            .Select(s => formulary.FirstOrDefault(f => Same(f.Name, s.Name)) is { } known
+                ? known with { Name = s.Name }
+                : new Option(s.Category == StockCategory.Net ? "ITN" : "Medicine", s.Name,
+                    s.Category == StockCategory.Net ? "1 net" : string.Empty, string.Empty, string.Empty))
+            .ToList();
+
+        _options = stocked.Concat(formulary.Where(f => !stocked.Any(s => Same(s.Name, f.Name)))).ToList();
+    }
+
+    private async Task LoadRecordsAsync()
+    {
+        var records = await Api.GetPharmacyByPatientAsync(PatientId);
+        _history = records.Where(p => p.Status != DispensationStatus.PENDING).ToList();
+
+        var unsaved = _lines.Where(l => l.Id is null).ToList();
+        var waiting = records.Where(p => p.Status == DispensationStatus.PENDING).Select(p => new Line
         {
-            Id = item.Id, Status = item.Status,
-            QuantityDispensed = item.QuantityDispensed,
-            DispensationNote = item.DispensationNote,
-            Dispensed = item.Status == DispensationStatus.DISPENSED
+            Id = p.Id,
+            Category = p.DrugCategory ?? string.Empty,
+            Name = p.DrugName ?? "Medicine",
+            Dosage = p.Dosage,
+            Frequency = p.Frequency,
+            Duration = p.Duration,
+            Note = p.DispensationNote,
+            Quantity = p.QuantityDispensed is > 0 ? p.QuantityDispensed.Value : 1,
+            Error = _lines.FirstOrDefault(l => l.Id == p.Id)?.Error
         });
-        await Api.DispensePharmacyAsync(updates);
-        Notifications.ShowSuccess("Dispensation updated.");
-        Nav.NavigateTo($"/patient-dashboard/{PatientId}");
+
+        _lines = waiting.Concat(unsaved).ToList();
+    }
+
+    private IEnumerable<Option> VisibleOptions
+    {
+        get
+        {
+            var term = _search.Trim();
+            if (term.Length > 0)
+            {
+                return _options.Where(o => o.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
+                    || o.Category.Contains(term, StringComparison.OrdinalIgnoreCase)).Take(24);
+            }
+
+            // With nothing typed, show what is in the outreach stock; without stock, the start of the formulary.
+            var stocked = _options.Where(o => StockFor(o.Name) is not null).ToList();
+            return stocked.Count > 0 ? stocked : _options.Take(12);
+        }
+    }
+
+    private bool CanAddTyped => _search.Trim().Length > 2 && !_options.Any(o => Same(o.Name, _search.Trim()));
+
+    private StockItem? StockFor(string name) => _stock.FirstOrDefault(s => Same(s.Name, name));
+
+    private static bool Same(string? a, string? b) => string.Equals(a?.Trim(), b?.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    private static string Instructions(Line line)
+        => string.Join(" · ", new[] { line.Dosage, line.Frequency, line.Duration }.Where(v => !string.IsNullOrWhiteSpace(v)));
+
+    private void AddLine(Option option)
+    {
+        _lines.Add(new Line
+        {
+            Category = option.Category,
+            Name = option.Name,
+            Dosage = option.Dosage,
+            Frequency = option.Frequency,
+            Duration = option.Duration
+        });
+        _search = string.Empty;
+    }
+
+    private void AddTyped() => AddLine(new Option("Other", _search.Trim(), string.Empty, string.Empty, string.Empty));
+
+    private PharmacyPrescription ToPrescription(Line line, DispensationStatus status) => new()
+    {
+        Id = Guid.NewGuid(),
+        PatientId = PatientId,
+        DrugCategory = line.Category,
+        DrugName = line.Name,
+        Dosage = line.Dosage,
+        Frequency = line.Frequency,
+        Duration = line.Duration,
+        DispensationNote = line.Note,
+        Status = status,
+        Dispensed = status == DispensationStatus.DISPENSED,
+        QuantityDispensed = line.Quantity
+    };
+
+    private static PharmacyDispenseUpdate ToUpdate(Line line, DispensationStatus status) => new()
+    {
+        Id = line.Id!.Value,
+        Status = status,
+        QuantityDispensed = status == DispensationStatus.DISPENSED ? line.Quantity : null,
+        DispensationNote = line.Note,
+        Dispensed = status == DispensationStatus.DISPENSED
+    };
+
+    // Each medicine is saved on its own so that one that has run out does not hold back the others.
+    private async Task GiveAsync(bool refer)
+    {
+        _error = null;
+        if (_lines.Any(l => l.Quantity < 1))
+        {
+            _error = "Every medicine needs a quantity of at least 1.";
+            return;
+        }
+
+        _saving = true;
+        var given = 0;
+        try
+        {
+            foreach (var line in _lines.ToList())
+            {
+                line.Error = null;
+                try
+                {
+                    if (line.Id is null)
+                    {
+                        var prescription = ToPrescription(line, DispensationStatus.DISPENSED);
+                        await Api.CreatePharmacyAsync(prescription);
+                        _savedId = prescription.Id;
+                    }
+                    else
+                    {
+                        await Api.DispensePharmacyAsync([ToUpdate(line, DispensationStatus.DISPENSED)]);
+                        _savedId = line.Id;
+                    }
+
+                    _lines.Remove(line);
+                    given++;
+                }
+                catch (InvalidOperationException ex)
+                {
+                    line.Error = ex.Message;
+                }
+            }
+
+            await LoadStockAsync();
+            await LoadRecordsAsync();
+            await Stock.RefreshAsync();
+        }
+        finally { _saving = false; }
+
+        if (given > 0)
+        {
+            Notifications.ShowSuccess(given == 1 ? "1 medicine given." : $"{given} medicines given.");
+        }
+
+        if (_lines.Any(l => l.Error is not null))
+        {
+            _error = "Some medicines were not given. See the reason under each one.";
+        }
+        else if (refer && given > 0)
+        {
+            _showReferral = true;
+        }
+        else if (given > 0)
+        {
+            Finish();
+        }
+    }
+
+    private async Task SaveForLaterAsync()
+    {
+        _error = null;
+        _saving = true;
+        try
+        {
+            foreach (var line in _lines.Where(l => l.Id is null).ToList())
+            {
+                try
+                {
+                    await Api.CreatePharmacyAsync(ToPrescription(line, DispensationStatus.PENDING));
+                    _lines.Remove(line);
+                }
+                catch (InvalidOperationException ex)
+                {
+                    line.Error = ex.Message;
+                }
+            }
+
+            await LoadRecordsAsync();
+        }
+        finally { _saving = false; }
+
+        if (_lines.All(l => l.Error is null))
+        {
+            Notifications.ShowSuccess("Saved. The patient is in the waiting list.");
+            Finish();
+        }
+    }
+
+    private async Task DeclineAsync(Line line)
+    {
+        line.Error = null;
+        _saving = true;
+        try
+        {
+            await Api.DispensePharmacyAsync([ToUpdate(line, DispensationStatus.DECLINED)]);
+            _lines.Remove(line);
+            await LoadRecordsAsync();
+        }
+        catch (InvalidOperationException ex)
+        {
+            line.Error = ex.Message;
+        }
+        finally { _saving = false; }
+    }
+
+    private void Finish()
+    {
+        _showReferral = false;
+        Nav.NavigateTo("/pharmacy");
     }
 }

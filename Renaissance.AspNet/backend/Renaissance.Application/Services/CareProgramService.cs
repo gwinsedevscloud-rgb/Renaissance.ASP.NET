@@ -16,12 +16,23 @@ public partial class CareProgramService : ICareProgramService
     private readonly IApplicationDbContext _db;
     private readonly IOutreachModeService _outreach;
     private readonly ITenantContext _tenant;
+    private readonly IClientNumberGenerator _numbers;
 
-    public CareProgramService(IApplicationDbContext db, IOutreachModeService outreach, ITenantContext tenant)
+    public CareProgramService(IApplicationDbContext db, IOutreachModeService outreach, ITenantContext tenant, IClientNumberGenerator numbers)
     {
         _db = db;
         _outreach = outreach;
         _tenant = tenant;
+        _numbers = numbers;
+    }
+
+    /// <summary>
+    /// The signed-in organization's programs. There is no global query filter, so program lookups must start here.
+    /// </summary>
+    private IQueryable<CareProgram> TenantPrograms()
+    {
+        var tenantId = _tenant.RequireTenantId();
+        return _db.CarePrograms.Where(p => !p.Archived && p.TenantId == tenantId);
     }
 
     public async Task<List<CareProgramDto>> GetAllAsync(CancellationToken cancellationToken = default)
@@ -43,8 +54,8 @@ public partial class CareProgramService : ICareProgramService
 
     public async Task<CareProgramDto?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var program = await _db.CarePrograms.AsNoTracking()
-            .FirstOrDefaultAsync(p => p.Id == id && !p.Archived, cancellationToken);
+        var program = await TenantPrograms().AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
 
         return program is null ? null : await ToDtoAsync(program, cancellationToken);
     }
@@ -93,7 +104,7 @@ public partial class CareProgramService : ICareProgramService
     {
         ValidateRequest(request);
 
-        var program = await _db.CarePrograms.FirstOrDefaultAsync(p => p.Id == id && !p.Archived, cancellationToken);
+        var program = await TenantPrograms().FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
         if (program is null)
         {
             return null;
@@ -128,7 +139,7 @@ public partial class CareProgramService : ICareProgramService
 
     public async Task<bool> DeleteAsync(Guid id, string actor, CancellationToken cancellationToken = default)
     {
-        var program = await _db.CarePrograms.FirstOrDefaultAsync(p => p.Id == id && !p.Archived, cancellationToken);
+        var program = await TenantPrograms().FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
         if (program is null)
         {
             return false;
@@ -146,7 +157,7 @@ public partial class CareProgramService : ICareProgramService
 
     public async Task<CareProgramDto?> ActivateAsync(Guid id, string actor, CancellationToken cancellationToken = default)
     {
-        var program = await _db.CarePrograms.FirstOrDefaultAsync(p => p.Id == id && !p.Archived, cancellationToken);
+        var program = await TenantPrograms().FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
         if (program is null)
         {
             return null;
@@ -162,9 +173,8 @@ public partial class CareProgramService : ICareProgramService
             throw new InvalidOperationException("Cannot activate a program that has already ended.");
         }
 
-        var activePrograms = await _db.CarePrograms
-            .Where(p => !p.Archived
-                && p.Status == CareProgramStatus.Active
+        var activePrograms = await TenantPrograms()
+            .Where(p => p.Status == CareProgramStatus.Active
                 && p.Id != id
                 && p.ProgramType == program.ProgramType)
             .ToListAsync(cancellationToken);
@@ -187,7 +197,7 @@ public partial class CareProgramService : ICareProgramService
 
     public async Task<CareProgramDto?> EndAsync(Guid id, string actor, CancellationToken cancellationToken = default)
     {
-        var program = await _db.CarePrograms.FirstOrDefaultAsync(p => p.Id == id && !p.Archived, cancellationToken);
+        var program = await TenantPrograms().FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
         if (program is null)
         {
             return null;
@@ -210,7 +220,7 @@ public partial class CareProgramService : ICareProgramService
             throw new InvalidOperationException($"Count must be between 1 and {MaxQueueTags}.");
         }
 
-        var program = await _db.CarePrograms.FirstOrDefaultAsync(p => p.Id == id && !p.Archived, cancellationToken)
+        var program = await TenantPrograms().FirstOrDefaultAsync(p => p.Id == id, cancellationToken)
             ?? throw new InvalidOperationException("Care program not found.");
 
         if (program.PatientIdMode != PatientIdMode.PreGenerated)
@@ -253,7 +263,7 @@ public partial class CareProgramService : ICareProgramService
             throw new InvalidOperationException($"Queue tags are capped at {MaxQueueTags}.");
         }
 
-        var program = await _db.CarePrograms.FirstOrDefaultAsync(p => p.Id == id && !p.Archived, cancellationToken);
+        var program = await TenantPrograms().FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
         if (program is null)
         {
             return null;
@@ -285,6 +295,11 @@ public partial class CareProgramService : ICareProgramService
         ProgramPatientIdStatus? status,
         CancellationToken cancellationToken = default)
     {
+        if (!await TenantPrograms().AnyAsync(p => p.Id == id, cancellationToken))
+        {
+            return [];
+        }
+
         var query = _db.ProgramPatientIds.AsNoTracking()
             .Where(x => x.CareProgramId == id && !x.Archived);
 
@@ -318,9 +333,10 @@ public partial class CareProgramService : ICareProgramService
             return Invalid("Patient ID code is required.");
         }
 
+        var tenantId = _tenant.RequireTenantId();
         var programIdRow = await _db.ProgramPatientIds.AsNoTracking()
             .Include(x => x.CareProgram)
-            .FirstOrDefaultAsync(x => !x.Archived && x.Code == code, cancellationToken);
+            .FirstOrDefaultAsync(x => !x.Archived && x.Code == code && x.CareProgram!.TenantId == tenantId, cancellationToken);
 
         if (programIdRow is null)
         {
@@ -363,10 +379,11 @@ public partial class CareProgramService : ICareProgramService
             return new ResolveProgramIdResult { Found = false, Message = "Enter the card / patient ID number." };
         }
 
+        var tenantId = _tenant.RequireTenantId();
         var programIdRow = await _db.ProgramPatientIds.AsNoTracking()
             .Include(x => x.CareProgram)
             .Include(x => x.Patient)
-            .FirstOrDefaultAsync(x => !x.Archived && x.Code == code, cancellationToken);
+            .FirstOrDefaultAsync(x => !x.Archived && x.Code == code && x.CareProgram!.TenantId == tenantId, cancellationToken);
 
         if (programIdRow is not null)
         {
@@ -394,7 +411,7 @@ public partial class CareProgramService : ICareProgramService
 
         // Overflow / auto-serial patients: card number is the ClientNumber itself.
         var patient = await _db.Patients.AsNoTracking()
-            .FirstOrDefaultAsync(p => !p.Archived && p.ClientNumber == code, cancellationToken);
+            .FirstOrDefaultAsync(p => !p.Archived && p.TenantId == tenantId && p.ClientNumber == code, cancellationToken);
 
         if (patient is not null)
         {
@@ -417,7 +434,11 @@ public partial class CareProgramService : ICareProgramService
         };
     }
 
-    public async Task<Patient> RegisterPatientAsync(RegisterOutreachPatientRequest request, string actor, CancellationToken cancellationToken = default)
+    public Task<Patient> RegisterPatientAsync(RegisterOutreachPatientRequest request, string actor, CancellationToken cancellationToken = default)
+        // One registration at a time per organization, so simultaneous users never receive the same number or card.
+        => _numbers.WithNumberLockAsync(ct => RegisterLockedAsync(request, actor, ct), cancellationToken);
+
+    private async Task<Patient> RegisterLockedAsync(RegisterOutreachPatientRequest request, string actor, CancellationToken cancellationToken)
     {
         if (!await _outreach.IsOutreachModeAsync(cancellationToken))
         {
@@ -434,14 +455,23 @@ public partial class CareProgramService : ICareProgramService
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new InvalidOperationException("No active primary care program.");
 
-        if (request.CareProgramId.HasValue && request.CareProgramId.Value != activeProgram.Id)
+        if (_tenant.OutreachRestricted && !_tenant.AssignedProgramIds.Contains(activeProgram.Id))
+        {
+            throw new InvalidOperationException(
+                $"You are not part of the outreach '{activeProgram.Name}'. Ask your administrator to add you to it.");
+        }
+
+        var forwardedNumber = NormalizeCode(request.ClientNumber);
+
+        // A field laptop holds its own copy of the outreach under a different id; its number carries the outreach code.
+        var sameOutreachByCode = forwardedNumber.StartsWith($"{activeProgram.OutreachCode}-", StringComparison.OrdinalIgnoreCase);
+        if (request.CareProgramId.HasValue && request.CareProgramId.Value != activeProgram.Id && !sameOutreachByCode)
         {
             throw new InvalidOperationException("Registration must use the active care program.");
         }
 
         string clientNumber;
         ProgramPatientId? reservedId = null;
-        var forwardedNumber = NormalizeCode(request.ClientNumber);
 
         if (!string.IsNullOrWhiteSpace(forwardedNumber))
         {
@@ -491,19 +521,17 @@ public partial class CareProgramService : ICareProgramService
             else
             {
                 // Overflow: no printed card — continue from last assigned serial (past the tag batch).
-                clientNumber = FormatCode(activeProgram.OutreachCode, activeProgram.NextSerialNumber, activeProgram.SerialPadding);
-                activeProgram.NextSerialNumber++;
+                clientNumber = await _numbers.NextForProgramAsync(activeProgram, cancellationToken);
                 AuditHelper.SetUpdated(activeProgram, actor);
             }
         }
         else
         {
-            clientNumber = FormatCode(activeProgram.OutreachCode, activeProgram.NextSerialNumber, activeProgram.SerialPadding);
-            activeProgram.NextSerialNumber++;
+            clientNumber = await _numbers.NextForProgramAsync(activeProgram, cancellationToken);
             AuditHelper.SetUpdated(activeProgram, actor);
         }
 
-        if (await _db.Patients.AnyAsync(p => !p.Archived && p.TenantId == tenantId && p.ClientNumber == clientNumber, cancellationToken))
+        if (await _numbers.IsTakenAsync(clientNumber, reservedId?.Id, cancellationToken))
         {
             throw new InvalidOperationException("Patient ID already exists in the system.");
         }
@@ -542,27 +570,39 @@ public partial class CareProgramService : ICareProgramService
         return patient;
     }
 
-    private async Task<int> GenerateIdsInternalAsync(CareProgram program, int count, string actor, CancellationToken cancellationToken)
+    private Task<int> GenerateIdsInternalAsync(CareProgram program, int count, string actor, CancellationToken cancellationToken)
+        => _numbers.WithNumberLockAsync(ct => GenerateIdsLockedAsync(program, count, actor, ct), cancellationToken);
+
+    private async Task<int> GenerateIdsLockedAsync(CareProgram program, int count, string actor, CancellationToken cancellationToken)
     {
         var maxSerial = await _db.ProgramPatientIds.AsNoTracking()
             .Where(x => x.CareProgramId == program.Id && !x.Archived)
             .Select(x => (int?)x.SerialNumber)
             .MaxAsync(cancellationToken) ?? (program.SerialStartNumber - 1);
 
-        var nextSerial = Math.Max(maxSerial + 1, program.NextSerialNumber);
+        var storedNext = await _db.CarePrograms.AsNoTracking()
+            .Where(p => p.Id == program.Id)
+            .Select(p => p.NextSerialNumber)
+            .FirstAsync(cancellationToken);
+        var serial = Math.Max(maxSerial + 1, storedNext);
         var generated = new List<ProgramPatientId>(count);
 
-        for (var i = 0; i < count; i++)
+        while (generated.Count < count)
         {
-            var serial = nextSerial + i;
-            generated.Add(new ProgramPatientId
+            var code = _numbers.FormatProgramNumber(program, serial);
+            if (!await _numbers.IsTakenAsync(code, null, cancellationToken))
             {
-                Id = Guid.NewGuid(),
-                CareProgramId = program.Id,
-                SerialNumber = serial,
-                Code = FormatCode(program.OutreachCode, serial, program.SerialPadding),
-                Status = ProgramPatientIdStatus.Available
-            });
+                generated.Add(new ProgramPatientId
+                {
+                    Id = Guid.NewGuid(),
+                    CareProgramId = program.Id,
+                    SerialNumber = serial,
+                    Code = code,
+                    Status = ProgramPatientIdStatus.Available
+                });
+            }
+
+            serial++;
         }
 
         foreach (var item in generated)
@@ -570,7 +610,7 @@ public partial class CareProgramService : ICareProgramService
             AuditHelper.SetCreated(item, actor);
         }
 
-        program.NextSerialNumber = nextSerial + count;
+        program.NextSerialNumber = serial;
         AuditHelper.SetUpdated(program, actor);
         _db.ProgramPatientIds.AddRange(generated);
         await _db.SaveChangesAsync(cancellationToken);
@@ -597,10 +637,9 @@ public partial class CareProgramService : ICareProgramService
                 .CountAsync(x => x.CareProgramId == program.Id && !x.Archived && x.Status == ProgramPatientIdStatus.Available, cancellationToken)
             : 0;
 
-        var staff = program.ProgramType == CareProgramType.Secondary
-            ? await _db.CareProgramStaff.AsNoTracking()
+        var staff = await _db.CareProgramStaff.AsNoTracking()
                 .Where(s => s.CareProgramId == program.Id)
-                .Join(_db.Users.AsNoTracking(),
+                .Join(_db.Users.AsNoTracking().Where(u => !u.Archived),
                     s => s.UserId,
                     u => u.Id,
                     (s, u) => new { s, u })
@@ -615,8 +654,7 @@ public partial class CareProgramService : ICareProgramService
                         RoleName = r.Name
                     })
                 .OrderBy(x => x.FullName)
-                .ToListAsync(cancellationToken)
-            : [];
+                .ToListAsync(cancellationToken);
 
         return new CareProgramDto
         {
@@ -704,9 +742,6 @@ public partial class CareProgramService : ICareProgramService
             AuditHelper.SetUpdated(program, actor);
         }
     }
-
-    private static string FormatCode(string outreachCode, int serial, int padding)
-        => $"{outreachCode}-{serial.ToString().PadLeft(padding, '0')}";
 
     private static string NormalizeCode(string? value)
         => (value ?? string.Empty).Trim().ToUpperInvariant();

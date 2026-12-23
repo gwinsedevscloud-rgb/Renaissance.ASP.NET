@@ -1,3 +1,4 @@
+@inject StockStateService Stock
 <div class="checkbox-multiselect @(IsOpen ? "is-open" : null)" @onfocusout="OnFocusOut">
     @if (!string.IsNullOrWhiteSpace(Label))
     {
@@ -22,12 +23,18 @@
             @foreach (var option in Options)
             {
                 var on = IsSelected(option);
+                var isOut = CheckStock && Stock.IsOut(option);
                 <label class="checkbox-multiselect-item @(on ? "is-on" : null)" role="option" aria-selected="@on">
                     <input type="checkbox"
                            class="form-check-input"
                            checked="@on"
+                           disabled="@(isOut && !on)"
                            @onchange="e => OnCheckChanged(option, e.Value)" />
                     <span>@option</span>
+                    @if (isOut)
+                    {
+                        <span class="stock-pill is-out ms-auto">Out of stock</span>
+                    }
                 </label>
             }
         </div>
@@ -68,7 +75,18 @@
     [Parameter]
     public EventCallback<List<string>> SelectedChanged { get; set; }
 
+    /// <summary>Block items the outreach has run out of.</summary>
+    [Parameter] public bool CheckStock { get; set; }
+
     private bool IsOpen { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (CheckStock)
+        {
+            await Stock.RefreshAsync();
+        }
+    }
 
     private string SummaryText =>
         Selected.Count == 0

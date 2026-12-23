@@ -3,6 +3,7 @@
 (function () {
     'use strict';
 
+    var AUTO_START_SIGNINS = 5;
     var config = null;
     var run = null;
     var ui = {};
@@ -26,7 +27,8 @@
         compass: '<circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
         screen: '<rect x="3" y="4" width="18" height="14" rx="3"/><path d="M3 9h18M8 21h8"/>',
         route: '<circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H15a3 3 0 000-6H9a3 3 0 010-6h6.5"/>',
-        close: '<path d="M6 6l12 12M18 6L6 18"/>'
+        close: '<path d="M6 6l12 12M18 6L6 18"/>',
+        star: '<path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/>'
     };
 
     function icon(name, cls) {
@@ -320,6 +322,119 @@
         return node;
     }
 
+    // Draws a few seconds of fireworks on a canvas. Returns a function that stops them.
+    function fireworks(canvas) {
+        var ctx = canvas.getContext('2d');
+        if (!ctx || window.matchMedia('(prefers-reduced-motion: reduce)').matches) { return function () { }; }
+
+        var colors = ['#f5c46b', '#3ddc84', '#ff6b6b', '#4dabf7', '#ffffff', '#c4a1ff'];
+        var sparks = [];
+        var started = 0;
+        var last = 0;
+        var nextBurst = 0;
+        var frame = 0;
+
+        function burst() {
+            var x = canvas.width * (0.12 + Math.random() * 0.76);
+            var y = canvas.height * (0.1 + Math.random() * 0.5);
+            var color = colors[Math.floor(Math.random() * colors.length)];
+            for (var i = 0; i < 70; i++) {
+                var angle = Math.random() * Math.PI * 2;
+                var speed = 1 + Math.random() * 5;
+                sparks.push({
+                    x: x, y: y, color: i % 6 ? color : '#ffffff',
+                    vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+                    life: 1, size: 1.4 + Math.random() * 1.8
+                });
+            }
+        }
+
+        function draw(time) {
+            if (!started) { started = last = time; burst(); burst(); }
+            // Scale by elapsed time so fast screens do not run the show at double speed.
+            var step = Math.min((time - last) / 16.7, 3);
+            last = time;
+            if (canvas.width !== window.innerWidth || canvas.height !== window.innerHeight) {
+                canvas.width = window.innerWidth;
+                canvas.height = window.innerHeight;
+            }
+            var launching = time - started < 6000;
+            if (launching && time > nextBurst) { burst(); nextBurst = time + 420; }
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            sparks = sparks.filter(function (s) {
+                var drag = Math.pow(0.975, step);
+                s.vx *= drag;
+                s.vy = s.vy * drag + 0.05 * step;
+                s.x += s.vx * step;
+                s.y += s.vy * step;
+                s.life -= 0.012 * step;
+                if (s.life <= 0) { return false; }
+                ctx.globalAlpha = s.life;
+                ctx.fillStyle = s.color;
+                ctx.beginPath();
+                ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+                ctx.fill();
+                return true;
+            });
+            ctx.globalAlpha = 1;
+            if (launching || sparks.length) { frame = window.requestAnimationFrame(draw); }
+        }
+
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        frame = window.requestAnimationFrame(draw);
+        return function () { window.cancelAnimationFrame(frame); };
+    }
+
+    // Shown once, on a user's first sign-in on this device, before the tour.
+    function openWelcome() {
+        stop();
+        closeChooser();
+
+        var box = el('div', 'mr-tour-welcome');
+        box.setAttribute('role', 'dialog');
+        box.setAttribute('aria-modal', 'true');
+        box.setAttribute('aria-labelledby', 'mr-tour-welcome-title');
+        var canvas = el('canvas', 'mr-tour-fireworks');
+        canvas.setAttribute('aria-hidden', 'true');
+
+        var card = el('div', 'mr-tour-welcome-card');
+        var head = el('div', 'mr-tour-welcome-head');
+        head.append(icon('star', 'mr-tour-welcome-badge'));
+        var title = el('h2', 'mr-tour-welcome-title', 'Congratulations!');
+        title.id = 'mr-tour-welcome-title';
+        var go = button('mr-tour-btn is-primary', 'Start the tour', function () {
+            closeWelcome();
+            start(config.appTour);
+        });
+        card.append(
+            head,
+            title,
+            el('p', 'mr-tour-welcome-lead', 'Welcome to MedReach'),
+            el('p', 'mr-tour-welcome-text', 'Your first sign-in is complete. Take a short tour to see where everything is.'),
+            go,
+            button('mr-tour-btn is-link', 'Maybe later', closeWelcome));
+        box.append(card, canvas);
+        document.body.append(box);
+
+        ui.welcome = { node: box, stopFireworks: fireworks(canvas) };
+        document.addEventListener('keydown', onWelcomeKey);
+        go.focus({ preventScroll: true });
+    }
+
+    function onWelcomeKey(e) {
+        if (e.key === 'Escape') { closeWelcome(); }
+    }
+
+    function closeWelcome() {
+        if (!ui.welcome) { return; }
+        ui.welcome.stopFireworks();
+        ui.welcome.node.remove();
+        ui.welcome = null;
+        document.removeEventListener('keydown', onWelcomeKey);
+    }
+
     // Keeps the Guide button present (Blazor can re-render around it) and follows navigation.
     function tick() {
         if (!document.body) { return; }
@@ -335,27 +450,64 @@
             else if (!ui.fab.isConnected) { document.body.append(ui.fab); }
         }
 
+        if (ui.welcome) {
+            if (route() !== '') { closeWelcome(); }
+            return;
+        }
+
         if (run) {
             if (route() !== run.path) { stop(); }
             else { place(); }
             return;
         }
 
+        noteSignIn();
         if (route() !== '' || !document.querySelector(config.signedIn) || !find(config.homeReady)) { return; }
 
+        var signedInAs = pendingSignIn();
         if (store(config.key + '.resume') === '1') {
             store(config.key + '.resume', '0');
             start(config.appTour);
-        } else if (!store(config.key + '.seen')) {
-            store(config.key + '.seen', '1');   // offered automatically once per browser
-            start(config.appTour);
+        } else if (signedInAs !== null) {
+            // Start by itself for each user's first few sign-ins on this device.
+            var countKey = config.key + '.signins.' + signedInAs;
+            var count = Number(store(countKey)) || 0;
+            if (count < AUTO_START_SIGNINS) {
+                store(countKey, String(count + 1));
+                if (count === 0) { openWelcome(); }
+                else { start(config.appTour); }
+            }
         }
+    }
+
+    // Remember who is using the sign-in form, so reaching Home afterwards counts as a sign-in.
+    // A page refresh restores the session without showing the form, so it is not counted.
+    function noteSignIn() {
+        if (route() !== 'login') { return; }
+        var org = document.querySelector('#org');
+        var user = document.querySelector('#username');
+        if (!user || !user.value.trim()) { return; }
+        try {
+            window.sessionStorage.setItem(config.key + '.signingIn',
+                ((org ? org.value.trim() : '') + '|' + user.value.trim()).toLowerCase());
+        } catch (e) { /* storage blocked: the Guide button still works */ }
+    }
+
+    function pendingSignIn() {
+        try {
+            var key = config.key + '.signingIn';
+            var value = window.sessionStorage.getItem(key);
+            window.sessionStorage.removeItem(key);
+            return value;
+        } catch (e) { return null; }
     }
 
     window.medreachTour = {
         init: function (options) {
             config = options;
             window.setInterval(tick, 250);
+            document.addEventListener('input', noteSignIn, true);
+            document.addEventListener('change', noteSignIn, true);
             window.addEventListener('resize', function () {
                 // Rotating a tablet can push the highlighted item off screen: bring it back.
                 if (run && run.target) { run.target.scrollIntoView({ block: 'center' }); }

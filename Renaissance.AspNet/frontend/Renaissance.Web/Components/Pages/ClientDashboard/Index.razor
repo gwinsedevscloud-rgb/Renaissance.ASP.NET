@@ -91,8 +91,7 @@ else
                 @if (Auth.HasModule(AppModule.Consultations)) { <ActionChip Href="@($"/consultations/create/{patientId}")" Icon="bi-clipboard2-pulse" Label="Consultation" CssClass="pd-chip pd-chip-consult" /> }
                 @if (Auth.HasModule(AppModule.Pharmacy))
                 {
-                    <ActionChip Href="@($"/pharmacy/create/{patientId}")" Icon="bi-prescription2" Label="Prescribe" CssClass="pd-chip pd-chip-pharmacy" />
-                    <ActionChip Href="@($"/pharmacy/dispense/{patientId}")" Icon="bi-capsule" Label="Dispense" CssClass="pd-chip pd-chip-pharmacy pd-chip-outline" />
+                    <ActionChip Href="@($"/pharmacy/dispense/{patientId}")" Icon="bi-capsule" Label="Give medicine" CssClass="pd-chip pd-chip-pharmacy" />
                 }
                 @if (Auth.HasModule(AppModule.Laboratory)) { <ActionChip Href="@($"/laboratory/create/{patientId}")" Icon="bi-droplet-half" Label="Laboratory" CssClass="pd-chip pd-chip-lab" /> }
                 @if (Auth.HasModule(AppModule.Dental)) { <ActionChip Href="@($"/dental/create/{patientId}")" Icon="bi-emoji-smile" Label="Dental" CssClass="pd-chip pd-chip-dental" /> }

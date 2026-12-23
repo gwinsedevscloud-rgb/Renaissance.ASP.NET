@@ -1,4 +1,5 @@
 @using Renaissance.Web.ViewModels
+@inject StockStateService Stock
 
 <FormSection Title="Clinical Assessment" Icon="bi-clipboard2-pulse">
     <div class="row g-3">
@@ -45,10 +46,18 @@
             </div>
             <div class="checkbox-card flex-fill consultation-flag-card">
                 <div class="form-check">
-                    <InputCheckbox class="form-check-input" @bind-Value="Model.ItnDispense" />
+                    <InputCheckbox class="form-check-input" @bind-Value="Model.ItnDispense" disabled="@(NetsOut && !Model.ItnDispense)" />
                     <label class="form-check-label"><i class="bi bi-bag-check me-1"></i> ITN Dispensed</label>
                 </div>
                 <small class="consultation-flag-hint">Marks the ITN pharmacy task as dispensed and clears the pharmacy referral.</small>
+                @if (NetsOut)
+                {
+                    <span class="stock-pill is-out">Nets are out of stock</span>
+                }
+                else if (Stock.Net is { IsLow: true } net)
+                {
+                    <span class="stock-pill is-low">Only @net.QuantityOnHand nets left</span>
+                }
             </div>
         </div>
         <div class="col-12">
@@ -63,6 +72,10 @@
 @code {
     [Parameter, EditorRequired]
     public ConsultationFormViewModel Model { get; set; } = null!;
+
+    private bool NetsOut => Stock.Net is { IsOut: true };
+
+    protected override async Task OnInitializedAsync() => await Stock.RefreshAsync();
 
     private bool HasReferralContent =>
         Model.ItnOrder

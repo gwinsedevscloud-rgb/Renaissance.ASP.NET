@@ -6,6 +6,7 @@
 @inject OutreachCacheService Cache
 @inject FieldQueueService Queue
 @inject NotificationService Notifications
+@inject FieldStockService Stock
 
 <PageTitle>Dental - MedReach</PageTitle>
 
@@ -137,8 +138,9 @@
                                 <label class="field-multiselect-item">
                                     <InputCheckbox class="form-check-input me-2"
                                                    checked="@_items.Contains(i)"
+                                             disabled="@(Stock.IsOut(i) && !_items.Contains(i))"
                                                    @onchange="e => Toggle(_items, i, e.Value)" />
-                                    @i
+                                    @i@(Stock.Note(i))
                                 </label>
                             }
                         </div>
@@ -236,7 +238,11 @@
             return;
         }
 
-        if (Auth.IsAuthenticated) _patients = await Queue.GetLocalPatientsAsync();
+        if (Auth.IsAuthenticated)
+        {
+            _patients = await Queue.GetLocalPatientsAsync();
+            await Stock.LoadAsync();
+        }
     }
 
     private void OnPatient((Guid? ClientId, Guid? ServerId, string DisplayName) args)
@@ -314,6 +320,7 @@
             _form.ClientPatientRecordId = null;
             _form.ServerPatientId = null;
             _form.Referred = false;
+            await Stock.LoadAsync(fetch: false);
         }
         catch (Exception ex)
         {

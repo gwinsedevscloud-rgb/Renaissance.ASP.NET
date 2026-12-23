@@ -13,12 +13,23 @@ public class SecondaryOutreachService : ISecondaryOutreachService
     private readonly IApplicationDbContext _db;
     private readonly IUserModuleAccessService _modules;
     private readonly ITenantContext _tenant;
+    private readonly IClientNumberGenerator _numbers;
 
-    public SecondaryOutreachService(IApplicationDbContext db, IUserModuleAccessService modules, ITenantContext tenant)
+    public SecondaryOutreachService(IApplicationDbContext db, IUserModuleAccessService modules, ITenantContext tenant, IClientNumberGenerator numbers)
     {
         _db = db;
         _modules = modules;
         _tenant = tenant;
+        _numbers = numbers;
+    }
+
+    /// <summary>
+    /// The signed-in organization's programs. There is no global query filter, so program lookups must start here.
+    /// </summary>
+    private IQueryable<CareProgram> TenantPrograms()
+    {
+        var tenantId = _tenant.RequireTenantId();
+        return _db.CarePrograms.Where(p => !p.Archived && p.TenantId == tenantId);
     }
 
     public async Task<List<CareProgramSummaryDto>> GetAccessibleProgramsAsync(
@@ -59,9 +70,11 @@ public class SecondaryOutreachService : ISecondaryOutreachService
         var result = new List<CareProgramSummaryDto>();
         foreach (var program in programs)
         {
+            // Front-line staff only get the outreaches they were added to.
             var allowed = assignedSet.Contains(program.Id)
-                || (program.LinkedClinicalModule.HasValue && moduleSet.Contains(program.LinkedClinicalModule.Value))
-                || (!program.LinkedClinicalModule.HasValue && hasSecondary);
+                || (!_tenant.OutreachRestricted
+                    && ((program.LinkedClinicalModule.HasValue && moduleSet.Contains(program.LinkedClinicalModule.Value))
+                        || (!program.LinkedClinicalModule.HasValue && hasSecondary)));
 
             if (!allowed)
             {
@@ -78,8 +91,8 @@ public class SecondaryOutreachService : ISecondaryOutreachService
         Guid programId,
         CancellationToken cancellationToken = default)
     {
-        var program = await _db.CarePrograms.AsNoTracking()
-            .FirstOrDefaultAsync(p => p.Id == programId && !p.Archived, cancellationToken);
+        var program = await TenantPrograms().AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Id == programId, cancellationToken);
 
         if (program is null)
         {
@@ -113,8 +126,8 @@ public class SecondaryOutreachService : ISecondaryOutreachService
         bool isSystemAdmin,
         CancellationToken cancellationToken = default)
     {
-        var program = await _db.CarePrograms.AsNoTracking()
-            .FirstOrDefaultAsync(p => p.Id == programId && !p.Archived, cancellationToken)
+        var program = await TenantPrograms().AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Id == programId, cancellationToken)
             ?? throw new InvalidOperationException("Care program not found.");
 
         if (program.ProgramType != CareProgramType.Secondary)
@@ -205,16 +218,39 @@ public class SecondaryOutreachService : ISecondaryOutreachService
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<SecondaryOutreachRegistrationDto> RegisterAsync(
+    public Task<SecondaryOutreachRegistrationDto> RegisterAsync(
         RegisterSecondaryOutreachRequest request,
         Guid userId,
         bool isSystemAdmin,
         string actor,
         CancellationToken cancellationToken = default)
+        // One registration at a time per organization, so simultaneous users never receive the same number.
+        => _numbers.WithNumberLockAsync(ct => RegisterLockedAsync(request, userId, isSystemAdmin, actor, ct), cancellationToken);
+
+    private async Task<SecondaryOutreachRegistrationDto> RegisterLockedAsync(
+        RegisterSecondaryOutreachRequest request,
+        Guid userId,
+        bool isSystemAdmin,
+        string actor,
+        CancellationToken cancellationToken)
     {
-        var program = await _db.CarePrograms
-            .FirstOrDefaultAsync(p => p.Id == request.CareProgramId && !p.Archived, cancellationToken)
-            ?? throw new InvalidOperationException("Care program not found.");
+        var forwardedCode = (request.RegistrationCode ?? string.Empty).Trim().ToUpperInvariant();
+        var program = await TenantPrograms()
+            .FirstOrDefaultAsync(p => p.Id == request.CareProgramId, cancellationToken);
+
+        // A field laptop holds its own copy of the outreach under a different id; its number carries the outreach code.
+        if (program is null && forwardedCode.Length > 0)
+        {
+            var active = await TenantPrograms()
+                .Where(p => p.ProgramType == CareProgramType.Secondary && p.Status == CareProgramStatus.Active)
+                .ToListAsync(cancellationToken);
+            program = active.FirstOrDefault(p => forwardedCode.StartsWith($"{p.OutreachCode}-", StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (program is null)
+        {
+            throw new InvalidOperationException("Care program not found.");
+        }
 
         if (program.ProgramType != CareProgramType.Secondary)
         {
@@ -251,7 +287,6 @@ public class SecondaryOutreachService : ISecondaryOutreachService
 
         string? registrationCode = null;
         ProgramPatientId? reservedId = null;
-        var forwardedCode = (request.RegistrationCode ?? string.Empty).Trim().ToUpperInvariant();
 
         if (!string.IsNullOrWhiteSpace(forwardedCode))
         {
@@ -297,16 +332,19 @@ public class SecondaryOutreachService : ISecondaryOutreachService
             else
             {
                 // Overflow past printed tags — continue from last serial.
-                registrationCode = $"{program.OutreachCode}-{program.NextSerialNumber.ToString().PadLeft(program.SerialPadding, '0')}";
-                program.NextSerialNumber++;
+                registrationCode = await _numbers.NextForProgramAsync(program, cancellationToken);
                 AuditHelper.SetUpdated(program, actor);
             }
         }
         else
         {
-            registrationCode = $"{program.OutreachCode}-{program.NextSerialNumber.ToString().PadLeft(program.SerialPadding, '0')}";
-            program.NextSerialNumber++;
+            registrationCode = await _numbers.NextForProgramAsync(program, cancellationToken);
             AuditHelper.SetUpdated(program, actor);
+        }
+
+        if (await _numbers.IsTakenAsync(registrationCode!, reservedId?.Id, cancellationToken))
+        {
+            throw new InvalidOperationException($"Client ID {registrationCode} is already registered.");
         }
 
         var registration = new SecondaryOutreachRegistration
@@ -352,6 +390,11 @@ public class SecondaryOutreachService : ISecondaryOutreachService
 
     public async Task<List<CareProgramStaffMemberDto>> GetStaffAsync(Guid programId, CancellationToken cancellationToken = default)
     {
+        if (!await TenantPrograms().AnyAsync(p => p.Id == programId, cancellationToken))
+        {
+            return [];
+        }
+
         return await _db.CareProgramStaff.AsNoTracking()
             .Where(s => s.CareProgramId == programId)
             .Join(_db.Users.AsNoTracking().Where(u => !u.Archived),
@@ -378,14 +421,9 @@ public class SecondaryOutreachService : ISecondaryOutreachService
         string actor,
         CancellationToken cancellationToken = default)
     {
-        var program = await _db.CarePrograms
-            .FirstOrDefaultAsync(p => p.Id == programId && !p.Archived, cancellationToken)
+        var program = await TenantPrograms()
+            .FirstOrDefaultAsync(p => p.Id == programId, cancellationToken)
             ?? throw new InvalidOperationException("Care program not found.");
-
-        if (program.ProgramType != CareProgramType.Secondary)
-        {
-            throw new InvalidOperationException("Staff assignment applies to secondary outreach programs only.");
-        }
 
         var existing = await _db.CareProgramStaff
             .Where(s => s.CareProgramId == programId)
@@ -397,7 +435,7 @@ public class SecondaryOutreachService : ISecondaryOutreachService
         if (userIds.Count > 0)
         {
             var validUsers = await _db.Users.AsNoTracking()
-                .Where(u => !u.Archived && u.IsActive && userIds.Contains(u.Id))
+                .Where(u => !u.Archived && u.IsActive && u.TenantId == program.TenantId && userIds.Contains(u.Id))
                 .Select(u => u.Id)
                 .ToListAsync(cancellationToken);
 
@@ -419,8 +457,8 @@ public class SecondaryOutreachService : ISecondaryOutreachService
         Guid programId,
         CancellationToken cancellationToken = default)
     {
-        var program = await _db.CarePrograms.AsNoTracking()
-            .FirstOrDefaultAsync(p => p.Id == programId && !p.Archived, cancellationToken);
+        var program = await TenantPrograms().AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Id == programId, cancellationToken);
 
         return program is null ? null : await BuildDashboardAsync(program, cancellationToken);
     }
@@ -428,8 +466,10 @@ public class SecondaryOutreachService : ISecondaryOutreachService
     public async Task<List<OutreachStakeholdersDashboardDto>> GetAllOutreachDashboardsAsync(
         CancellationToken cancellationToken = default)
     {
+        // A platform admin has no organization, so this matches nothing for them.
+        var tenantId = _tenant.TenantId;
         var programs = await _db.CarePrograms.AsNoTracking()
-            .Where(p => !p.Archived && p.Status == CareProgramStatus.Active)
+            .Where(p => !p.Archived && p.TenantId == tenantId && p.Status == CareProgramStatus.Active)
             .OrderBy(p => p.ProgramType)
             .ThenBy(p => p.Name)
             .ToListAsync(cancellationToken);
@@ -575,6 +615,11 @@ public class SecondaryOutreachService : ISecondaryOutreachService
             return;
         }
 
+        if (_tenant.OutreachRestricted)
+        {
+            throw new InvalidOperationException("You are not part of this outreach.");
+        }
+
         if (program.LinkedClinicalModule.HasValue
             && await _modules.HasModuleAccessAsync(userId, program.LinkedClinicalModule.Value, cancellationToken))
         {
@@ -596,7 +641,8 @@ public class SecondaryOutreachService : ISecondaryOutreachService
         bool isSystemAdmin,
         CancellationToken cancellationToken)
     {
-        if (isSystemAdmin)
+        // Company administrators work across all of their outreaches, as they do for primary registration.
+        if (isSystemAdmin || await _modules.HasModuleAccessAsync(userId, AppModule.Administration, cancellationToken))
         {
             return;
         }
@@ -606,7 +652,7 @@ public class SecondaryOutreachService : ISecondaryOutreachService
 
         if (!assigned)
         {
-            throw new InvalidOperationException("You are not assigned to this secondary outreach.");
+            throw new InvalidOperationException("You are not part of this outreach.");
         }
     }
 

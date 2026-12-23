@@ -12,6 +12,8 @@ public class FieldSyncPullDto
     public List<CareProgramSummaryDto> ActiveSecondaryPrograms { get; set; } = [];
     public string FacilityName { get; set; } = string.Empty;
     public FieldCatalogDto Catalog { get; set; } = new();
+    /// <summary>Stock as of this download, so a tablet can warn and block while offline.</summary>
+    public List<StockItemDto> StockLevels { get; set; } = [];
 }
 
 public class FieldCatalogDto

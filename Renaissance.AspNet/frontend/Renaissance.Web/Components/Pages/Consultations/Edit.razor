@@ -11,6 +11,10 @@ else if (_vm is null) { <div class="empty-state"><i class="bi bi-exclamation-cir
 else
 {
     <PageHeader Title="Edit Consultation" Icon="bi-clipboard2-pulse" IconBgClass="feature-icon-blue" />
+    @if (_saveError is not null)
+    {
+        <div class="alert alert-danger" role="alert"><i class="bi bi-exclamation-octagon me-1"></i>@_saveError</div>
+    }
     <EditForm Model="_vm" OnValidSubmit="SaveAsync" class="form-card">
         <ConsultationForm Model="_vm" />
         <FormActions SaveLabel="Update consultation"
@@ -33,6 +37,7 @@ else
 
 @code {
     [Parameter] public Guid Id { get; set; }
+    private string? _saveError;
     private ConsultationFormViewModel? _vm;
     private string? _patientName;
     private bool _loading = true;
@@ -54,6 +59,7 @@ else
     private async Task SaveAsync()
     {
         if (_vm is null) return;
+        _saveError = null;
         _saving = true;
         var entity = Map(_vm);
         entity.Id = Id;
@@ -63,6 +69,7 @@ else
             Notifications.ShowSuccess(BuildSaveMessage());
             Nav.NavigateTo($"/patient-dashboard/{_vm.PatientId}");
         }
+        catch (InvalidOperationException ex) { _saveError = ex.Message; }
         finally { _saving = false; }
     }
 

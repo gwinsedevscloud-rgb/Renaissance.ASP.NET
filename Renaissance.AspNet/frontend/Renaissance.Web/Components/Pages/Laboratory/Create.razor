@@ -11,6 +11,10 @@ else
 {
     <PageHeader Title="New Laboratory Record" Icon="bi-droplet-half" IconBgClass="feature-icon-blue"
                 Subtitle="Choose up to two tests and enter results" />
+    @if (_saveError is not null)
+    {
+        <div class="alert alert-danger" role="alert"><i class="bi bi-exclamation-octagon me-1"></i>@_saveError</div>
+    }
     <EditForm Model="_formAnchor" OnValidSubmit="SaveAsync" class="form-card">
         <LabForm @ref="_labForm" DualTests="true" />
         <FormActions SaveLabel="Save record"
@@ -32,6 +36,7 @@ else
 
 @code {
     [Parameter] public Guid PatientId { get; set; }
+    private string? _saveError;
     private Patient? _patient;
     private bool _exists;
     private bool _saving;
@@ -51,24 +56,28 @@ else
     private async Task SaveAsync()
     {
         _saving = true;
+        _saveError = null;
         try
         {
             if (!await PersistAsync()) return;
             Notifications.ShowSuccess("Laboratory record(s) saved.");
             Nav.NavigateTo($"/patient-dashboard/{PatientId}");
         }
+        catch (InvalidOperationException ex) { _saveError = ex.Message; }
         finally { _saving = false; }
     }
 
     private async Task SaveAndReferAsync()
     {
         _saving = true;
+        _saveError = null;
         try
         {
             if (!await PersistAsync()) return;
             Notifications.ShowSuccess("Laboratory record(s) saved. Select modules to refer the patient to.");
             _showReferral = true;
         }
+        catch (InvalidOperationException ex) { _saveError = ex.Message; }
         finally { _saving = false; }
     }
 

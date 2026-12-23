@@ -57,6 +57,11 @@ public class ConsultationService : IConsultationService
             consultation.Id = Guid.NewGuid();
         }
 
+        if (consultation.ItnDispense == true)
+        {
+            await EnsureNetInStockAsync(consultation.PatientId, cancellationToken);
+        }
+
         NormalizeLists(consultation);
         AuditHelper.SetCreated(consultation);
         _db.Consultations.Add(consultation);
@@ -112,6 +117,10 @@ public class ConsultationService : IConsultationService
 
         var wasItnOrder = consultation.ItnOrder == true;
         var wasItnDispense = consultation.ItnDispense == true;
+        if (incoming.ItnDispense == true && !wasItnDispense)
+        {
+            await EnsureNetInStockAsync(incoming.PatientId, cancellationToken);
+        }
 
         consultation.PatientId = incoming.PatientId;
         consultation.Diagnoses = incoming.Diagnoses ?? new List<string>();
@@ -138,6 +147,11 @@ public class ConsultationService : IConsultationService
         }
 
         var wasItnDispense = consultation.ItnDispense == true;
+        if (itnDispense && !wasItnDispense)
+        {
+            await EnsureNetInStockAsync(consultation.PatientId, cancellationToken);
+        }
+
         consultation.ItnDispense = itnDispense;
         if (itnDispense && consultation.ItnOrder != true)
         {
@@ -320,6 +334,34 @@ public class ConsultationService : IConsultationService
         await _db.SaveChangesAsync(cancellationToken);
 
         await _referrals.CompleteActiveForPatientModuleAsync(patientId, AppModule.Pharmacy, actor, cancellationToken);
+    }
+
+    /// <summary>
+    /// A consultation saves in several steps, so an empty net store is refused before the first one.
+    /// </summary>
+    private async Task EnsureNetInStockAsync(Guid patientId, CancellationToken cancellationToken)
+    {
+        if (_db.AllowStockShortfall)
+        {
+            return;
+        }
+
+        var programId = await _db.Patients.AsNoTracking()
+            .Where(p => p.Id == patientId)
+            .Select(p => p.CareProgramId)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        var net = await _db.OutreachStockItems.AsNoTracking()
+            .Where(i => !i.Archived && i.Category == StockCategory.Net
+                && (i.CareProgramId == programId || i.CareProgram!.Status == CareProgramStatus.Active))
+            .OrderByDescending(i => i.CareProgramId == programId)
+            .ThenBy(i => i.Name)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (net is { QuantityOnHand: <= 0 })
+        {
+            throw new InvalidOperationException($"{net.Name} is out of stock.");
+        }
     }
 
     private static void NormalizeLists(Consultation consultation)

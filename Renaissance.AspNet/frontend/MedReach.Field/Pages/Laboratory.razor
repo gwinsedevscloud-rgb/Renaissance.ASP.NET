@@ -6,6 +6,7 @@
 @inject OutreachCacheService Cache
 @inject FieldQueueService Queue
 @inject NotificationService Notifications
+@inject FieldStockService Stock
 
 <PageTitle>Laboratory - MedReach</PageTitle>
 
@@ -40,7 +41,7 @@ else
                                 <option value="">Select</option>
                                 @foreach (var name in TestNames)
                                 {
-                                    <option value="@name" disabled="@IsTaken(index, name)">@name</option>
+                                    <option value="@name" disabled="@(IsTaken(index, name) || Stock.IsOut(name))">@name@(Stock.Note(name))</option>
                                 }
                                 <option value="@OtherKey">Other</option>
                             </InputSelect>
@@ -115,7 +116,11 @@ else
             return;
         }
 
-        if (Auth.IsAuthenticated) _patients = await Queue.GetLocalPatientsAsync();
+        if (Auth.IsAuthenticated)
+        {
+            _patients = await Queue.GetLocalPatientsAsync();
+            await Stock.LoadAsync();
+        }
     }
 
     private void OnPatient((Guid? ClientId, Guid? ServerId, string DisplayName) args)
@@ -203,6 +208,7 @@ else
                 line.Result = null;
             }
             _note = null;
+            await Stock.LoadAsync(fetch: false);
         }
         catch (Exception ex) { Notifications.ShowError(ex.Message); }
         finally { _busy = false; }

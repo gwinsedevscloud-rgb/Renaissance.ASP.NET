@@ -66,6 +66,12 @@ public sealed class ModuleAuthorizationHandler : AuthorizationHandler<ModuleRequ
             modules = user.UserModules.Any() ? user.UserModules : user.RoleModules;
         }
 
+        // Organization management is platform-only, whatever a role or user record says.
+        if (user.TenantId is not null && requirement.Module == AppModule.Tenants)
+        {
+            return;
+        }
+
         if (modules.Contains(requirement.Module))
         {
             context.Succeed(requirement);

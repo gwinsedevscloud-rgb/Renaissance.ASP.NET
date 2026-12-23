@@ -105,7 +105,7 @@
                                 <label class="form-label" for="userName">Username</label>
                                 <div class="form-input-group">
                                     <span class="form-input-icon"><i class="bi bi-at"></i></span>
-                                    <InputText id="userName" class="form-control" @bind-Value="_model.UserName" disabled="@(!IsNew)" placeholder="e.g. ada.okon" />
+                                    <InputText id="userName" class="form-control" @bind-Value="_model.UserName" disabled="@(!IsNew)" placeholder="e.g. ada.okon" autocomplete="off" />
                                 </div>
                                 @if (!IsNew)
                                 {
@@ -196,6 +196,41 @@
                         }
                     </FormSection>
 
+                    @if (_outreaches.Count > 0)
+                    {
+                        <FormSection Title="Outreaches"
+                                     Subtitle="The outreaches this staff member is part of"
+                                     Icon="bi-megaphone"
+                                     IconBgClass="feature-icon-violet">
+                            @if (_isAdministratorRole || _selectedModules.Contains(AppModule.CarePrograms))
+                            {
+                                <p class="text-muted small mb-0">Administrators and outreach managers can work on every outreach.</p>
+                            }
+                            else
+                            {
+                                <p class="text-muted small">They only see and record patients for the outreaches ticked here.</p>
+                                @foreach (var outreach in _outreaches)
+                                {
+                                    <div class="form-check">
+                                        <input type="checkbox" class="form-check-input" id="@($"outreach-{outreach.Id}")"
+                                               checked="@_selectedOutreaches.Contains(outreach.Id)"
+                                               @onchange="e => ToggleOutreach(outreach.Id, e.Value is true)" />
+                                        <label class="form-check-label" for="@($"outreach-{outreach.Id}")">
+                                            @outreach.Name <span class="text-muted small">(@outreach.Status)</span>
+                                        </label>
+                                    </div>
+                                }
+                                @if (_selectedOutreaches.Count == 0)
+                                {
+                                    <div class="alert alert-warning py-2 mt-2 mb-0">
+                                        <i class="bi bi-exclamation-triangle me-1"></i>
+                                        Without an outreach this person cannot register or see outreach patients.
+                                    </div>
+                                }
+                            }
+                        </FormSection>
+                    }
+
                     <FormActions SaveLabel="Save user"
                                  SaveIcon="bi-person-check"
                                  CancelHref="/admin/users"
@@ -231,6 +266,20 @@
     private List<ModuleDescriptorDto> _catalog = [];
     private HashSet<AppModule> _selectedModules = [];
     private UserForm _model = new();
+    private List<CareProgramDto> _outreaches = [];
+    private HashSet<Guid> _selectedOutreaches = [];
+
+    private void ToggleOutreach(Guid programId, bool selected)
+    {
+        if (selected)
+        {
+            _selectedOutreaches.Add(programId);
+        }
+        else
+        {
+            _selectedOutreaches.Remove(programId);
+        }
+    }
 
     private string ProfileName =>
         string.IsNullOrWhiteSpace(_model.FullName) ? (IsNew ? "New staff member" : "Staff member") : _model.FullName.Trim();
@@ -244,6 +293,10 @@
         _loading = true;
         _roles = await Api.GetRolesAsync();
         _catalog = await Api.GetModuleCatalogAsync();
+        _outreaches = (await Api.GetCareProgramsAsync())
+            .Where(p => p.Status is CareProgramStatus.Active or CareProgramStatus.Draft)
+            .OrderBy(p => p.Name)
+            .ToList();
 
         if (!IsNew)
         {
@@ -262,6 +315,7 @@
                 IsActive = user.IsActive
             };
             _selectedModules = user.Modules.ToHashSet();
+            _selectedOutreaches = user.CareProgramIds.ToHashSet();
         }
         else if (_roles.Count > 0 && _model.RoleId == Guid.Empty)
         {
@@ -336,7 +390,8 @@
                     Password = _model.Password ?? string.Empty,
                     RoleId = _model.RoleId,
                     IsActive = _model.IsActive,
-                    Modules = modules
+                    Modules = modules,
+                    CareProgramIds = _selectedOutreaches.ToList()
                 });
                 Notifications.ShowSuccess("User created.");
             }
@@ -348,7 +403,8 @@
                     Password = string.IsNullOrWhiteSpace(_model.Password) ? null : _model.Password,
                     RoleId = _model.RoleId,
                     IsActive = _model.IsActive,
-                    Modules = modules
+                    Modules = modules,
+                    CareProgramIds = _selectedOutreaches.ToList()
                 });
                 Notifications.ShowSuccess("User updated. They must sign in again to pick up module changes.");
             }

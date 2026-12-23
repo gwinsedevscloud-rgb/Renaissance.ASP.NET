@@ -31,6 +31,7 @@ public sealed class ReferralRealtimeService : IAsyncDisposable
     public event Action<ReferralNotification>? ReferralReceived;
     public event Action<AppModule>? ReferralQueueChanged;
     public event Action? ModuleCountsChanged;
+    public event Action? StockChanged;
 
     public bool IsConnected => _connection?.State == HubConnectionState.Connected;
 
@@ -100,6 +101,8 @@ public sealed class ReferralRealtimeService : IAsyncDisposable
             ModuleCountsChanged?.Invoke();
         });
 
+        _connection.On("StockChanged", () => StockChanged?.Invoke());
+
         _connection.Reconnected += async _ =>
         {
             await JoinGroupsAsync();
@@ -117,8 +120,11 @@ public sealed class ReferralRealtimeService : IAsyncDisposable
             return;
         }
 
+        // Stock warnings also go to administrators and the dispensing stations.
         var modules = _auth.User?.Modules
-            .Where(m => ModuleNav.ReferralTargets.Any(t => t.Module == m))
+            .Where(m => m is AppModule.Administration or AppModule.Consultations or AppModule.Pharmacy
+                    or AppModule.Laboratory or AppModule.Dental or AppModule.Optometrists
+                || ModuleNav.ReferralTargets.Any(t => t.Module == m))
             .Distinct()
             .ToList() ?? [];
 

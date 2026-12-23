@@ -61,6 +61,10 @@ public class PharmacyService : IPharmacyService
         AuditHelper.SetCreated(prescription);
         _db.PharmacyPrescriptions.Add(prescription);
         await _db.SaveChangesAsync(cancellationToken);
+        if (prescription.Status == DispensationStatus.DISPENSED)
+        {
+            await CompleteReferralWhenNothingWaitsAsync(prescription.PatientId, prescription.CreatedBy ?? "system", cancellationToken);
+        }
         return prescription;
     }
 
@@ -119,6 +123,7 @@ public class PharmacyService : IPharmacyService
     public async Task DispenseBulkAsync(List<PharmacyDispenseUpdateDto> updates, CancellationToken cancellationToken = default)
     {
         var itnDispensedPatients = new HashSet<Guid>();
+        var dispensedPatients = new HashSet<Guid>();
         var actor = "system";
 
         foreach (var update in updates)
@@ -138,6 +143,11 @@ public class PharmacyService : IPharmacyService
             AuditHelper.SetUpdated(prescription);
             actor = prescription.UpdatedBy ?? prescription.CreatedBy ?? actor;
 
+            if (prescription.Status == DispensationStatus.DISPENSED)
+            {
+                dispensedPatients.Add(prescription.PatientId);
+            }
+
             if (prescription.DrugCategory == ConsultationService.ItnDrugCategory
                 && prescription.Status == DispensationStatus.DISPENSED)
             {
@@ -150,6 +160,19 @@ public class PharmacyService : IPharmacyService
         foreach (var patientId in itnDispensedPatients)
         {
             await ConsultationService.SyncConsultationItnDispenseFromPharmacyAsync(_db, patientId, cancellationToken);
+            await _referrals.CompleteActiveForPatientModuleAsync(patientId, AppModule.Pharmacy, actor, cancellationToken);
+        }
+
+        foreach (var patientId in dispensedPatients.Except(itnDispensedPatients))
+        {
+            await CompleteReferralWhenNothingWaitsAsync(patientId, actor, cancellationToken);
+        }
+    }
+
+    private async Task CompleteReferralWhenNothingWaitsAsync(Guid patientId, string actor, CancellationToken cancellationToken)
+    {
+        if (!await HasPendingAsync(patientId, cancellationToken))
+        {
             await _referrals.CompleteActiveForPatientModuleAsync(patientId, AppModule.Pharmacy, actor, cancellationToken);
         }
     }

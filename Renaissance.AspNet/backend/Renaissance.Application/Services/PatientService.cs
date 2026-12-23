@@ -107,8 +107,6 @@ public class PatientService : IPatientService
             patient.Id = Guid.NewGuid();
         }
 
-        patient.ClientNumber = await _clientNumberGenerator.GenerateAsync(cancellationToken);
-
         if (string.IsNullOrWhiteSpace(patient.FullName))
         {
             throw new InvalidOperationException("Full name is required.");
@@ -117,10 +115,14 @@ public class PatientService : IPatientService
         patient.FullName = patient.FullName.Trim();
         patient.TenantId = _tenant.RequireTenantId();
 
-        AuditHelper.SetCreated(patient);
-        _db.Patients.Add(patient);
-        await _db.SaveChangesAsync(cancellationToken);
-        return patient;
+        return await _clientNumberGenerator.WithNumberLockAsync(async ct =>
+        {
+            patient.ClientNumber = await _clientNumberGenerator.GenerateAsync(ct);
+            AuditHelper.SetCreated(patient);
+            _db.Patients.Add(patient);
+            await _db.SaveChangesAsync(ct);
+            return patient;
+        }, cancellationToken);
     }
 
     public async Task<Patient?> UpdateAsync(Guid id, Patient incoming, CancellationToken cancellationToken = default)
@@ -131,7 +133,7 @@ public class PatientService : IPatientService
             return null;
         }
 
-        patient.ClientNumber = incoming.ClientNumber;
+        // The patient number is issued once and never edited, so it cannot be made to duplicate another.
         patient.FullName = incoming.FullName.Trim();
         patient.Age = incoming.Age;
         patient.AgeUnit = incoming.AgeUnit;

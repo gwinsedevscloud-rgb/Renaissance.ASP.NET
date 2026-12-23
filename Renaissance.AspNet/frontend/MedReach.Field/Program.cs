@@ -12,7 +12,11 @@ builder.RootComponents.Add<HeadOutlet>("head::after");
 // User confirms or overrides the laptop IP on the /server screen.
 var pageHost = new Uri(builder.HostEnvironment.BaseAddress).Host;
 
-builder.Services.AddScoped(_ => new HttpClient());
+builder.Services.AddScoped<ApiAddressHandler>();
+builder.Services.AddScoped(sp => new HttpClient(sp.GetRequiredService<ApiAddressHandler>())
+{
+    BaseAddress = ApiAddressHandler.Placeholder
+});
 // Cloud builds pin ApiBaseUrl (appsettings.Production.json). LAN builds use "{host}", which keeps the laptop setup screen.
 var configuredApiBase = builder.Configuration["ApiBaseUrl"];
 var pinnedApiBase = !string.IsNullOrWhiteSpace(configuredApiBase)
@@ -24,7 +28,7 @@ builder.Services.AddScoped(sp =>
 {
     var http = sp.GetRequiredService<HttpClient>();
     var js = sp.GetRequiredService<IJSRuntime>();
-    return new ServerConnectionService(http, js, pageHost, pinnedApiBase);
+    return new ServerConnectionService(http, sp.GetRequiredService<ApiAddressHandler>(), js, pageHost, pinnedApiBase);
 });
 builder.Services.AddScoped<AuthSessionService>();
 builder.Services.AddScoped<DeviceIdentityService>();
@@ -32,6 +36,7 @@ builder.Services.AddScoped<ConnectivityService>();
 builder.Services.AddScoped<FieldApiClient>();
 builder.Services.AddScoped<OutreachCacheService>();
 builder.Services.AddScoped<FieldQueueService>();
+builder.Services.AddScoped<FieldStockService>();
 builder.Services.AddScoped<SyncOrchestrator>();
 builder.Services.AddScoped<BackgroundSyncWorker>();
 builder.Services.AddScoped<NotificationService>();

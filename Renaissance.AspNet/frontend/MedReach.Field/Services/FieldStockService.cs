@@ -1,0 +1,119 @@
+using System.Text.Json;
+using MedReach.Field.Models;
+
+namespace MedReach.Field.Services;
+
+/// <summary>
+/// Outreach stock as this tablet sees it: the last figures from the server,
+/// less what has been recorded here and not yet synced.
+/// </summary>
+public sealed class FieldStockService
+{
+    private readonly FieldApiClient _api;
+    private readonly OutreachCacheService _cache;
+    private readonly FieldQueueService _queue;
+    private readonly ConnectivityService _connectivity;
+    private readonly AuthSessionService _auth;
+    private Dictionary<string, int> _unsent = new(StringComparer.OrdinalIgnoreCase);
+
+    public FieldStockService(
+        FieldApiClient api,
+        OutreachCacheService cache,
+        FieldQueueService queue,
+        ConnectivityService connectivity,
+        AuthSessionService auth)
+    {
+        _api = api;
+        _cache = cache;
+        _queue = queue;
+        _connectivity = connectivity;
+        _auth = auth;
+    }
+
+    public event Action? Changed;
+
+    public IReadOnlyList<FieldStockDto> Items => _cache.Cached?.StockLevels ?? [];
+
+    public int Left(FieldStockDto item) => Math.Max(0, item.QuantityOnHand - _unsent.GetValueOrDefault(item.Name));
+
+    public FieldStockDto? Find(string? name)
+        => Items.FirstOrDefault(i => string.Equals(i.Name, name?.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    public bool IsOut(string? name) => Find(name) is { } item && Left(item) == 0;
+
+    public bool IsLow(string? name) => Find(name) is { } item && Left(item) is > 0 and var left && left <= item.LowStockLevel;
+
+    public string Note(string name) => Find(name) is not { } item ? string.Empty
+        : Left(item) == 0 ? " (out of stock)"
+        : Left(item) <= item.LowStockLevel ? $" ({Left(item)} left)"
+        : string.Empty;
+
+    /// <summary>Recounts from this tablet's queue and, when asked and online, fetches the server's figures.</summary>
+    public async Task LoadAsync(bool fetch = true)
+    {
+        if (_cache.Cached is null)
+        {
+            await _cache.LoadAsync();
+        }
+
+        await CountUnsentAsync();
+        Changed?.Invoke();
+
+        if (!fetch || !_auth.IsAuthenticated || !_connectivity.IsOnline)
+        {
+            return;
+        }
+
+        try
+        {
+            if (await _api.GetStockLevelsAsync() is { } levels)
+            {
+                await _cache.SaveStockAsync(levels);
+                Changed?.Invoke();
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            // The server cannot be reached; keep the last known figures.
+        }
+    }
+
+    private async Task CountUnsentAsync()
+    {
+        var unsent = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        void Add(string? name, int quantity = 1)
+        {
+            if (!string.IsNullOrWhiteSpace(name))
+            {
+                unsent[name.Trim()] = unsent.GetValueOrDefault(name.Trim()) + quantity;
+            }
+        }
+
+        var perRegistration = Items.Where(i => i.GivePerRegistration).Select(i => i.Name).ToList();
+        var pending = (await _queue.GetAllAsync())
+            .Where(x => string.Equals(x.Status, "pending", StringComparison.OrdinalIgnoreCase));
+
+        foreach (var item in pending)
+        {
+            if (item.Patient is not null || item.Secondary is not null)
+            {
+                perRegistration.ForEach(name => Add(name));
+            }
+
+            if (item.Pharmacy is { MarkDispensed: true } pharmacy)
+            {
+                Add(pharmacy.DrugName, pharmacy.QuantityDispensed ?? 1);
+            }
+
+            Add(item.Laboratory?.TestName);
+            item.Dental?.DispensedItems.ForEach(name => Add(name));
+            item.Eye?.Medications.ForEach(name => Add(name));
+            if (item.Eye?.GlassesDispensed == true)
+            {
+                Add("Glasses");
+            }
+        }
+
+        _unsent = unsent;
+    }
+}

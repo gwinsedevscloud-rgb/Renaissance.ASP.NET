@@ -11,6 +11,10 @@ else if (_vm is null) { <div class="empty-state"><i class="bi bi-exclamation-cir
 else
 {
     <PageHeader Title="Edit Dental Consultation" Icon="bi-emoji-smile" />
+    @if (_saveError is not null)
+    {
+        <div class="alert alert-danger" role="alert"><i class="bi bi-exclamation-octagon me-1"></i>@_saveError</div>
+    }
     <EditForm Model="_vm" OnValidSubmit="SaveAsync" class="form-card">
         <DentalForm Model="_vm" />
         <FormActions SaveLabel="Update" CancelHref="@($"/patient-dashboard/{_vm.PatientId}")" />
@@ -20,6 +24,7 @@ else
 
 @code {
     [Parameter] public Guid Id { get; set; }
+    private string? _saveError;
     private DentalFormViewModel? _vm;
     private bool _loading = true;
 
@@ -33,11 +38,16 @@ else
     private async Task SaveAsync()
     {
         if (_vm is null) return;
-        var entity = Map(_vm);
-        entity.Id = Id;
-        await Api.UpdateDentalAsync(Id, entity);
-        Notifications.ShowSuccess("Dental consultation updated.");
-        Nav.NavigateTo($"/patient-dashboard/{_vm.PatientId}");
+        _saveError = null;
+        try
+        {
+            var entity = Map(_vm);
+            entity.Id = Id;
+            await Api.UpdateDentalAsync(Id, entity);
+            Notifications.ShowSuccess("Dental consultation updated.");
+            Nav.NavigateTo($"/patient-dashboard/{_vm.PatientId}");
+        }
+        catch (InvalidOperationException ex) { _saveError = ex.Message; }
     }
 
     private async Task DeleteAsync()

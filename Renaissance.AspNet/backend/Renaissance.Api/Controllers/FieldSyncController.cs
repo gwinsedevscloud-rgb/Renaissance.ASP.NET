@@ -53,8 +53,7 @@ public class FieldSyncController : ControllerBase
                 return Unauthorized();
             }
 
-            var isAdmin = User.IsInRole("Administrator")
-                          || string.Equals(User.FindFirstValue(ClaimTypes.Role), "Administrator", StringComparison.OrdinalIgnoreCase);
+            var isAdmin = User.IsInRole("Administrator") || User.IsInRole("Tenant Administrator");
             return Ok(await _sync.PushAsync(request, actor, userId, isAdmin, cancellationToken));
         }
         catch (InvalidOperationException ex)

@@ -170,28 +170,15 @@
     private int _pendingCount;
     private int _syncedCount;
 
-    private static readonly Guid DemoSeedId = Guid.Parse("a1111111-1111-4111-8111-111111111101");
-
     protected override async Task OnInitializedAsync()
     {
         BgSync.Changed += OnBg;
-        if (Auth.IsAuthenticated)
-        {
-            var existing = await Queue.GetAllAsync();
-            if (existing.All(x => x.ClientRecordId != DemoSeedId))
-            {
-                await SeedSamplesAsync(quiet: true);
-            }
-            else
-            {
-                await ReloadAsync();
-            }
-        }
+        // Read the queue even while sign-in is still being restored, so waiting records never look lost.
+        await ReloadAsync();
     }
 
-    private Task SeedSamplesClickedAsync() => SeedSamplesAsync(quiet: false);
-
-    private async Task SeedSamplesAsync(bool quiet)
+    // Demo records are only loaded when someone asks for them; a real tablet must never hold fake patients.
+    private async Task SeedSamplesClickedAsync()
     {
         _busy = true;
         try
@@ -199,17 +186,11 @@
             var program = Cache.Cached?.ActivePrimaryProgram;
             await Queue.SeedDemoSamplesAsync(program?.Id, program?.StartDate, program?.EndDate);
             await ReloadAsync();
-            if (!quiet)
-            {
-                Notifications.ShowSuccess("Loaded 5 demo outreach records on this tablet.");
-            }
+            Notifications.ShowSuccess("Loaded 5 demo outreach records on this tablet.");
         }
         catch (Exception ex)
         {
-            if (!quiet)
-            {
-                Notifications.ShowError(ex.Message);
-            }
+            Notifications.ShowError(ex.Message);
         }
         finally
         {

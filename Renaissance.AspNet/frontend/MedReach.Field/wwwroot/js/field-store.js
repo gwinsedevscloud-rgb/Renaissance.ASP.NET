@@ -58,6 +58,10 @@
           row.status = 'synced';
           row.serverId = serverId || null;
           row.clientNumber = clientNumber || row.clientNumber || null;
+          // Station pickers show this label, so replace the placeholder once the number is known.
+          if (row.clientNumber && row.displayName === 'Patient pending') {
+            row.displayName = `Patient ${row.clientNumber}`;
+          }
           row.syncedAtUtc = new Date().toISOString();
           store.put(row);
         };

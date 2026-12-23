@@ -57,6 +57,7 @@ public class DatabaseBackupService : IBackupService
 
     public async Task<BackupCreateResultDto> CreateAsync(string createdBy, CancellationToken cancellationToken = default)
     {
+        _db.TenantIsolationDisabled = true;
         var snapshot = await BuildSnapshotAsync(createdBy, cancellationToken);
         var fileName = $"renaissance-backup-{DateTime.UtcNow:yyyyMMdd-HHmmss}.zip";
         var fullPath = Path.Combine(GetBackupDirectory(), fileName);
@@ -118,6 +119,7 @@ public class DatabaseBackupService : IBackupService
             throw new InvalidOperationException("Unsupported backup format.");
         }
 
+        _db.TenantIsolationDisabled = true;
         await using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken);
         try
         {

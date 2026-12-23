@@ -29,10 +29,12 @@ public sealed class RecordsExportService : IRecordsExportService
     ];
 
     private readonly IApplicationDbContext _db;
+    private readonly ITenantContext _tenant;
 
-    public RecordsExportService(IApplicationDbContext db)
+    public RecordsExportService(IApplicationDbContext db, ITenantContext tenant)
     {
         _db = db;
+        _tenant = tenant;
     }
 
     public IReadOnlyList<ExportModuleInfoDto> GetModules() => ModuleCatalog;
@@ -106,7 +108,9 @@ public sealed class RecordsExportService : IRecordsExportService
         using var stream = new MemoryStream();
         workbook.SaveAs(stream);
 
+        var tenantId = _tenant.TenantId ?? Tenant.DefaultTenantId;
         var facility = await _db.HospitalSettings.AsNoTracking()
+            .Where(s => s.TenantId == tenantId)
             .Select(s => s.FacilityName)
             .FirstOrDefaultAsync(cancellationToken);
 

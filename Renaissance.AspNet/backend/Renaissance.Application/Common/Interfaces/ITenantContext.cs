@@ -7,6 +7,21 @@ public interface ITenantContext
 
     bool IsPlatformAdmin { get; }
 
+    /// <summary>
+    /// True while serving a web request: data is then limited to <see cref="TenantId"/>.
+    /// False for startup migration and seeding, which work across organizations.
+    /// </summary>
+    bool IsolationRequired { get; }
+
+    /// <summary>True when the signed-in user is limited to the outreaches they belong to.</summary>
+    bool OutreachRestricted { get; }
+
+    /// <summary>Outreaches the restricted user was added to.</summary>
+    IReadOnlyList<Guid> AssignedProgramIds { get; }
+
+    /// <summary>Outreaches whose patients the restricted user may see.</summary>
+    IReadOnlyList<Guid> VisibleProgramIds { get; }
+
     /// <summary>Tenant id that data queries must use. Throws if platform admin has not selected a tenant.</summary>
     Guid RequireTenantId();
 }

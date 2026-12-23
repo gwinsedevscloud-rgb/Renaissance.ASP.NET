@@ -2,13 +2,12 @@ using Microsoft.AspNetCore.Mvc;
 using Renaissance.Api.Authorization;
 using Renaissance.Application.DTOs;
 using Renaissance.Application.Services;
-using Renaissance.Domain.Enums;
 
 namespace Renaissance.Api.Controllers;
 
 [ApiController]
 [Route("api/backups")]
-[RequireModule(AppModule.Administration)]
+[RequireBackupAccess]
 public class BackupsController : ControllerBase
 {
     private readonly IBackupService _backups;

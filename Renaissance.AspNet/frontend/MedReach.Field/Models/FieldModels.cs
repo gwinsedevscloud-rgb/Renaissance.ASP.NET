@@ -40,6 +40,25 @@ public sealed class FieldSyncPullDto
     public List<CareProgramSummaryDto> ActiveSecondaryPrograms { get; set; } = [];
     public string FacilityName { get; set; } = string.Empty;
     public FieldCatalogDto Catalog { get; set; } = new();
+    public List<FieldStockDto> StockLevels { get; set; } = [];
+}
+
+public enum FieldStockCategory
+{
+    Medicine = 1,
+    Net = 2,
+    LabItem = 3,
+    Other = 4
+}
+
+public sealed class FieldStockDto
+{
+    public FieldStockCategory Category { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string? Unit { get; set; }
+    public int QuantityOnHand { get; set; }
+    public int LowStockLevel { get; set; }
+    public bool GivePerRegistration { get; set; }
 }
 
 public sealed class FieldDeviceDto

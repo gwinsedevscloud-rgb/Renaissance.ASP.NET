@@ -1,3 +1,4 @@
+using Renaissance.Application.Common;
 using Renaissance.Application.Common.Interfaces;
 
 namespace Renaissance.Api.Services;
@@ -28,6 +29,18 @@ public class HttpTenantContext : ITenantContext
             _http.HttpContext?.User?.FindFirst(PlatformClaim)?.Value,
             "true",
             StringComparison.OrdinalIgnoreCase);
+
+    public bool IsolationRequired => _http.HttpContext is not null;
+
+    /// <summary>Set by <c>OutreachAccessMiddleware</c> once the user is known.</summary>
+    private OutreachAccess Outreach
+        => _http.HttpContext?.Items[typeof(OutreachAccess)] as OutreachAccess ?? OutreachAccess.Unrestricted;
+
+    public bool OutreachRestricted => Outreach.Restricted;
+
+    public IReadOnlyList<Guid> AssignedProgramIds => Outreach.Assigned;
+
+    public IReadOnlyList<Guid> VisibleProgramIds => Outreach.Visible;
 
     public Guid RequireTenantId()
         => TenantId ?? throw new InvalidOperationException(

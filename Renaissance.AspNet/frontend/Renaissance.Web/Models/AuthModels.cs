@@ -88,6 +88,7 @@ public class UserDto
     public DateTime? CreatedDate { get; set; }
     public List<AppModule> Modules { get; set; } = [];
     public bool HasDirectModuleAccess { get; set; }
+    public List<Guid> CareProgramIds { get; set; } = [];
 }
 
 public class CreateUserRequest
@@ -98,6 +99,7 @@ public class CreateUserRequest
     public Guid RoleId { get; set; }
     public bool IsActive { get; set; } = true;
     public List<AppModule> Modules { get; set; } = [];
+    public List<Guid>? CareProgramIds { get; set; }
 }
 
 public class UpdateUserRequest
@@ -107,6 +109,7 @@ public class UpdateUserRequest
     public Guid RoleId { get; set; }
     public bool IsActive { get; set; } = true;
     public List<AppModule> Modules { get; set; } = [];
+    public List<Guid>? CareProgramIds { get; set; }
 }
 
 public class RoleDto

@@ -6,7 +6,7 @@ using Renaissance.Domain.Enums;
 
 namespace Renaissance.Infrastructure.Persistence;
 
-public class RenaissanceDbContext : DbContext, IApplicationDbContext
+public partial class RenaissanceDbContext : DbContext, IApplicationDbContext
 {
     public async Task<T> ExecuteAtomicAsync<T>(Func<CancellationToken, Task<T>> operation, CancellationToken cancellationToken = default)
     {
@@ -28,9 +28,12 @@ public class RenaissanceDbContext : DbContext, IApplicationDbContext
         }
     }
 
-    public RenaissanceDbContext(DbContextOptions<RenaissanceDbContext> options)
+    private readonly ITenantContext? _tenant;
+
+    public RenaissanceDbContext(DbContextOptions<RenaissanceDbContext> options, ITenantContext? tenant = null)
         : base(options)
     {
+        _tenant = tenant;
     }
 
     public DbSet<Patient> Patients => Set<Patient>();
@@ -63,6 +66,27 @@ public class RenaissanceDbContext : DbContext, IApplicationDbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<OutreachStockItem>(e =>
+        {
+            e.ToTable("outreach_stock_item");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Category).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Name).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Unit).HasMaxLength(40);
+            e.HasIndex(x => new { x.CareProgramId, x.Name }).IsUnique().HasFilter("[Archived] = 0");
+            e.HasOne(x => x.CareProgram).WithMany().HasForeignKey(x => x.CareProgramId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<OutreachStockMovement>(e =>
+        {
+            e.ToTable("outreach_stock_movement");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Reason).HasMaxLength(40);
+            e.Property(x => x.CreatedBy).HasMaxLength(256);
+            e.HasIndex(x => x.SourceRecordId);
+            e.HasOne(x => x.StockItem).WithMany().HasForeignKey(x => x.StockItemId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         var listConverter = new StringListConverter();
         var listComparer = new ValueComparer<List<string>>(
             (a, b) => (a == null && b == null) || (a != null && b != null && a.SequenceEqual(b)),
@@ -173,6 +197,8 @@ public class RenaissanceDbContext : DbContext, IApplicationDbContext
             e.Property(x => x.Status).HasMaxLength(50).IsRequired();
             e.Property(x => x.RegistrationCode).HasMaxLength(50);
             e.HasIndex(x => x.CareProgramId);
+            // The database refuses a repeated number even if the application ever tried to save one.
+            e.HasIndex(x => new { x.CareProgramId, x.RegistrationCode }).IsUnique().HasFilter("[RegistrationCode] IS NOT NULL");
             e.HasOne(x => x.CareProgram)
                 .WithMany()
                 .HasForeignKey(x => x.CareProgramId)
@@ -458,5 +484,7 @@ public class RenaissanceDbContext : DbContext, IApplicationDbContext
             e.Property(x => x.SourceModule).HasConversion<string>().HasMaxLength(50);
             e.Property(x => x.TargetModule).HasConversion<string>().HasMaxLength(50);
         });
+
+        ApplyTenantFilters(modelBuilder);
     }
 }

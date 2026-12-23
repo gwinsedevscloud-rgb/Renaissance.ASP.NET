@@ -20,6 +20,12 @@ public class UserService : IUserService
         _tenant = tenant;
     }
 
+    private IQueryable<AppUser> TenantUsers()
+    {
+        var tenantId = _tenant.RequireTenantId();
+        return _db.Users.Where(u => !u.Archived && u.TenantId == tenantId);
+    }
+
     public async Task<List<UserDto>> GetAllAsync(CancellationToken cancellationToken = default)
     {
         var tenantId = _tenant.RequireTenantId();
@@ -29,17 +35,41 @@ public class UserService : IUserService
             .Include(u => u.ModuleAccess)
             .OrderBy(u => u.FullName)
             .ToListAsync(cancellationToken);
-        return users.Select(ToDto).ToList();
+        var outreaches = await OutreachesByUserAsync(tenantId, cancellationToken);
+        var result = users.Select(ToDto).ToList();
+        foreach (var dto in result)
+        {
+            dto.CareProgramIds = outreaches.GetValueOrDefault(dto.Id) ?? [];
+        }
+
+        return result;
     }
 
     public async Task<UserDto?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var user = await _db.Users.AsNoTracking()
+        var user = await TenantUsers().AsNoTracking()
             .Include(u => u.Role)
             .ThenInclude(r => r!.ModuleAccess)
             .Include(u => u.ModuleAccess)
-            .FirstOrDefaultAsync(u => u.Id == id && !u.Archived, cancellationToken);
-        return user is null ? null : ToDto(user);
+            .FirstOrDefaultAsync(u => u.Id == id, cancellationToken);
+        if (user is null)
+        {
+            return null;
+        }
+
+        var dto = ToDto(user);
+        var outreaches = await OutreachesByUserAsync(_tenant.RequireTenantId(), cancellationToken);
+        dto.CareProgramIds = outreaches.GetValueOrDefault(dto.Id) ?? [];
+        return dto;
+    }
+
+    private async Task<Dictionary<Guid, List<Guid>>> OutreachesByUserAsync(Guid tenantId, CancellationToken cancellationToken)
+    {
+        var rows = await _db.CareProgramStaff.AsNoTracking()
+            .Where(s => !s.CareProgram!.Archived && s.CareProgram.TenantId == tenantId)
+            .Select(s => new { s.UserId, s.CareProgramId })
+            .ToListAsync(cancellationToken);
+        return rows.GroupBy(r => r.UserId).ToDictionary(g => g.Key, g => g.Select(r => r.CareProgramId).ToList());
     }
 
     public async Task<UserDto> CreateAsync(CreateUserRequest request, CancellationToken cancellationToken = default)
@@ -82,6 +112,7 @@ public class UserService : IUserService
         UserModuleResolver.ApplyModules(user, modules, role.IsSystem);
         AuditHelper.SetCreated(user);
         _db.Users.Add(user);
+        await SetOutreachesAsync(user.Id, tenantId, request.CareProgramIds, cancellationToken);
         await _db.SaveChangesAsync(cancellationToken);
 
         return (await GetByIdAsync(user.Id, cancellationToken))!;
@@ -89,10 +120,10 @@ public class UserService : IUserService
 
     public async Task<UserDto?> UpdateAsync(Guid id, UpdateUserRequest request, CancellationToken cancellationToken = default)
     {
-        var user = await _db.Users
+        var user = await TenantUsers()
             .Include(u => u.Role)
             .Include(u => u.ModuleAccess)
-            .FirstOrDefaultAsync(u => u.Id == id && !u.Archived, cancellationToken);
+            .FirstOrDefaultAsync(u => u.Id == id, cancellationToken);
         if (user is null)
         {
             return null;
@@ -104,10 +135,15 @@ public class UserService : IUserService
             .FirstOrDefaultAsync(r => r.Id == request.RoleId && !r.Archived, cancellationToken)
             ?? throw new InvalidOperationException("Role not found.");
 
+        if (role.Id == TenantService.PlatformAdministratorRoleId)
+        {
+            throw new InvalidOperationException("Platform Administrator accounts can only be created by the platform.");
+        }
+
         if (user.Role?.IsSystem == true && !request.IsActive)
         {
-            var otherAdmins = await _db.Users.CountAsync(
-                u => u.Id != id && !u.Archived && u.IsActive && u.Role != null && u.Role.IsSystem,
+            var otherAdmins = await TenantUsers().CountAsync(
+                u => u.Id != id && u.IsActive && u.Role != null && u.Role.IsSystem,
                 cancellationToken);
             if (otherAdmins == 0)
             {
@@ -117,6 +153,7 @@ public class UserService : IUserService
 
         var modules = ResolveRequestedModules(request.Modules, role);
         UserModuleResolver.ValidateModules(modules, role.IsSystem);
+        modules = modules.Where(m => m != AppModule.Tenants).ToList();
 
         user.FullName = request.FullName.Trim();
         user.RoleId = request.RoleId;
@@ -129,13 +166,14 @@ public class UserService : IUserService
 
         UserModuleResolver.ApplyModules(user, modules, role.IsSystem);
         AuditHelper.SetUpdated(user);
+        await SetOutreachesAsync(user.Id, _tenant.RequireTenantId(), request.CareProgramIds, cancellationToken);
         await _db.SaveChangesAsync(cancellationToken);
         return await GetByIdAsync(id, cancellationToken);
     }
 
     public async Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var user = await _db.Users.Include(u => u.Role).FirstOrDefaultAsync(u => u.Id == id && !u.Archived, cancellationToken);
+        var user = await TenantUsers().Include(u => u.Role).FirstOrDefaultAsync(u => u.Id == id, cancellationToken);
         if (user is null)
         {
             return false;
@@ -143,8 +181,8 @@ public class UserService : IUserService
 
         if (user.Role?.IsSystem == true)
         {
-            var otherAdmins = await _db.Users.CountAsync(
-                u => u.Id != id && !u.Archived && u.IsActive && u.Role != null && u.Role.IsSystem,
+            var otherAdmins = await TenantUsers().CountAsync(
+                u => u.Id != id && u.IsActive && u.Role != null && u.Role.IsSystem,
                 cancellationToken);
             if (otherAdmins == 0)
             {
@@ -156,6 +194,32 @@ public class UserService : IUserService
         user.IsActive = false;
         await _db.SaveChangesAsync(cancellationToken);
         return true;
+    }
+
+    /// <summary>Replaces the user's current and upcoming outreaches. Finished ones are left as history.</summary>
+    private async Task SetOutreachesAsync(Guid userId, Guid tenantId, List<Guid>? programIds, CancellationToken cancellationToken)
+    {
+        if (programIds is null)
+        {
+            return;
+        }
+
+        var open = await _db.CarePrograms.AsNoTracking()
+            .Where(p => !p.Archived && p.TenantId == tenantId
+                && (p.Status == CareProgramStatus.Active || p.Status == CareProgramStatus.Draft))
+            .Select(p => p.Id)
+            .ToListAsync(cancellationToken);
+        var wanted = programIds.Where(open.Contains).ToHashSet();
+
+        var current = await _db.CareProgramStaff
+            .Where(s => s.UserId == userId && open.Contains(s.CareProgramId))
+            .ToListAsync(cancellationToken);
+
+        _db.CareProgramStaff.RemoveRange(current.Where(s => !wanted.Contains(s.CareProgramId)));
+        foreach (var programId in wanted.Where(id => current.All(s => s.CareProgramId != id)))
+        {
+            _db.CareProgramStaff.Add(new CareProgramStaff { CareProgramId = programId, UserId = userId });
+        }
     }
 
     private static List<AppModule> ResolveRequestedModules(IEnumerable<AppModule> requested, AppRole role)

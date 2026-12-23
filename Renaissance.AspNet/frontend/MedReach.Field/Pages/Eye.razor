@@ -6,6 +6,7 @@
 @inject OutreachCacheService Cache
 @inject FieldQueueService Queue
 @inject NotificationService Notifications
+@inject FieldStockService Stock
 
 <PageTitle>Optometry - MedReach Field</PageTitle>
 
@@ -156,9 +157,10 @@
                             {
                                 <button type="button"
                                         class="field-eye-check @(_meds.Contains(m) ? "is-on" : null)"
+                                        disabled="@(Stock.IsOut(m) && !_meds.Contains(m))"
                                         @onclick="() => ToggleSet(_meds, m)">
                                     <i class="bi @(_meds.Contains(m) ? "bi-check-square-fill" : "bi-square")" aria-hidden="true"></i>
-                                    <span>@m</span>
+                                    <span>@m@(Stock.Note(m))</span>
                                 </button>
                             }
                         </div>
@@ -173,9 +175,9 @@
 
                     <div class="field-eye-subhead" style="margin-top:1rem">Disposition</div>
                     <div class="field-eye-disposition">
-                        <button type="button" class="field-eye-toggle @(_glasses ? "is-on" : null)" @onclick="() => _glasses = !_glasses">
+                        <button type="button" class="field-eye-toggle @(_glasses ? "is-on" : null)" disabled="@(Stock.IsOut("Glasses") && !_glasses)" @onclick="() => _glasses = !_glasses">
                             <i class="bi @(_glasses ? "bi-toggle-on" : "bi-toggle-off")" aria-hidden="true"></i>
-                            Glasses dispensed
+                            Glasses dispensed@(Stock.Note("Glasses"))
                         </button>
                         <button type="button" class="field-eye-toggle @(_referred ? "is-on" : null)" @onclick="() => _referred = !_referred">
                             <i class="bi @(_referred ? "bi-toggle-on" : "bi-toggle-off")" aria-hidden="true"></i>
@@ -282,6 +284,7 @@
         if (Auth.IsAuthenticated)
         {
             _patients = await Queue.GetLocalPatientsAsync();
+            await Stock.LoadAsync();
         }
     }
 
@@ -366,6 +369,7 @@
             _form.ClientPatientRecordId = null;
             _form.ServerPatientId = null;
             _displayName = "Eye";
+            await Stock.LoadAsync(fetch: false);
         }
         catch (Exception ex)
         {

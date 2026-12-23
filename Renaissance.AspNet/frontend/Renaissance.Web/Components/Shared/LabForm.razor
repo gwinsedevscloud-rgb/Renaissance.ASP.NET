@@ -1,5 +1,6 @@
 @using Renaissance.Web.Models
 @using Renaissance.Web.Helpers
+@inject StockStateService Stock
 
 @if (DualTests)
 {
@@ -17,7 +18,7 @@
                                 <option value="">Select a test…</option>
                                 @foreach (var name in LaboratoryTestCatalog.TestNames)
                                 {
-                                    <option value="@name" disabled="@IsTakenByOtherLine(index, name)">@name</option>
+                                    <option value="@name" disabled="@(IsTakenByOtherLine(index, name) || Stock.IsOut(name))">@name@(StockNote(name))</option>
                                 }
                                 <option value="@LaboratoryTestCatalog.OtherKey">Other</option>
                             </InputSelect>
@@ -58,7 +59,7 @@ else
                     <option value="">Select a test…</option>
                     @foreach (var name in LaboratoryTestCatalog.TestNames)
                     {
-                        <option value="@name">@name</option>
+                        <option value="@name" disabled="@(Stock.IsOut(name))">@name@(StockNote(name))</option>
                     }
                     <option value="@LaboratoryTestCatalog.OtherKey">Other</option>
                 </InputSelect>
@@ -99,6 +100,15 @@ else
     private string? SharedNote { get; set; }
     private string _selectedTestName = string.Empty;
     private string? _error;
+
+    protected override async Task OnInitializedAsync() => await Stock.RefreshAsync();
+
+    private string StockNote(string testName) => Stock.Find(testName) switch
+    {
+        { IsOut: true } => " (out of stock)",
+        { IsLow: true } item => $" ({item.QuantityOnHand} left)",
+        _ => string.Empty
+    };
 
     protected override void OnParametersSet()
     {

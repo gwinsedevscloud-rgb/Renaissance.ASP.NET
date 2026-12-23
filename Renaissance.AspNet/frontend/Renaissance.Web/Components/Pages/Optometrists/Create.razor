@@ -10,6 +10,10 @@
 else
 {
     <PageHeader Title="New Optometrist Visit" Icon="bi-eye" />
+    @if (_saveError is not null)
+    {
+        <div class="alert alert-danger" role="alert"><i class="bi bi-exclamation-octagon me-1"></i>@_saveError</div>
+    }
     <EditForm Model="_model" OnValidSubmit="SaveAsync" class="form-card">
         <OptometristForm Model="_model" />
         <FormActions SaveLabel="Save optometry record"
@@ -31,6 +35,7 @@ else
 
 @code {
     [Parameter] public Guid PatientId { get; set; }
+    private string? _saveError;
     private Optometrist _model = new();
     private Patient? _patient;
     private bool _exists;
@@ -48,24 +53,28 @@ else
     private async Task SaveAsync()
     {
         _saving = true;
+        _saveError = null;
         try
         {
             await PersistAsync();
             Notifications.ShowSuccess("Optometrist visit saved.");
             Nav.NavigateTo($"/patient-dashboard/{PatientId}");
         }
+        catch (InvalidOperationException ex) { _saveError = ex.Message; }
         finally { _saving = false; }
     }
 
     private async Task SaveAndReferAsync()
     {
         _saving = true;
+        _saveError = null;
         try
         {
             await PersistAsync();
             Notifications.ShowSuccess("Optometry record saved. Select modules to refer the patient to.");
             _showReferral = true;
         }
+        catch (InvalidOperationException ex) { _saveError = ex.Message; }
         finally { _saving = false; }
     }
 

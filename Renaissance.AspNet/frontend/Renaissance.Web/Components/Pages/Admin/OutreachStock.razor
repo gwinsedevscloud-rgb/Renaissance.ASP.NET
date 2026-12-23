@@ -1,0 +1,350 @@
+@page "/admin/outreach-stock"
+@page "/admin/outreach-stock/{ProgramId:guid}"
+@rendermode InteractiveServer
+@inject RenaissanceApiClient Api
+@inject AuthStateService Auth
+@inject StockStateService Stock
+@implements IDisposable
+
+<PageTitle>Outreach Stock - MedReach</PageTitle>
+
+<div class="module-page">
+    <PageHeader Title="Outreach Stock" Subtitle="Drugs, nets, test kits and other items each outreach carries"
+                Icon="bi-box-seam" IconBgClass="feature-icon-violet" />
+
+    @if (!Auth.HasModule(AppModule.Administration))
+    {
+        <div class="alert alert-warning">Only an administrator can manage outreach stock.</div>
+    }
+    else if (_loading)
+    {
+        <LoadingState Message="Loading outreaches..." />
+    }
+    else if (_programs.Count == 0)
+    {
+        <EmptyPanel Icon="bi-megaphone" Title="No outreach yet" Message="Create an outreach under Care programs, then add its stock here." />
+    }
+    else
+    {
+        <div class="section-card p-3 mb-3">
+            <label class="form-label" for="stock-program">Outreach</label>
+            <select id="stock-program" class="form-select" value="@_programId" @onchange="OnProgramChanged">
+                @foreach (var program in _programs)
+                {
+                    <option value="@program.Id">@program.Name (@program.Status)</option>
+                }
+            </select>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(_error))
+        {
+            <div class="alert alert-danger">@_error</div>
+        }
+        @if (!string.IsNullOrWhiteSpace(_message))
+        {
+            <div class="alert alert-success">@_message</div>
+        }
+
+        <div class="section-card p-3 mb-3">
+            <h2 class="h6 mb-3">@(_editingId is null ? "Add an item" : "Edit item")</h2>
+            <div class="row g-2 align-items-end">
+                <div class="col-md-4">
+                    <label class="form-label" for="stock-name">Item name</label>
+                    <input id="stock-name" class="form-control" list="stock-suggestions" value="@_form.Name"
+                           @onchange="OnNameChanged" placeholder="Type or pick a drug, net or test" />
+                    <datalist id="stock-suggestions">
+                        @foreach (var suggestion in Suggestions)
+                        {
+                            <option value="@suggestion.Name"></option>
+                        }
+                    </datalist>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label" for="stock-category">Type</label>
+                    <select id="stock-category" class="form-select" @bind="_form.Category">
+                        <option value="@StockCategory.Medicine">Medicine</option>
+                        <option value="@StockCategory.Net">Net (ITN)</option>
+                        <option value="@StockCategory.LabItem">Lab test</option>
+                        <option value="@StockCategory.Other">Other item</option>
+                    </select>
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label" for="stock-qty">@(_editingId is null ? "Quantity" : "Counted now")</label>
+                    <input id="stock-qty" type="number" min="0" class="form-control" @bind="_form.Quantity" />
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label" for="stock-low">Warn at</label>
+                    <input id="stock-low" type="number" min="0" class="form-control" @bind="_form.LowStockLevel" />
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label" for="stock-unit">Unit</label>
+                    <input id="stock-unit" class="form-control" @bind="_form.Unit" placeholder="tablets, packs..." />
+                </div>
+                <div class="col-md-8">
+                    <div class="form-check">
+                        <input id="stock-gift" type="checkbox" class="form-check-input" @bind="_form.GivePerRegistration" />
+                        <label class="form-check-label" for="stock-gift">Give one to every person registered on this outreach (counted automatically)</label>
+                    </div>
+                </div>
+                <div class="col-md-4 text-md-end">
+                    @if (_editingId is not null)
+                    {
+                        <button type="button" class="btn btn-outline-secondary me-2" @onclick="ResetForm">Cancel</button>
+                    }
+                    <button type="button" class="btn btn-primary" disabled="@_busy" @onclick="SaveAsync">
+                        <i class="bi bi-check2 me-1"></i>@(_editingId is null ? "Add item" : "Save changes")
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        @if (_items.Count == 0)
+        {
+            <EmptyPanel Icon="bi-box-seam" Title="Nothing listed yet"
+                        Message="Add the drugs and items for this outreach. Items that are not listed are not counted." />
+        }
+        else
+        {
+            <div class="stock-grid">
+                @foreach (var item in _items)
+                {
+                    <div class="section-card stock-card @(item.IsOut ? "is-out" : item.IsLow ? "is-low" : null)">
+                        <div class="d-flex justify-content-between align-items-start gap-2">
+                            <div>
+                                <strong>@item.Name</strong>
+                                <div class="text-muted small">
+                                    @CategoryLabel(item.Category)@(item.GivePerRegistration ? " · one per registration" : "")
+                                </div>
+                            </div>
+                            <span class="stock-pill @(item.IsOut ? "is-out" : item.IsLow ? "is-low" : "is-ok")">
+                                @(item.IsOut ? "Out of stock" : item.IsLow ? "Almost out" : "In stock")
+                            </span>
+                        </div>
+                        <div class="stock-count">@item.QuantityOnHand <small>@(item.Unit ?? "left")</small></div>
+                        <div class="text-muted small">
+                            Received @item.QuantityReceived · Given out @item.QuantityGiven · Warns at @item.LowStockLevel
+                        </div>
+                        @if (item.Shortfall > 0)
+                        {
+                            <div class="text-danger small">@item.Shortfall recorded on tablets after stock ran out. Count the shelf and correct the figure.</div>
+                        }
+                        <div class="d-flex flex-wrap gap-2 mt-2">
+                            <div class="input-group input-group-sm stock-receive">
+                                <input type="number" min="1" class="form-control" placeholder="Qty" aria-label="Quantity received"
+                                       value="@_receive.GetValueOrDefault(item.Id)"
+                                       @onchange="e => SetReceive(item.Id, e.Value)" />
+                                <button type="button" class="btn btn-outline-success" disabled="@_busy" @onclick="() => ReceiveAsync(item)">
+                                    <i class="bi bi-plus-lg"></i> Add stock
+                                </button>
+                            </div>
+                            <button type="button" class="btn btn-sm btn-outline-primary" @onclick="() => Edit(item)">Edit</button>
+                            @if (_removingId == item.Id)
+                            {
+                                <button type="button" class="btn btn-sm btn-danger" disabled="@_busy" @onclick="() => RemoveAsync(item)">Confirm remove</button>
+                                <button type="button" class="btn btn-sm btn-link" @onclick="() => _removingId = null">Keep</button>
+                            }
+                            else
+                            {
+                                <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => _removingId = item.Id">Remove</button>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    }
+</div>
+
+@code {
+    [Parameter] public Guid? ProgramId { get; set; }
+
+    private static readonly IReadOnlyList<(string Name, StockCategory Category)> Suggestions =
+        DrugCatalog.Categories.SelectMany(DrugCatalog.GetDrugs).Select(d => (d.Name, StockCategory.Medicine))
+            .Append(("Insecticide-Treated Net (ITN)", StockCategory.Net))
+            .Concat(LaboratoryTestCatalog.TestNames.Select(n => (n, StockCategory.LabItem)))
+            .Concat(ClinicalCatalog.DentalDispensedItems.Select(n => (n, StockCategory.Other)))
+            .Concat(ClinicalCatalog.EyeClinicMedications.Select(n => (n, StockCategory.Medicine)))
+            .Append(("Glasses", StockCategory.Other))
+            .DistinctBy(x => x.Item1, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+    private bool _loading = true;
+    private bool _busy;
+    private List<CareProgramDto> _programs = [];
+    private Guid _programId;
+    private List<StockItem> _items = [];
+    private SaveStockItemRequest _form = new();
+    private Guid? _editingId;
+    private int _editingOnHand;
+    private Guid? _removingId;
+    private readonly Dictionary<Guid, int?> _receive = [];
+    private string? _error;
+    private string? _message;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Auth.HasModule(AppModule.Administration))
+        {
+            _loading = false;
+            return;
+        }
+
+        _programs = (await Api.GetCareProgramsAsync())
+            .OrderByDescending(p => p.Status == CareProgramStatus.Active)
+            .ThenByDescending(p => p.StartDate)
+            .ToList();
+        _programId = DefaultProgramId();
+        await LoadItemsAsync();
+        Stock.Changed += OnStockChanged;
+        _loading = false;
+    }
+
+    // Open the outreach asked for, else one that is running short, else the main outreach.
+    private Guid DefaultProgramId()
+    {
+        var wanted = ProgramId ?? Stock.Alerts.OrderByDescending(a => a.IsOut).FirstOrDefault()?.CareProgramId;
+        var match = _programs.FirstOrDefault(p => p.Id == wanted)
+            ?? _programs.FirstOrDefault(p => p.Status == CareProgramStatus.Active && p.ProgramType == CareProgramType.Primary)
+            ?? _programs.FirstOrDefault();
+        return match?.Id ?? default;
+    }
+
+    // "Restock" can be tapped while this page is already open.
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!_loading && ProgramId is Guid id && id != _programId && _programs.Any(p => p.Id == id))
+        {
+            _programId = id;
+            ResetForm();
+            await LoadItemsAsync();
+        }
+    }
+
+    private async Task LoadItemsAsync()
+    {
+        _items = _programId == default ? [] : await Api.GetProgramStockAsync(_programId);
+    }
+
+    // Refresh the counts when items are dispensed elsewhere.
+    private void OnStockChanged() => _ = InvokeAsync(async () =>
+    {
+        if (!_busy)
+        {
+            await LoadItemsAsync();
+            StateHasChanged();
+        }
+    });
+
+    private async Task OnProgramChanged(ChangeEventArgs e)
+    {
+        if (Guid.TryParse(e.Value?.ToString(), out var id))
+        {
+            _programId = id;
+            ResetForm();
+            _message = _error = null;
+            await LoadItemsAsync();
+        }
+    }
+
+    private void OnNameChanged(ChangeEventArgs e)
+    {
+        _form.Name = e.Value?.ToString() ?? string.Empty;
+        var known = Suggestions.FirstOrDefault(s => string.Equals(s.Name, _form.Name.Trim(), StringComparison.OrdinalIgnoreCase));
+        if (known.Name is not null)
+        {
+            _form.Category = known.Category;
+        }
+    }
+
+    private void Edit(StockItem item)
+    {
+        _editingId = item.Id;
+        _editingOnHand = item.QuantityOnHand;
+        _form = new SaveStockItemRequest
+        {
+            Name = item.Name,
+            Category = item.Category,
+            Unit = item.Unit,
+            Quantity = item.QuantityOnHand,
+            LowStockLevel = item.LowStockLevel,
+            GivePerRegistration = item.GivePerRegistration
+        };
+        _message = _error = null;
+    }
+
+    private void ResetForm()
+    {
+        _editingId = null;
+        _form = new();
+    }
+
+    private Task SaveAsync() => RunAsync(async () =>
+    {
+        if (_editingId is Guid id)
+        {
+            // Only send a new count when it was actually changed, so items dispensed meanwhile are not undone.
+            var counted = _form.Quantity;
+            if (counted == _editingOnHand)
+            {
+                _form.Quantity = null;
+            }
+
+            await Api.UpdateStockItemAsync(id, _form);
+        }
+        else
+        {
+            await Api.AddStockItemAsync(_programId, _form);
+        }
+
+        _message = $"{_form.Name} saved.";
+        ResetForm();
+    });
+
+    private void SetReceive(Guid id, object? value)
+        => _receive[id] = int.TryParse(value?.ToString(), out var quantity) ? quantity : null;
+
+    private Task ReceiveAsync(StockItem item) => RunAsync(async () =>
+    {
+        var quantity = _receive.GetValueOrDefault(item.Id) ?? 0;
+        await Api.ReceiveStockAsync(item.Id, quantity);
+        _receive.Remove(item.Id);
+        _message = $"Added {quantity} to {item.Name}.";
+    });
+
+    private Task RemoveAsync(StockItem item) => RunAsync(async () =>
+    {
+        await Api.RemoveStockItemAsync(item.Id);
+        _removingId = null;
+        _message = $"{item.Name} removed from this outreach.";
+    });
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        _busy = true;
+        _message = _error = null;
+        try
+        {
+            await action();
+            await LoadItemsAsync();
+            await Stock.RefreshAsync();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private static string CategoryLabel(StockCategory category) => category switch
+    {
+        StockCategory.Net => "Net (ITN)",
+        StockCategory.LabItem => "Lab test",
+        StockCategory.Other => "Item",
+        _ => "Medicine"
+    };
+
+    public void Dispose() => Stock.Changed -= OnStockChanged;
+}

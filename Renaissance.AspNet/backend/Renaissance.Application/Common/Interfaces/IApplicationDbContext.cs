@@ -28,6 +28,10 @@ public interface IApplicationDbContext
     DbSet<CareProgram> CarePrograms { get; }
     DbSet<ProgramPatientId> ProgramPatientIds { get; }
     DbSet<CareProgramStaff> CareProgramStaff { get; }
+    DbSet<OutreachStockItem> OutreachStockItems { get; }
+    DbSet<OutreachStockMovement> OutreachStockMovements { get; }
+    bool AllowStockShortfall { get; set; }
+    void MarkStockChanged();
     DbSet<SecondaryOutreachRegistration> SecondaryOutreachRegistrations { get; }
     DbSet<FieldSyncReceipt> FieldSyncReceipts { get; }
     DbSet<FieldDevice> FieldDevices { get; }

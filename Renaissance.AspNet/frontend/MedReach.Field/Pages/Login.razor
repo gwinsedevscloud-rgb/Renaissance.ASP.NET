@@ -107,7 +107,7 @@
                         <label for="username">Username</label>
                         <div class="field-login-input">
                             <i class="bi bi-person" aria-hidden="true"></i>
-                            <InputText id="username" @bind-Value="_model.UserName" autocomplete="username" placeholder="nurse" />
+                            <InputText id="username" @bind-Value="_model.UserName" autocomplete="off" />
                         </div>
                     </div>
                     <div class="field-login-field">
@@ -115,7 +115,7 @@
                         <div class="field-login-input">
                             <i class="bi bi-lock" aria-hidden="true"></i>
                             <InputText id="password" type="@(_showPassword ? "text" : "password")" @bind-Value="_model.Password"
-                                       autocomplete="current-password" placeholder="••••••••"
+                                       autocomplete="new-password"
                                        aria-describedby="password-caps"
                                        @onkeyup="CheckCapsLock" @onblur="() => _capsLockOn = false" />
                             <button type="button" class="field-login-reveal" @onclick="() => _showPassword = !_showPassword"

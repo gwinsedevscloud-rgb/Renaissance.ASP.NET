@@ -4,6 +4,7 @@
 @inject RenaissanceApiClient Api
 @inject NavigationManager Nav
 @inject NotificationService Notifications
+@inject AuthStateService Auth
 
 <PageTitle>@(_isEdit ? "Edit" : "New") Care Program - MedReach</PageTitle>
 
@@ -229,13 +230,28 @@
                         </FormSection>
                     }
 
-                    @if (_isEdit && _existing?.ProgramType == CareProgramType.Secondary)
+                    @if (_isEdit && _existing is not null)
                     {
                         <FormSection Title="Assigned staff"
-                                     Subtitle="Who can work this secondary outreach"
+                                     Subtitle="Who is part of this outreach"
                                      Icon="bi-people"
                                      IconBgClass="feature-icon-teal">
-                            <p class="text-muted small mb-3">Only assigned staff can register participants for this secondary outreach.</p>
+                            <p class="text-muted small mb-3">
+                                Staff only see and record patients for outreaches they are part of. Administrators can always access every outreach.
+                            </p>
+                            @if (_selectedStaff.Count == 0)
+                            {
+                                <div class="alert alert-warning py-2">
+                                    <i class="bi bi-exclamation-triangle me-1"></i>
+                                    Nobody is assigned yet, so front-line staff cannot register anyone on this outreach.
+                                </div>
+                            }
+                            <div class="d-flex align-items-center gap-2 mb-2">
+                                <span class="small text-muted">@_selectedStaff.Count of @_allUsers.Count selected</span>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => _selectedStaff = _allUsers.Select(u => u.Id).ToHashSet()">Select all</button>
+                                <button type="button" class="btn btn-sm btn-link" @onclick="() => _selectedStaff = []">Clear</button>
+                                <a class="btn btn-sm btn-outline-primary ms-auto" href="/admin/outreach-stock/@Id"><i class="bi bi-box-seam me-1"></i>Drugs &amp; stock</a>
+                            </div>
                             <div class="care-staff-grid">
                                 @foreach (var user in _allUsers)
                                 {
@@ -518,11 +534,18 @@
                 BatchSize = _existing.BatchSize
             };
 
-            if (_existing.ProgramType == CareProgramType.Secondary)
+            if (Auth.HasModule(AppModule.Administration))
             {
-                _allUsers = await Api.GetUsersAsync();
-                _selectedStaff = _existing.Staff.Select(s => s.UserId).ToHashSet();
+                _allUsers = (await Api.GetUsersAsync()).Where(u => u.IsActive).ToList();
             }
+            else
+            {
+                _allUsers = _existing.Staff
+                    .Select(s => new UserDto { Id = s.UserId, FullName = s.FullName, RoleName = s.RoleName })
+                    .ToList();
+            }
+
+            _selectedStaff = _existing.Staff.Select(s => s.UserId).ToHashSet();
         }
 
         _loading = false;

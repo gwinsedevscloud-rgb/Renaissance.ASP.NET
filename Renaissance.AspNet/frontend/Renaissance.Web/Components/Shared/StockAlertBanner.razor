@@ -1,0 +1,76 @@
+@inject StockStateService Stock
+@inject ReferralRealtimeService Realtime
+@inject AuthStateService Auth
+@implements IDisposable
+
+@if (Stock.AppliesToUser && Stock.Alerts.Count > 0)
+{
+    var anyOut = Stock.Alerts.Any(a => a.IsOut);
+    var severalOutreaches = Stock.Alerts.Select(a => a.CareProgramId).Distinct().Count() > 1;
+    var mostUrgent = Stock.Alerts.OrderByDescending(a => a.IsOut).First();
+    <div class="stock-banner @(anyOut ? "is-out" : "is-low")" role="alert">
+        <i class="bi @(anyOut ? "bi-x-octagon-fill" : "bi-exclamation-triangle-fill") stock-banner-icon"></i>
+        <div class="stock-banner-body">
+            <strong>@(anyOut ? "Out of stock" : "Almost out of stock")</strong>
+            <div class="stock-banner-items">
+                @foreach (var item in Stock.Alerts)
+                {
+                    <span class="stock-pill @(item.IsOut ? "is-out" : "is-low")" title="@item.ProgramName">
+                        @item.Name: @(item.IsOut ? "out of stock" : $"{item.QuantityOnHand} left")@(severalOutreaches ? $" · {item.ProgramName}" : "")
+                    </span>
+                }
+            </div>
+        </div>
+        @if (Auth.HasModule(AppModule.Administration))
+        {
+            <a class="btn btn-sm btn-outline-dark" href="/admin/outreach-stock/@mostUrgent.CareProgramId">Restock</a>
+        }
+    </div>
+}
+
+@code {
+    private readonly HashSet<(Guid Id, bool Out)> _announced = [];
+    private Timer? _timer;
+
+    protected override void OnInitialized()
+    {
+        Stock.Changed += OnStockChanged;
+        Realtime.StockChanged += OnServerStockChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || !Stock.AppliesToUser)
+        {
+            return;
+        }
+
+        await Realtime.EnsureConnectedAsync();
+        await Stock.RefreshAsync();
+
+        // Live messages can be missed on a weak network, so check again every minute.
+        _timer = new Timer(_ => OnServerStockChanged(), null, TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1));
+    }
+
+    private void OnServerStockChanged() => _ = InvokeAsync(Stock.RefreshAsync);
+
+    private void OnStockChanged() => _ = InvokeAsync(async () =>
+    {
+        StateHasChanged();
+
+        var fresh = Stock.Alerts.Where(a => _announced.Add((a.Id, a.IsOut))).ToList();
+        if (fresh.Count > 0)
+        {
+            await Realtime.PlayNotificationAsync(
+                fresh.Any(a => a.IsOut) ? "Out of stock" : "Almost out of stock",
+                string.Join(", ", fresh.Select(a => a.IsOut ? $"{a.Name} finished" : $"{a.Name}: {a.QuantityOnHand} left")));
+        }
+    });
+
+    public void Dispose()
+    {
+        Stock.Changed -= OnStockChanged;
+        Realtime.StockChanged -= OnServerStockChanged;
+        _timer?.Dispose();
+    }
+}

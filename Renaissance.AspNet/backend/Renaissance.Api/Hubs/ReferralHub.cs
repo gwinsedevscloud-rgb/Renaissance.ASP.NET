@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
+using Renaissance.Api.Services;
 using Renaissance.Application.Services;
 using Renaissance.Domain.Enums;
 
@@ -16,31 +17,43 @@ public class ReferralHub : Hub
         _moduleAccess = moduleAccess;
     }
 
-    public static string ModuleGroup(AppModule module) => $"module:{module}";
+    public static string TenantGroup(Guid tenantId) => $"tenant:{tenantId}";
+
+    public static string ModuleGroup(Guid tenantId, AppModule module) => $"{TenantGroup(tenantId)}:module:{module}";
+
+    public override async Task OnConnectedAsync()
+    {
+        if (GetTenantId() is Guid tenantId)
+        {
+            await Groups.AddToGroupAsync(Context.ConnectionId, TenantGroup(tenantId));
+        }
+
+        await base.OnConnectedAsync();
+    }
 
     public async Task JoinModule(AppModule module)
     {
-        if (!await CanJoinModuleAsync(module))
+        if (GetTenantId() is not Guid tenantId || !await CanJoinModuleAsync(module))
         {
             return;
         }
 
-        await Groups.AddToGroupAsync(Context.ConnectionId, ModuleGroup(module));
+        await Groups.AddToGroupAsync(Context.ConnectionId, ModuleGroup(tenantId, module));
     }
 
     public async Task LeaveModule(AppModule module)
     {
-        await Groups.RemoveFromGroupAsync(Context.ConnectionId, ModuleGroup(module));
+        if (GetTenantId() is Guid tenantId)
+        {
+            await Groups.RemoveFromGroupAsync(Context.ConnectionId, ModuleGroup(tenantId, module));
+        }
     }
 
     public async Task JoinModules(IEnumerable<AppModule> modules)
     {
         foreach (var module in modules.Distinct())
         {
-            if (await CanJoinModuleAsync(module))
-            {
-                await Groups.AddToGroupAsync(Context.ConnectionId, ModuleGroup(module));
-            }
+            await JoinModule(module);
         }
     }
 
@@ -49,6 +62,9 @@ public class ReferralHub : Hub
         var userId = GetUserId();
         return userId.HasValue && await _moduleAccess.HasModuleAccessAsync(userId.Value, module);
     }
+
+    private Guid? GetTenantId()
+        => Guid.TryParse(Context.User?.FindFirstValue(HttpTenantContext.TenantIdClaim), out var id) ? id : null;
 
     private Guid? GetUserId()
     {

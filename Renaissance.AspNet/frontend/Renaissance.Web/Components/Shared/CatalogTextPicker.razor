@@ -1,3 +1,4 @@
+@inject StockStateService Stock
 <div class="catalog-picker">
     @if (!string.IsNullOrWhiteSpace(Label))
     {
@@ -7,7 +8,8 @@
         <option value="">@Placeholder</option>
         @foreach (var option in Options)
         {
-            <option value="@option">@option</option>
+            var isOut = CheckStock && Stock.IsOut(option);
+            <option value="@option" disabled="@isOut">@option@(isOut ? " (out of stock)" : "")</option>
         }
     </InputSelect>
     <InputTextArea class="form-control mt-2"
@@ -35,7 +37,18 @@
     [Parameter]
     public EventCallback<string?> ValueChanged { get; set; }
 
+    /// <summary>Block items the outreach has run out of.</summary>
+    [Parameter] public bool CheckStock { get; set; }
+
     private string _selected = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (CheckStock)
+        {
+            await Stock.RefreshAsync();
+        }
+    }
 
     private Task OnTextChanged(string? value)
     {

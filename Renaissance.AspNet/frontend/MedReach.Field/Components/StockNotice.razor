@@ -1,0 +1,63 @@
+@using MedReach.Field.Models
+@using MedReach.Field.Services
+@inject AuthSessionService Auth
+@inject FieldStockService Stock
+@inject NavigationManager Nav
+@implements IDisposable
+
+@if (Applies && Alerts.Count > 0)
+{
+    var anyOut = Alerts.Any(i => Stock.Left(i) == 0);
+    <div class="stock-banner @(anyOut ? "is-out" : "is-low")" role="alert">
+        <i class="bi @(anyOut ? "bi-exclamation-octagon-fill" : "bi-exclamation-triangle-fill") stock-banner-icon"></i>
+        <div class="stock-banner-body">
+            <strong>@(anyOut ? "Out of stock" : "Almost out of stock")</strong>
+            <div class="stock-banner-items">
+                @foreach (var item in Alerts)
+                {
+                    var left = Stock.Left(item);
+                    <span class="stock-pill @(left == 0 ? "is-out" : "is-low")">
+                        @item.Name · @(left == 0 ? "out" : $"{left} left")
+                    </span>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private bool Applies => Auth.IsAuthenticated
+        && Auth.HasAnyModule("Administration", "Consultations", "Pharmacy", "Laboratory", "Dental", "Optometrists", "Ophthalmologists");
+
+    private List<FieldStockDto> Alerts => Stock.Items
+        .Where(i => Stock.Left(i) <= i.LowStockLevel)
+        .OrderBy(Stock.Left)
+        .ThenBy(i => i.Name)
+        .ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        Stock.Changed += OnChanged;
+        Nav.LocationChanged += OnLocationChanged;
+        if (Applies)
+        {
+            await Stock.LoadAsync();
+        }
+    }
+
+    private void OnChanged() => InvokeAsync(StateHasChanged);
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        if (Applies)
+        {
+            _ = InvokeAsync(() => Stock.LoadAsync());
+        }
+    }
+
+    public void Dispose()
+    {
+        Stock.Changed -= OnChanged;
+        Nav.LocationChanged -= OnLocationChanged;
+    }
+}
