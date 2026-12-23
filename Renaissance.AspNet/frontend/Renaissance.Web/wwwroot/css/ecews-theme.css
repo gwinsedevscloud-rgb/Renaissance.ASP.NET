@@ -364,7 +364,15 @@ body {
   background: rgba(255, 255, 255, 0.78);
 }
 
+/* The full organisation name is long: keep it on one line, or wrap evenly on narrow screens. */
+.login-kicker {
+  letter-spacing: 0.02em;
+  text-align: center;
+  text-wrap: balance;
+}
+
 .login-kicker-pulse {
+  flex: 0 0 auto;
   background: var(--ecews-leaf);
 }
 
