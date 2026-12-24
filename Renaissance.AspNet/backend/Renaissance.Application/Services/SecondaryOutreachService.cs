@@ -141,11 +141,7 @@ public class SecondaryOutreachService : ISecondaryOutreachService
         {
             var module = program.LinkedClinicalModule.Value;
             var referrals = await _db.Referrals.AsNoTracking()
-                .Where(r => !r.Archived
-                    && r.TargetModule == module
-                    && (r.Status == ReferralStatus.Pending
-                        || r.Status == ReferralStatus.InProgress
-                        || r.Status == ReferralStatus.Completed))
+                .ForClinicOutreach(program)
                 .OrderByDescending(r => r.CreatedDate)
                 .ToListAsync(cancellationToken);
 
@@ -659,12 +655,7 @@ public class SecondaryOutreachService : ISecondaryOutreachService
     private async Task<CareProgramSummaryDto> ToSummaryAsync(CareProgram program, CancellationToken cancellationToken)
     {
         var registeredCount = program.LinkedClinicalModule.HasValue
-            ? await _db.Referrals.AsNoTracking()
-                .CountAsync(r => !r.Archived
-                    && r.TargetModule == program.LinkedClinicalModule
-                    && (r.Status == ReferralStatus.Pending
-                        || r.Status == ReferralStatus.InProgress
-                        || r.Status == ReferralStatus.Completed), cancellationToken)
+            ? await _db.Referrals.AsNoTracking().ForClinicOutreach(program).CountAsync(cancellationToken)
             : await _db.SecondaryOutreachRegistrations.AsNoTracking()
                 .CountAsync(r => !r.Archived && r.CareProgramId == program.Id, cancellationToken);
 
@@ -673,6 +664,7 @@ public class SecondaryOutreachService : ISecondaryOutreachService
             Id = program.Id,
             Name = program.Name,
             ProgramType = program.ProgramType,
+            Status = program.Status,
             LinkedClinicalModule = program.LinkedClinicalModule,
             StartDate = program.StartDate,
             EndDate = program.EndDate,

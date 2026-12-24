@@ -36,6 +36,7 @@ builder.Services.AddScoped(sp =>
     return new RenaissanceApiClient(http);
 });
 
+builder.Services.AddScoped<BrandLogoService>();
 builder.Services.AddScoped<NotificationService>();
 builder.Services.AddScoped<ReferralRealtimeService>();
 builder.Services.AddScoped<HospitalModuleStateService>();

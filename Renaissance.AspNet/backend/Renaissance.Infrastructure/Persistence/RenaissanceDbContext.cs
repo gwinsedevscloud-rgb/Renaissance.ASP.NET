@@ -49,6 +49,7 @@ public partial class RenaissanceDbContext : DbContext, IApplicationDbContext
     public DbSet<ReferralNotificationRead> ReferralNotificationReads => Set<ReferralNotificationRead>();
     public DbSet<ClientNumberSequence> ClientNumberSequences => Set<ClientNumberSequence>();
     public DbSet<Tenant> Tenants => Set<Tenant>();
+    public DbSet<TenantLogo> TenantLogos => Set<TenantLogo>();
     public DbSet<AppUser> Users => Set<AppUser>();
     public DbSet<AppRole> Roles => Set<AppRole>();
     public DbSet<RoleModuleAccess> RoleModuleAccess => Set<RoleModuleAccess>();
@@ -119,6 +120,15 @@ public partial class RenaissanceDbContext : DbContext, IApplicationDbContext
                 CreatedAtUtc = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
                 CreatedBy = "seed"
             });
+        });
+
+        modelBuilder.Entity<TenantLogo>(e =>
+        {
+            e.ToTable("tenant_logo");
+            e.HasKey(x => x.TenantId);
+            e.Property(x => x.ContentType).HasMaxLength(40).IsRequired();
+            e.Property(x => x.UpdatedBy).HasMaxLength(150);
+            e.HasOne(x => x.Tenant).WithOne().HasForeignKey<TenantLogo>(x => x.TenantId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<Patient>(e =>

@@ -12,6 +12,8 @@ public class TenantDto
     public string? TenantAdminUserName { get; set; }
 }
 
+public record TenantLogoDto(byte[] Content, string ContentType);
+
 public class CreateTenantRequest
 {
     public string Name { get; set; } = string.Empty;

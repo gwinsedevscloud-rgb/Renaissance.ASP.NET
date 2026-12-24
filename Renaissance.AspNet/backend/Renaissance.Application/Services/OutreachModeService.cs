@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Renaissance.Application.Common;
 using Renaissance.Application.Common.Interfaces;
 using Renaissance.Application.DTOs;
 using Renaissance.Domain.Entities;
@@ -157,7 +158,7 @@ public class OutreachModeService : IOutreachModeService
             ? await _db.SecondaryOutreachRegistrations.AsNoTracking()
                 .CountAsync(r => !r.Archived && r.CareProgramId == program.Id, cancellationToken)
             : program.LinkedClinicalModule.HasValue
-                ? await CountClinicReferralsAsync(program.LinkedClinicalModule.Value, cancellationToken)
+                ? await _db.Referrals.AsNoTracking().ForClinicOutreach(program).CountAsync(cancellationToken)
                 : await _db.Patients.AsNoTracking()
                     .CountAsync(p => !p.Archived && p.TenantId == tenantId && p.CareProgramId == program.Id, cancellationToken);
 
@@ -171,6 +172,7 @@ public class OutreachModeService : IOutreachModeService
             Id = program.Id,
             Name = program.Name,
             ProgramType = program.ProgramType,
+            Status = program.Status,
             LinkedClinicalModule = program.LinkedClinicalModule,
             StartDate = program.StartDate,
             EndDate = program.EndDate,
@@ -181,15 +183,5 @@ public class OutreachModeService : IOutreachModeService
             BatchSize = program.BatchSize,
             AvailableIdCount = availableIdCount
         };
-    }
-
-    private async Task<int> CountClinicReferralsAsync(AppModule module, CancellationToken cancellationToken)
-    {
-        return await _db.Referrals.AsNoTracking()
-            .CountAsync(r => !r.Archived
-                && r.TargetModule == module
-                && (r.Status == ReferralStatus.Pending
-                    || r.Status == ReferralStatus.InProgress
-                    || r.Status == ReferralStatus.Completed), cancellationToken);
     }
 }

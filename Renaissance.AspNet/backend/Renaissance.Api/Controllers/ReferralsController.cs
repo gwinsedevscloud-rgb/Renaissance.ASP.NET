@@ -14,11 +14,13 @@ public class ReferralsController : ControllerBase
 {
     private readonly IReferralService _referrals;
     private readonly RenaissanceDbContext _db;
+    private readonly IUserModuleAccessService _access;
 
-    public ReferralsController(IReferralService referrals, RenaissanceDbContext db)
+    public ReferralsController(IReferralService referrals, RenaissanceDbContext db, IUserModuleAccessService access)
     {
         _referrals = referrals;
         _db = db;
+        _access = access;
     }
 
     [HttpGet("queue/{module}")]
@@ -207,26 +209,7 @@ public class ReferralsController : ControllerBase
     private async Task<List<AppModule>> GetAccessibleModulesAsync(CancellationToken cancellationToken)
     {
         var userId = CurrentUserId();
-        if (userId is null)
-        {
-            return [];
-        }
-
-        var user = await _db.Users.AsNoTracking()
-            .Where(u => u.Id == userId && u.IsActive && !u.Archived)
-            .Select(u => new
-            {
-                IsAdmin = u.Role != null && u.Role.IsSystem,
-                Modules = u.Role!.ModuleAccess.Select(m => m.Module)
-            })
-            .FirstOrDefaultAsync(cancellationToken);
-
-        if (user is null)
-        {
-            return [];
-        }
-
-        return user.IsAdmin ? Enum.GetValues<AppModule>().ToList() : user.Modules.ToList();
+        return userId is null ? [] : (await _access.GetAccessibleModulesAsync(userId.Value, cancellationToken)).ToList();
     }
 
     private async Task<List<AppModule>> GetAccessibleReferralModulesAsync(CancellationToken cancellationToken)

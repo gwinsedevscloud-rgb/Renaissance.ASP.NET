@@ -311,7 +311,12 @@
                 if (home) { home.click(); }
             }));
         }
-        document.body.append(box);
+        buttonHome().append(box);
+    }
+
+    // A page can give the Guide button a place of its own; otherwise it floats.
+    function buttonHome() {
+        return document.querySelector('[data-guide-slot]') || document.body;
     }
 
     function choice(iconName, title, hint, onClick) {
@@ -447,7 +452,7 @@
         }
         if (ui.fab) {
             if (!ready) { ui.fab.remove(); }
-            else if (!ui.fab.isConnected) { document.body.append(ui.fab); }
+            else if (ui.fab.parentNode !== buttonHome()) { closeChooser(); buttonHome().append(ui.fab); }
         }
 
         if (ui.welcome) {

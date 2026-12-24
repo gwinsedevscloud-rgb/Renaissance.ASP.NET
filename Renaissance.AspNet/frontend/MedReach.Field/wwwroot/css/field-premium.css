@@ -3,9 +3,9 @@
    ============================================================================= */
 
 :root {
-  --field-green: #0b8f4e;
-  --field-green-dark: #066b3a;
-  --field-green-ink: #054d2b;
+  --field-green: var(--ecews-green);
+  --field-green-dark: var(--ecews-green-dark);
+  --field-green-ink: var(--ecews-green-ink);
   --field-green-deep: #163024;
   --field-mist: #f3f1ee;
   --field-soft: #ebe8e3;
@@ -22,7 +22,7 @@
 body {
   background:
     radial-gradient(900px 420px at 8% -12%, rgba(196, 168, 120, 0.08), transparent 58%),
-    radial-gradient(760px 360px at 100% 0%, rgba(11, 143, 78, 0.035), transparent 52%),
+    radial-gradient(760px 360px at 100% 0%, rgba(var(--ecews-green-rgb), 0.035), transparent 52%),
     var(--field-mist);
   color: var(--field-text);
   font-family: "DM Sans", "Segoe UI", sans-serif;
@@ -102,6 +102,14 @@ body {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.field-brand-logo {
+  display: block;
+  max-width: min(42vw, 11rem);
+  height: 2.1rem;
+  object-fit: contain;
+  object-position: left center;
 }
 
 .field-brand-program {
@@ -498,7 +506,7 @@ body {
   vertical-align: 0.05rem;
 }
 
-.field-progress-legend .swatch.is-synced { background: #0b8f4e; }
+.field-progress-legend .swatch.is-synced { background: var(--ecews-green); }
 .field-progress-legend .swatch.is-pending { background: #d97706; }
 .field-progress-legend .swatch.is-failed { background: #c93b3b; }
 
@@ -529,9 +537,9 @@ body {
 }
 
 .field-progress-station {
-  --station-accent: #0b8f4e;
-  --station-soft: #e7f7ee;
-  --station-ink: #054d2b;
+  --station-accent: var(--ecews-green);
+  --station-soft: var(--ecews-green-soft);
+  --station-ink: var(--ecews-green-ink);
   position: relative;
   display: flex;
   align-items: center;
@@ -606,9 +614,9 @@ body {
 }
 
 .field-progress-station.tone-register {
-  --station-accent: #0b8f4e;
-  --station-soft: #e7f7ee;
-  --station-ink: #054d2b;
+  --station-accent: var(--ecews-green);
+  --station-soft: var(--ecews-green-soft);
+  --station-ink: var(--ecews-green-ink);
 }
 
 .field-progress-station.tone-triage {
@@ -1022,7 +1030,7 @@ body:has(.field-login) #app {
   border-radius: 1.35rem;
   overflow: hidden;
   background: #fff;
-  border: 1px solid rgba(11, 143, 78, 0.12);
+  border: 1px solid rgba(var(--ecews-green-rgb), 0.12);
   box-shadow: 0 22px 48px rgba(18, 52, 36, 0.14);
   animation: field-rise 0.55s var(--field-ease) both;
 }
@@ -1074,7 +1082,7 @@ body:has(.field-login) #app {
   background: var(--field-green);
   color: #fff;
   font-size: var(--fs-xs);
-  box-shadow: 0 4px 12px rgba(11, 143, 78, 0.22);
+  box-shadow: 0 4px 12px rgba(var(--ecews-green-rgb), 0.22);
 }
 
 .field-login-wordmark {
@@ -1097,7 +1105,7 @@ body:has(.field-login) #app {
   width: 2.6rem;
   height: 3px;
   border-radius: 999px;
-  background: linear-gradient(90deg, var(--field-green), rgba(11, 143, 78, 0.25));
+  background: linear-gradient(90deg, var(--field-green), rgba(var(--ecews-green-rgb), 0.25));
 }
 
 .field-login-tagline {
@@ -1127,8 +1135,8 @@ body:has(.field-login) #app {
   gap: 0.85rem;
   padding: 0.7rem 0.9rem 0.7rem 1rem;
   border-radius: 0.95rem;
-  background: linear-gradient(100deg, rgba(11, 143, 78, 0.045), #fff 55%);
-  border: 1px solid rgba(11, 143, 78, 0.12);
+  background: linear-gradient(100deg, rgba(var(--ecews-green-rgb), 0.045), #fff 55%);
+  border: 1px solid rgba(var(--ecews-green-rgb), 0.12);
   box-shadow: 0 1px 2px rgba(18, 52, 36, 0.04), 0 6px 16px -10px rgba(18, 52, 36, 0.18);
   color: var(--field-green-ink);
   overflow: hidden;
@@ -1160,7 +1168,7 @@ body:has(.field-login) #app {
 
 .field-login-points li:hover {
   transform: translateY(-1px);
-  border-color: rgba(11, 143, 78, 0.24);
+  border-color: rgba(var(--ecews-green-rgb), 0.24);
   box-shadow: 0 1px 2px rgba(18, 52, 36, 0.05), 0 10px 22px -12px rgba(18, 52, 36, 0.28);
 }
 
@@ -1265,7 +1273,7 @@ body:has(.field-login) #app {
   flex-shrink: 0;
   padding: 0.28rem 0.65rem;
   border-radius: 999px;
-  background: rgba(11, 143, 78, 0.03);
+  background: rgba(var(--ecews-green-rgb), 0.03);
   border: 1px solid var(--field-line);
   color: var(--field-green-ink);
   font-size: var(--fs-xs);
@@ -1317,7 +1325,7 @@ body:has(.field-login) #app {
   padding: 0.15rem 0.9rem 0.15rem 1rem;
   min-height: 2.9rem;
   border-radius: 0.95rem;
-  border: 1px solid rgba(11, 143, 78, 0.14);
+  border: 1px solid rgba(var(--ecews-green-rgb), 0.14);
   background: #fff;
   box-shadow: 0 1px 2px rgba(18, 52, 36, 0.04), 0 6px 16px -10px rgba(18, 52, 36, 0.18);
   overflow: hidden;
@@ -1338,8 +1346,8 @@ body:has(.field-login) #app {
 }
 
 .field-login-input:focus-within {
-  border-color: rgba(11, 143, 78, 0.38);
-  box-shadow: 0 0 0 3px rgba(11, 143, 78, 0.1), 0 10px 22px -12px rgba(18, 52, 36, 0.28);
+  border-color: rgba(var(--ecews-green-rgb), 0.38);
+  box-shadow: 0 0 0 3px rgba(var(--ecews-green-rgb), 0.1), 0 10px 22px -12px rgba(18, 52, 36, 0.28);
 }
 
 .field-login-input:focus-within::before {
@@ -1567,9 +1575,9 @@ body:has(.field-login) #app {
   gap: 0.7rem;
   padding: 0.85rem 0.9rem;
   border-radius: 1rem;
-  background: linear-gradient(145deg, #0b8f4e, #066b3a);
+  background: linear-gradient(145deg, var(--ecews-green), var(--ecews-green-dark));
   color: #fff;
-  box-shadow: 0 10px 24px rgba(11, 143, 78, 0.18);
+  box-shadow: 0 10px 24px rgba(var(--ecews-green-rgb), 0.18);
 }
 
 .field-register-meta.is-overflow {
@@ -1766,7 +1774,7 @@ body:has(.field-login) #app {
 .field-input .form-select:focus {
   border-color: var(--field-green);
   background: #fff;
-  box-shadow: 0 0 0 0.2rem rgba(11, 143, 78, 0.12);
+  box-shadow: 0 0 0 0.2rem rgba(var(--ecews-green-rgb), 0.12);
 }
 
 .field-check {
@@ -1826,7 +1834,7 @@ body:has(.field-login) #app {
 }
 
 .field-multiselect-item:hover {
-  background: rgba(11, 143, 78, 0.06);
+  background: rgba(var(--ecews-green-rgb), 0.06);
 }
 
 .field-register-actions {
@@ -1970,7 +1978,7 @@ body:has(.field-login) #app {
 }
 
 .field-sync-stat.is-pending .field-sync-stat-value { color: #b45309; }
-.field-sync-stat.is-synced .field-sync-stat-value { color: #0b8f4e; }
+.field-sync-stat.is-synced .field-sync-stat-value { color: var(--ecews-green); }
 .field-sync-stat.is-failed .field-sync-stat-value { color: #b91c1c; }
 
 .field-sync-status {
@@ -2268,8 +2276,8 @@ body:has(.field-login) #app {
 }
 
 .field-sync-item.is-synced .field-sync-badge {
-  background: #e7f7ee;
-  color: #066b3a;
+  background: var(--ecews-green-soft);
+  color: var(--ecews-green-dark);
 }
 
 .field-sync-item.is-pending .field-sync-badge {

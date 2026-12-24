@@ -34,6 +34,7 @@ builder.Services.AddScoped<AuthSessionService>();
 builder.Services.AddScoped<DeviceIdentityService>();
 builder.Services.AddScoped<ConnectivityService>();
 builder.Services.AddScoped<FieldApiClient>();
+builder.Services.AddScoped<BrandLogoService>();
 builder.Services.AddScoped<OutreachCacheService>();
 builder.Services.AddScoped<FieldQueueService>();
 builder.Services.AddScoped<FieldStockService>();

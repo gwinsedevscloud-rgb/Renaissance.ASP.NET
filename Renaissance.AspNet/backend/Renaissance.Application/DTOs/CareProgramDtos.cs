@@ -201,6 +201,7 @@ public class CareProgramSummaryDto
     public Guid Id { get; set; }
     public string Name { get; set; } = string.Empty;
     public CareProgramType ProgramType { get; set; }
+    public CareProgramStatus Status { get; set; }
     public AppModule? LinkedClinicalModule { get; set; }
     public DateTime StartDate { get; set; }
     public DateTime EndDate { get; set; }

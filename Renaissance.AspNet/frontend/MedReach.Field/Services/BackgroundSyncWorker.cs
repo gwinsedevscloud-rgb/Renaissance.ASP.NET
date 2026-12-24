@@ -114,15 +114,20 @@ public sealed class BackgroundSyncWorker : IAsyncDisposable
             }
 
             var result = await _sync.PushQueueAsync();
-            SetStatus($"Background sync: {result.Message}");
+            SetStatus(result.Message == ServerReach.Message ? result.Message : $"Background sync: {result.Message}");
             if (result.Accepted > 0)
             {
                 _notifications.ToastSuccess("Background sync", result.Message);
             }
-            else if (result.Failed > 0)
+            else if (result.Failed > 0 && result.Message != ServerReach.Message)
             {
                 _notifications.ToastWarning("Sync needs attention", result.Message);
             }
+        }
+        catch (Exception ex) when (ServerReach.IsUnreachable(ex))
+        {
+            // Same as being offline: the next run tries again.
+            SetStatus(ServerReach.Message);
         }
         catch (Exception ex)
         {

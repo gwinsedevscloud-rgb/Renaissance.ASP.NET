@@ -4,7 +4,7 @@
 <div class="quick-search-card">
     <div class="quick-search-inline">
         <label class="quick-search-leading" for="@_inputId">
-            <span class="quick-search-leading-icon"><i class="bi bi-person-search"></i></span>
+            <span class="quick-search-leading-icon"><i class="bi bi-search"></i></span>
             <span class="quick-search-leading-text">Search for a Patient</span>
         </label>
         <div class="quick-search-field">
@@ -23,7 +23,11 @@
         </div>
     </div>
 
-    @if (_searched && _matches.Count == 0)
+    @if (_failed)
+    {
+        <p class="quick-search-empty mb-0" role="alert">Couldn't search. Check the connection and try again.</p>
+    }
+    else if (_searched && _matches.Count == 0)
     {
         <p class="quick-search-empty mb-0">No matching patients. Register a patient first if you have access.</p>
     }
@@ -53,6 +57,7 @@
     private string? _search;
     private bool _searched;
     private bool _searching;
+    private bool _failed;
     private List<Patient> _matches = [];
     private CancellationTokenSource? _debounceCts;
     private int _searchGeneration;
@@ -64,6 +69,7 @@
             _debounceCts?.Cancel();
             _searched = false;
             _searching = false;
+            _failed = false;
             _matches = [];
             return;
         }
@@ -102,9 +108,18 @@
             return;
         }
 
-        _searched = true;
-        var all = await Api.GetPatientsAsync(_search);
-        _matches = all.Take(8).ToList();
+        try
+        {
+            var all = await Api.GetPatientsAsync(_search);
+            _matches = all.Take(8).ToList();
+            _searched = true;
+            _failed = false;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            _matches = [];
+            _failed = true;
+        }
     }
 
     public void Dispose()

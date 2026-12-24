@@ -38,3 +38,16 @@ window.renaissanceSyncHeaderHeight = () => {
     document.addEventListener('DOMContentLoaded', syncHeader);
     syncHeader();
 })();
+
+// A logo is shown small, so only a small copy is kept on the tablet.
+window.medreachShrinkLogo = async function (url) {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const scale = Math.min(1, 480 / image.naturalWidth, 160 / image.naturalHeight);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/png');
+};

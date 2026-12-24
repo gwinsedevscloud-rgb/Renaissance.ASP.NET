@@ -5,6 +5,7 @@
 @inject RenaissanceApiClient Api
 @inject HospitalModuleStateService ModuleState
 @inject OutreachStateService Outreach
+@inject BrandLogoService Brand
 @inject IJSRuntime JS
 @implements IDisposable
 
@@ -13,12 +14,19 @@
         <div class="ren-sidebar-glow" aria-hidden="true"></div>
 
         <div class="ren-sidebar-brand">
-            <a class="ren-sidebar-brand-link" href="/" @onclick="CloseSidebar" title="@(_facilityName ?? "MedReach")">
+            <a class="ren-sidebar-brand-link @(Brand.Url is null ? null : "has-logo")" href="/" @onclick="CloseSidebar" title="@(_facilityName ?? "MedReach")">
                 <span class="brand-icon"><i class="bi bi-heart-pulse-fill"></i></span>
-                <span class="brand-copy">
-                    <span class="brand-text">@(_facilityName ?? "MedReach")</span>
-                    <span class="brand-tagline">@(Auth.User?.BrandName ?? "ECEWS") clinical outreach</span>
-                </span>
+                @if (Brand.Url is { } logo)
+                {
+                    <img class="brand-logo" src="@logo" alt="@(Auth.User?.TenantName ?? "Company") logo" />
+                }
+                else
+                {
+                    <span class="brand-copy">
+                        <span class="brand-text">@(_facilityName ?? "MedReach")</span>
+                        <span class="brand-tagline">@Tagline</span>
+                    </span>
+                }
             </a>
             <button type="button"
                     class="ren-sidebar-collapse"
@@ -217,8 +225,15 @@
                 <i class="bi bi-list"></i>
             </button>
             <a class="ren-mobile-brand" href="/">
-                <span class="brand-icon"><i class="bi bi-heart-pulse-fill"></i></span>
-                <span class="brand-text">@(_facilityName ?? "MedReach")</span>
+                @if (Brand.Url is { } mobileLogo)
+                {
+                    <img class="brand-logo" src="@mobileLogo" alt="@(Auth.User?.TenantName ?? "Company") logo" />
+                }
+                else
+                {
+                    <span class="brand-icon"><i class="bi bi-heart-pulse-fill"></i></span>
+                    <span class="brand-text">@(_facilityName ?? "MedReach")</span>
+                }
             </a>
             @if (Auth.IsAuthenticated)
             {
@@ -295,14 +310,19 @@
     private Guid? _outreachActiveId;
     private string? _facilityName;
 
+    // The name above already says who it is when company and facility share it.
+    private string Tagline => string.Equals(Auth.User?.BrandName, _facilityName, StringComparison.OrdinalIgnoreCase) ? "MedReach clinical outreach"
+        : $"{Auth.User?.BrandName ?? "ECEWS"} clinical outreach";
+
     protected override async Task OnInitializedAsync()
     {
         Auth.Changed += OnAuthChanged;
         Outreach.Changed += OnOutreachChanged;
+        Brand.Changed += OnBrandChanged;
         Nav.LocationChanged += OnLocationChanged;
         _successMessage = Notifications.TakeMessage();
         ApplyRouteState();
-        await LoadFacilityNameAsync();
+        await Task.WhenAll(LoadFacilityNameAsync(), Brand.LoadAsync());
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -344,7 +364,13 @@
         }
     }
 
-    private void OnAuthChanged() => InvokeAsync(StateHasChanged);
+    private void OnAuthChanged() => _ = InvokeAsync(async () =>
+    {
+        StateHasChanged();
+        await Brand.LoadAsync();
+    });
+
+    private void OnBrandChanged() => InvokeAsync(StateHasChanged);
 
     private void OnOutreachChanged() => InvokeAsync(ApplyRouteState);
 
@@ -594,6 +620,7 @@
     {
         Auth.Changed -= OnAuthChanged;
         Outreach.Changed -= OnOutreachChanged;
+        Brand.Changed -= OnBrandChanged;
         Nav.LocationChanged -= OnLocationChanged;
     }
 }

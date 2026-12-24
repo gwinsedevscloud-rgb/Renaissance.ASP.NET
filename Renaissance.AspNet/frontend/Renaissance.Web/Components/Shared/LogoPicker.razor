@@ -1,0 +1,118 @@
+@inject RenaissanceApiClient Api
+@inject BrandLogoService Brand
+
+<div class="logo-picker">
+    <div class="logo-picker-preview">
+        @if (_loading)
+        {
+            <span class="spinner-border spinner-border-sm text-muted" role="status" aria-label="Loading logo"></span>
+        }
+        else if (Shown is { } url)
+        {
+            <img src="@url" alt="Current logo" />
+        }
+        else
+        {
+            <span class="text-muted">No logo yet</span>
+        }
+    </div>
+
+    <div class="logo-picker-side">
+        <div class="logo-picker-actions">
+            <label class="btn btn-outline-primary @(_busy ? "disabled" : null)">
+                @if (_busy)
+                {
+                    <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
+                }
+                else
+                {
+                    <i class="bi bi-upload me-1" aria-hidden="true"></i>
+                }
+                @(Shown is null ? "Upload logo" : "Change logo")
+                <InputFile @key="_inputKey" OnChange="UploadAsync" class="visually-hidden" accept="image/png,image/jpeg,image/webp" disabled="@_busy" />
+            </label>
+            @if (_uploaded is not null)
+            {
+                <button type="button" class="btn btn-link text-danger" disabled="@_busy" @onclick="RemoveAsync">Remove</button>
+            }
+        </div>
+        <div class="form-text">PNG, JPG or WebP, up to 1 MB. A wide logo with a clear background looks best.</div>
+        @if (_error is not null)
+        {
+            <div class="logo-picker-error" role="alert">@_error</div>
+        }
+    </div>
+</div>
+
+@code {
+    /// <summary>The organization to manage. Leave empty for the signed-in person's own.</summary>
+    [Parameter] public Guid? TenantId { get; set; }
+
+    [Parameter, EditorRequired] public string? OrganizationCode { get; set; }
+
+    private string? _uploaded;
+    private string? _error;
+    private bool _loading = true;
+    private bool _busy;
+    private int _inputKey;
+
+    private string? Shown => _uploaded ?? BrandLogoService.BuiltIn(OrganizationCode);
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _uploaded = await Api.GetLogoAsync(TenantId);
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private Task UploadAsync(InputFileChangeEventArgs args)
+    {
+        if (args.File.Size > BrandLogoService.MaxBytes)
+        {
+            _error = "The logo must be 1 MB or smaller.";
+            _inputKey++;
+            return Task.CompletedTask;
+        }
+
+        return ChangeAsync(async () =>
+        {
+            await using var stream = args.File.OpenReadStream(BrandLogoService.MaxBytes);
+            await Api.SaveLogoAsync(stream, args.File.Name, TenantId);
+        });
+    }
+
+    private Task RemoveAsync() => ChangeAsync(() => Api.RemoveLogoAsync(TenantId));
+
+    private async Task ChangeAsync(Func<Task> change)
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            await change();
+            _uploaded = await Api.GetLogoAsync(TenantId);
+            if (TenantId is null)
+            {
+                await Brand.LoadAsync(force: true);
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+            _inputKey++;
+        }
+    }
+}

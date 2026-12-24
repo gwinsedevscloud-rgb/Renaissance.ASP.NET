@@ -620,12 +620,7 @@ public partial class CareProgramService : ICareProgramService
     private async Task<CareProgramDto> ToDtoAsync(CareProgram program, CancellationToken cancellationToken)
     {
         var registeredCount = program.LinkedClinicalModule.HasValue
-            ? await _db.Referrals.AsNoTracking()
-                .CountAsync(r => !r.Archived
-                    && r.TargetModule == program.LinkedClinicalModule
-                    && (r.Status == ReferralStatus.Pending
-                        || r.Status == ReferralStatus.InProgress
-                        || r.Status == ReferralStatus.Completed), cancellationToken)
+            ? await _db.Referrals.AsNoTracking().ForClinicOutreach(program).CountAsync(cancellationToken)
             : program.ProgramType == CareProgramType.Secondary
                 ? await _db.SecondaryOutreachRegistrations.AsNoTracking()
                     .CountAsync(r => !r.Archived && r.CareProgramId == program.Id, cancellationToken)

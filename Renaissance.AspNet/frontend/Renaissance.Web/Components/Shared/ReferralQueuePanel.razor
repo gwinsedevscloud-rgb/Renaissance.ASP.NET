@@ -152,19 +152,35 @@
         Realtime.ReferralQueueChanged += OnReferralQueueChanged;
         await Realtime.EnsureConnectedAsync();
         await ReloadAsync();
-        _refreshTimer = new Timer(async _ => await InvokeAsync(ReloadAsync), null, TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(45));
+        _refreshTimer = new Timer(_ => { _ = RefreshInBackgroundAsync(); }, null, TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(45));
     }
 
-    private async void OnReferralReceived(ReferralNotification notification)
+    private void OnReferralReceived(ReferralNotification notification)
     {
         if (notification.TargetModule != Module) return;
-        await InvokeAsync(async () => { await ReloadAsync(); StateHasChanged(); });
+        _ = RefreshInBackgroundAsync();
     }
 
-    private async void OnReferralQueueChanged(AppModule module)
+    /// <summary>
+    /// Refresh started by a timer or live message. Nothing awaits it, so an error here would stop the whole site;
+    /// when the server cannot be reached, the last list stays on screen until the next refresh.
+    /// </summary>
+    private async Task RefreshInBackgroundAsync()
+    {
+        try
+        {
+            await InvokeAsync(async () => { await ReloadAsync(); StateHasChanged(); });
+        }
+        catch
+        {
+            // Retried by the next refresh.
+        }
+    }
+
+    private void OnReferralQueueChanged(AppModule module)
     {
         if (module != Module) return;
-        await InvokeAsync(async () => { await ReloadAsync(); StateHasChanged(); });
+        _ = RefreshInBackgroundAsync();
     }
 
     private async Task ReloadAsync()

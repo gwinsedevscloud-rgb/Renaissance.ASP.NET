@@ -37,8 +37,14 @@ public static class ReferralDisplayHelper
 
     public static string WaitLabel(int minutes)
     {
-        if (minutes < 1) return "Just arrived";
-        if (minutes < 60) return $"Waiting {minutes} min";
-        return $"Waiting {minutes / 60}h {minutes % 60}m";
+        return minutes < 1 ? "Just arrived" : $"Waiting {Duration(minutes)}";
+    }
+
+    public static string Duration(int minutes)
+    {
+        if (minutes < 60) return $"{minutes} min";
+        if (minutes < 24 * 60) return $"{minutes / 60}h {minutes % 60}m";
+        var days = minutes / (24 * 60);
+        return days == 1 ? "1 day" : $"{days} days";
     }
 }

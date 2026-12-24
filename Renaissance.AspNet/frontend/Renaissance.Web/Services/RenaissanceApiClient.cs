@@ -63,6 +63,32 @@ public class RenaissanceApiClient
         return (await response.Content.ReadFromJsonAsync<TenantDto>(JsonOptions, ct))!;
     }
 
+    /// <summary>The uploaded logo as a data address, or null when there is none. No id means the signed-in person's organization.</summary>
+    public async Task<string?> GetLogoAsync(Guid? tenantId = null, CancellationToken ct = default)
+    {
+        using var response = await _http.GetAsync(LogoPath(tenantId), ct);
+        await EnsureSuccessWithMessageAsync(response, ct);
+        var content = await response.Content.ReadAsByteArrayAsync(ct);
+        return content.Length == 0
+            ? null
+            : $"data:{response.Content.Headers.ContentType?.MediaType};base64,{Convert.ToBase64String(content)}";
+    }
+
+    public async Task SaveLogoAsync(Stream stream, string fileName, Guid? tenantId = null, CancellationToken ct = default)
+    {
+        using var content = new MultipartFormDataContent { { new StreamContent(stream), "file", fileName } };
+        using var response = await _http.PutAsync(LogoPath(tenantId), content, ct);
+        await EnsureSuccessWithMessageAsync(response, ct);
+    }
+
+    public async Task RemoveLogoAsync(Guid? tenantId = null, CancellationToken ct = default)
+    {
+        using var response = await _http.DeleteAsync(LogoPath(tenantId), ct);
+        await EnsureSuccessWithMessageAsync(response, ct);
+    }
+
+    private static string LogoPath(Guid? tenantId) => tenantId is null ? "api/branding/logo" : $"api/tenants/{tenantId}/logo";
+
     public Task<List<UserDto>> GetUsersAsync(CancellationToken ct = default)
         => GetRequiredAsync<List<UserDto>>("api/users", ct);
 

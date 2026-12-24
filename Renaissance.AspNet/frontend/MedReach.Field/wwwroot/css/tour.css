@@ -3,7 +3,8 @@
 .mr-tour-chooser,
 .mr-tour-card,
 .mr-tour-welcome {
-    --mr-green: #0b8f4e;
+    --mr-green: var(--ecews-green);
+    --mr-green-light: #12a861;
     --mr-green-deep: #065c36;
     --mr-mint: #e8f5ee;
     --mr-gold: #f5c46b;
@@ -35,7 +36,7 @@
     border: 0;
     border-radius: 999px;
     padding: 7px 18px 7px 8px;
-    background: linear-gradient(135deg, #12a861, var(--mr-green-deep));
+    background: linear-gradient(135deg, var(--mr-green-light), var(--mr-green-deep));
     color: #fff;
     font-weight: 700;
     font-size: var(--fs-sm);
@@ -95,7 +96,7 @@
 
 .mr-tour-chooser-head {
     padding: 15px 18px 13px;
-    background: linear-gradient(135deg, #12a861, var(--mr-green-deep));
+    background: linear-gradient(135deg, var(--mr-green-light), var(--mr-green-deep));
     color: #fff;
 }
 
@@ -228,7 +229,7 @@
     gap: 12px;
     padding: 14px 48px 14px 16px;
     overflow: hidden;
-    background: linear-gradient(135deg, #12a861, var(--mr-green-deep));
+    background: linear-gradient(135deg, var(--mr-green-light), var(--mr-green-deep));
     color: #fff;
 }
 
@@ -359,7 +360,7 @@
     border-color: transparent;
     padding-left: 20px;
     padding-right: 18px;
-    background: linear-gradient(135deg, #12a861, var(--mr-green-deep));
+    background: linear-gradient(135deg, var(--mr-green-light), var(--mr-green-deep));
     color: #fff;
     box-shadow: 0 6px 14px rgba(6, 92, 54, 0.3);
 }
@@ -446,7 +447,7 @@
     place-items: center;
     align-self: stretch;
     padding: 26px 0 22px;
-    background: linear-gradient(135deg, #12a861, var(--mr-green-deep));
+    background: linear-gradient(135deg, var(--mr-green-light), var(--mr-green-deep));
 }
 
 .mr-tour-welcome-badge {

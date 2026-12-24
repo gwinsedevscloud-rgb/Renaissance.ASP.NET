@@ -18,6 +18,7 @@ public interface IApplicationDbContext
     DbSet<ReferralNotificationRead> ReferralNotificationReads { get; }
     DbSet<ClientNumberSequence> ClientNumberSequences { get; }
     DbSet<Tenant> Tenants { get; }
+    DbSet<TenantLogo> TenantLogos { get; }
     DbSet<AppUser> Users { get; }
     DbSet<AppRole> Roles { get; }
     DbSet<RoleModuleAccess> RoleModuleAccess { get; }

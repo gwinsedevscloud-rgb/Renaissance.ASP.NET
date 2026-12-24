@@ -74,6 +74,15 @@
             </div>
         </div>
 
+        <div class="form-card admin-settings-card mb-3">
+            <FormSection Title="Company logo"
+                         Subtitle="Shown at the top of the menu for everyone in your organization"
+                         Icon="bi-image"
+                         IconBgClass="feature-icon-teal">
+                <LogoPicker OrganizationCode="@Auth.User?.OrganizationCode" />
+            </FormSection>
+        </div>
+
         <EditForm Model="_form" OnValidSubmit="SaveAsync" class="admin-settings-form">
             <DataAnnotationsValidator />
 

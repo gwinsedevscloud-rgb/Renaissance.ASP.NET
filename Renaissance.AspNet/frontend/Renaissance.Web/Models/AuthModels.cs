@@ -39,10 +39,23 @@ public class CurrentUserDto
     public string? TenantName { get; set; }
     public string? OrganizationCode { get; set; }
 
-    /// <summary>Company name shown after sign-in: the MedReach company is branded Renaissance.</summary>
+    /// <summary>Company name shown after sign-in. The MedReach company is branded Renaissance; the platform itself is ECEWS.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public string BrandName =>
-        string.Equals(OrganizationCode, "medreach", StringComparison.OrdinalIgnoreCase) ? "Renaissance" : "ECEWS";
+    public string BrandName => OrganizationCode?.ToLowerInvariant() switch
+    {
+        "medreach" => "Renaissance",
+        "ecews" => "ECEWS",
+        _ => string.IsNullOrWhiteSpace(TenantName) ? "ECEWS" : TenantName
+    };
+
+    /// <summary>"Company · facility", or "Company · MedReach" when both have the same name.</summary>
+    public string BrandLine(string? facilityName)
+    {
+        var facility = string.IsNullOrWhiteSpace(facilityName) || string.Equals(facilityName, BrandName, StringComparison.OrdinalIgnoreCase)
+            ? "MedReach"
+            : facilityName;
+        return $"{BrandName} · {facility}";
+    }
 
     public string UserName { get; set; } = string.Empty;
     public string FullName { get; set; } = string.Empty;

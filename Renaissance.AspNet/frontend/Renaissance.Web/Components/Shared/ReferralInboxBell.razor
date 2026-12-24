@@ -64,14 +64,24 @@
         await LoadInboxAsync();
     }
 
-    private async void OnReferralReceived(ReferralNotification _)
-    {
-        await InvokeAsync(async () => { await LoadInboxAsync(); StateHasChanged(); });
-    }
+    private void OnReferralReceived(ReferralNotification notification) => _ = RefreshInBackgroundAsync();
 
-    private async void OnCountsChanged()
+    private void OnCountsChanged() => _ = RefreshInBackgroundAsync();
+
+    /// <summary>
+    /// Refresh started by a timer or live message. Nothing awaits it, so an error here would stop the whole site;
+    /// when the server cannot be reached, the last list stays on screen until the next refresh.
+    /// </summary>
+    private async Task RefreshInBackgroundAsync()
     {
-        await InvokeAsync(async () => { await LoadInboxAsync(); StateHasChanged(); });
+        try
+        {
+            await InvokeAsync(async () => { await LoadInboxAsync(); StateHasChanged(); });
+        }
+        catch
+        {
+            // Retried by the next refresh.
+        }
     }
 
     private async Task LoadInboxAsync()

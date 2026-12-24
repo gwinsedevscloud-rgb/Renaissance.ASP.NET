@@ -13,7 +13,7 @@ public sealed class ReferralRealtimeService : IAsyncDisposable
     private HubConnection? _connection;
     private bool _connecting;
     private Timer? _pollTimer;
-    private Dictionary<AppModule, int> _moduleCounts = [];
+    private Dictionary<AppModule, ModuleReferralCount> _moduleCounts = [];
 
     public ReferralRealtimeService(
         AuthStateService auth,
@@ -36,7 +36,13 @@ public sealed class ReferralRealtimeService : IAsyncDisposable
     public bool IsConnected => _connection?.State == HubConnectionState.Connected;
 
     public int GetPendingCount(AppModule module)
-        => _moduleCounts.GetValueOrDefault(module);
+        => _moduleCounts.GetValueOrDefault(module)?.PendingCount ?? 0;
+
+    public int GetUrgentCount(AppModule module)
+        => _moduleCounts.GetValueOrDefault(module)?.UrgentCount ?? 0;
+
+    public int GetLongestWaitMinutes(AppModule module)
+        => _moduleCounts.GetValueOrDefault(module)?.LongestWaitMinutes ?? 0;
 
     public async Task EnsureConnectedAsync()
     {
@@ -95,10 +101,17 @@ public sealed class ReferralRealtimeService : IAsyncDisposable
             }
         });
 
-        _connection.On<List<ModuleReferralCount>>("ModuleCountsChanged", counts =>
+        // The message covers only the queue that changed, as seen by whoever changed it, so fetch this user's own counts.
+        _connection.On<List<ModuleReferralCount>>("ModuleCountsChanged", async _ =>
         {
-            ApplyCounts(counts);
-            ModuleCountsChanged?.Invoke();
+            try
+            {
+                await RefreshModuleCountsAsync();
+            }
+            catch
+            {
+                // The next poll retries.
+            }
         });
 
         _connection.On("StockChanged", () => StockChanged?.Invoke());
@@ -154,7 +167,8 @@ public sealed class ReferralRealtimeService : IAsyncDisposable
             }
             catch
             {
-                // Polling fallback — ignore transient errors.
+                // Tell open pages anyway, so they can show that their figures are out of date.
+                ModuleCountsChanged?.Invoke();
             }
         }, null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
     }
@@ -173,7 +187,7 @@ public sealed class ReferralRealtimeService : IAsyncDisposable
 
     private void ApplyCounts(IEnumerable<ModuleReferralCount> counts)
     {
-        _moduleCounts = counts.ToDictionary(c => c.Module, c => c.PendingCount);
+        _moduleCounts = counts.ToDictionary(c => c.Module);
     }
 
     public async Task PlayNotificationAsync(string title, string body)

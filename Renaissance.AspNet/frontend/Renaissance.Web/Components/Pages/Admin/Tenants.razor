@@ -68,15 +68,27 @@ else
                                     <span class="badge text-bg-secondary">Inactive</span>
                                 }
                             </td>
-                            <td class="text-end">
+                            <td class="text-end text-nowrap">
+                                <button class="btn btn-sm btn-outline-primary" type="button" aria-expanded="@(_logoFor == t.Id ? "true" : "false")"
+                                        @onclick="() => _logoFor = _logoFor == t.Id ? null : t.Id">
+                                    <i class="bi bi-image me-1" aria-hidden="true"></i>Logo
+                                </button>
                                 @if (t.Id != Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"))
                                 {
-                                    <button class="btn btn-sm btn-outline-secondary" disabled="@_busy" @onclick="() => ToggleActiveAsync(t)">
+                                    <button class="btn btn-sm btn-outline-secondary ms-1" disabled="@_busy" @onclick="() => ToggleActiveAsync(t)">
                                         @(t.IsActive ? "Deactivate" : "Activate")
                                     </button>
                                 }
                             </td>
                         </tr>
+                        @if (_logoFor == t.Id)
+                        {
+                            <tr @key="t.Id">
+                                <td colspan="7">
+                                    <LogoPicker TenantId="t.Id" OrganizationCode="@t.Code" />
+                                </td>
+                            </tr>
+                        }
                     }
                 </tbody>
             </table>
@@ -93,6 +105,7 @@ else
     private List<TenantDto> _tenants = [];
     private bool _loading = true;
     private bool _busy;
+    private Guid? _logoFor;
     private string? _error;
 
     protected override async Task OnInitializedAsync()

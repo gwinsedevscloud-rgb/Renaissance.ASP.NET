@@ -201,6 +201,12 @@ public sealed class FieldApiClient
             new RefreshTokenRequest { Token = token },
             JsonOptions.Default,
             ct);
+        if (response.StatusCode >= System.Net.HttpStatusCode.InternalServerError)
+        {
+            // The server is failing, which says nothing about this session: do not report it as expired.
+            response.EnsureSuccessStatusCode();
+        }
+
         if (!response.IsSuccessStatusCode)
         {
             return null;
@@ -273,6 +279,19 @@ public sealed class FieldApiClient
         }
 
         return await response.Content.ReadFromJsonAsync<FieldDeviceDto>(JsonOptions.Default, ct);
+    }
+
+    /// <summary>The organization's uploaded logo as a data address, or null when there is none.</summary>
+    public async Task<string?> GetLogoAsync(CancellationToken ct = default)
+    {
+        await EnsureFreshTokenAsync(ct);
+        ApplyAuth();
+        using var response = await _http.GetAsync("api/branding/logo", ct);
+        response.EnsureSuccessStatusCode();
+        var content = await response.Content.ReadAsByteArrayAsync(ct);
+        return content.Length == 0
+            ? null
+            : $"data:{response.Content.Headers.ContentType?.MediaType};base64,{Convert.ToBase64String(content)}";
     }
 
     public async Task<List<FieldStockDto>?> GetStockLevelsAsync(CancellationToken ct = default)
@@ -784,7 +803,7 @@ public sealed class SyncOrchestrator
         }
         catch (Exception ex)
         {
-            return (false, ex.Message);
+            return (false, ServerReach.IsUnreachable(ex) ? ServerReach.Message : ex.Message);
         }
     }
 
@@ -866,7 +885,7 @@ public sealed class SyncOrchestrator
         }
         catch (Exception ex)
         {
-            return (0, pending.Count, ex.Message);
+            return (0, pending.Count, ServerReach.IsUnreachable(ex) ? ServerReach.Message : ex.Message);
         }
     }
 

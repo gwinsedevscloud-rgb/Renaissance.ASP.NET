@@ -1377,6 +1377,32 @@ namespace Renaissance.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Renaissance.Domain.Entities.TenantLogo", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.HasKey("TenantId");
+
+                    b.ToTable("tenant_logo", (string)null);
+                });
+
             modelBuilder.Entity("Renaissance.Domain.Entities.Triage", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1668,6 +1694,17 @@ namespace Renaissance.Infrastructure.Persistence.Migrations
                     b.Navigation("CareProgram");
 
                     b.Navigation("ProgramPatientId");
+                });
+
+            modelBuilder.Entity("Renaissance.Domain.Entities.TenantLogo", b =>
+                {
+                    b.HasOne("Renaissance.Domain.Entities.Tenant", "Tenant")
+                        .WithOne()
+                        .HasForeignKey("Renaissance.Domain.Entities.TenantLogo", "TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Tenant");
                 });
 
             modelBuilder.Entity("Renaissance.Domain.Entities.Triage", b =>

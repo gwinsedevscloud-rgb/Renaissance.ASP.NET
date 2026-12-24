@@ -232,8 +232,10 @@
         }
         catch (Exception ex)
         {
-            _error = ex.Message;
-            Notifications.ToastError("Sign in failed", ex.Message);
+            _error = ServerReach.IsUnreachable(ex)
+                ? "The server can't be reached. Check the Wi-Fi and the laptop address, then try again."
+                : ex.Message;
+            Notifications.ToastError("Sign in failed", _error);
         }
         finally
         {

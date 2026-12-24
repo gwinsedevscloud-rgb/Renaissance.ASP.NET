@@ -89,6 +89,10 @@ public class ModuleReferralCount
 {
     public AppModule Module { get; set; }
     public int PendingCount { get; set; }
+    /// <summary>Waiting referrals marked urgent or emergency.</summary>
+    public int UrgentCount { get; set; }
+    /// <summary>How long the longest-waiting referral has waited.</summary>
+    public int LongestWaitMinutes { get; set; }
 }
 
 public class PatientJourneyStep

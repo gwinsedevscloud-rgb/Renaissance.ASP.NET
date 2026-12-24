@@ -5,6 +5,7 @@
 @inject OutreachCacheService Cache
 @inject BackgroundSyncWorker BgSync
 @inject NotificationService Notifications
+@inject BrandLogoService Brand
 @inject NavigationManager Nav
 @inject IJSRuntime JS
 @implements IAsyncDisposable
@@ -12,9 +13,19 @@
 <div class="field-shell">
     <header class="field-topbar">
         <a class="field-brand" href="">
-            <span class="field-brand-mark" aria-hidden="true"><i class="bi bi-heart-pulse-fill"></i></span>
+            @if (Brand.Url is null)
+            {
+                <span class="field-brand-mark" aria-hidden="true"><i class="bi bi-heart-pulse-fill"></i></span>
+            }
             <span class="field-brand-copy">
-                <span class="field-brand-name">@FacilityName</span>
+                @if (Brand.Url is { } logo)
+                {
+                    <img class="field-brand-logo" src="@logo" alt="@FacilityName" />
+                }
+                else
+                {
+                    <span class="field-brand-name">@FacilityName</span>
+                }
                 @if (Auth.IsAuthenticated)
                 {
                     <span class="field-brand-program" title="Active outreach program">@ProgramName</span>
@@ -194,6 +205,7 @@
         await Connectivity.InitializeAsync();
         Auth.Changed += OnChanged;
         Connectivity.Changed += OnChanged;
+        Brand.Changed += OnBrandChanged;
         BgSync.Changed += OnBg;
         Notifications.BannerChanged += OnBanner;
         Nav.LocationChanged += OnLocationChanged;
@@ -203,6 +215,7 @@
         if (Auth.IsAuthenticated)
         {
             BgSync.Start();
+            _ = Brand.LoadAsync();
         }
 
         if (!Auth.IsAuthenticated && !Nav.Uri.Contains("/login", StringComparison.OrdinalIgnoreCase))
@@ -232,6 +245,8 @@
         StateHasChanged();
     });
 
+    private void OnBrandChanged() => InvokeAsync(StateHasChanged);
+
     private void OnBg() => InvokeAsync(StateHasChanged);
 
     private void OnChanged()
@@ -239,6 +254,7 @@
         if (Auth.IsAuthenticated)
         {
             BgSync.Start();
+            _ = Brand.LoadAsync();
         }
 
         InvokeAsync(StateHasChanged);
@@ -277,6 +293,7 @@
     {
         Auth.Changed -= OnChanged;
         Connectivity.Changed -= OnChanged;
+        Brand.Changed -= OnBrandChanged;
         BgSync.Changed -= OnBg;
         Notifications.BannerChanged -= OnBanner;
         Nav.LocationChanged -= OnLocationChanged;

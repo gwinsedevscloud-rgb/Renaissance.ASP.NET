@@ -69,15 +69,28 @@ public class ReferralService : IReferralService
                         && modules.Contains(r.TargetModule)
                         && r.Status == ReferralStatus.Pending)
             .GroupBy(r => r.TargetModule)
-            .Select(g => new { Module = g.Key, Count = g.Count() })
+            .Select(g => new
+            {
+                Module = g.Key,
+                Count = g.Count(),
+                Urgent = g.Sum(r => r.Priority == ReferralPriority.Routine ? 0 : 1),
+                Oldest = g.Min(r => r.CreatedDate)
+            })
             .ToListAsync(cancellationToken);
 
+        var now = DateTime.UtcNow;
         return modules
             .Distinct()
-            .Select(m => new ModuleReferralCountDto
+            .Select(m =>
             {
-                Module = m,
-                PendingCount = counts.FirstOrDefault(c => c.Module == m)?.Count ?? 0
+                var queue = counts.FirstOrDefault(c => c.Module == m);
+                return new ModuleReferralCountDto
+                {
+                    Module = m,
+                    PendingCount = queue?.Count ?? 0,
+                    UrgentCount = queue?.Urgent ?? 0,
+                    LongestWaitMinutes = WaitMinutes(queue?.Oldest, now)
+                };
             })
             .ToList();
     }

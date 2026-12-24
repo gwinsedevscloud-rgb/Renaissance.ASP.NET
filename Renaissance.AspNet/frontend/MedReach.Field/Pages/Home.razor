@@ -5,7 +5,6 @@
 @inject OutreachCacheService Cache
 @inject FieldQueueService Queue
 @inject SyncOrchestrator SyncOrch
-@inject FieldApiClient Api
 @inject ConnectivityService Connectivity
 @inject NotificationService Notifications
 @inject ServerConnectionService Server
@@ -20,7 +19,7 @@
         <section class="field-welcome">
             <p class="field-welcome-kicker">
                 <i class="bi bi-heart-pulse-fill" aria-hidden="true"></i>
-                ECEWS · MedReach Field
+                MedReach Field
             </p>
             <h1 class="field-welcome-title">Opening sign in…</h1>
             <p class="field-welcome-lead">Redirecting to the Field login.</p>
@@ -231,18 +230,16 @@ else
 
         Connectivity.Changed += OnConn;
 
-        if (Connectivity.IsOnline)
-        {
-            // Pick up role module grants (Optometry, etc.) without forcing sign-out.
-            await Api.RefreshSessionAsync();
-            await RefreshSettingsQuietAsync();
-        }
-
+        // What is on the tablet comes first, so the page never waits for a server that may not answer.
         await RefreshCountsAsync();
+        StateHasChanged();
 
         _cts = new CancellationTokenSource();
         _timer = new PeriodicTimer(AutoRefreshInterval);
         _autoRefreshTask = RunAutoRefreshAsync(_cts.Token);
+
+        // Also picks up role module grants (Optometry, etc.) without forcing sign-out.
+        await RefreshSettingsQuietAsync();
     }
 
     private async Task RunAutoRefreshAsync(CancellationToken ct)
@@ -272,7 +269,11 @@ else
         {
             await RefreshSettingsQuietAsync();
             var result = await SyncOrch.PushQueueAsync();
-            NotifySync(result);
+            if (result.Message != ServerReach.Message)
+            {
+                NotifySync(result);
+            }
+
             await RefreshCountsAsync();
             StateHasChanged();
         }
@@ -399,7 +400,7 @@ else
         try
         {
             var result = await SyncOrch.PullConfigAsync();
-            if (!result.Ok)
+            if (!result.Ok && result.Message != ServerReach.Message)
             {
                 Notifications.ShowWarning(result.Message);
             }

@@ -167,8 +167,10 @@
                 @foreach (var program in FilteredPrograms.OrderByDescending(p => p.Status == CareProgramStatus.Active)
                                                          .ThenByDescending(p => p.StartDate))
                 {
-                    <div class="col-lg-6">
-                        <div class="section-card care-program-card h-100 @StatusCardClass(program.Status)">
+                    <div class="col-lg-6" @key="program.Id">
+                        <div class="section-card care-program-card h-100 @StatusCardClass(program.Status) @(program.Id == ProgramId ? "is-target" : null)"
+                             tabindex="@(program.Id == ProgramId ? "-1" : null)"
+                             @ref="_cards[program.Id]">
                             <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
                                 <div class="d-flex align-items-start gap-3">
                                     <span class="section-icon feature-icon-teal care-program-card-icon">
@@ -318,6 +320,12 @@
     private bool _loading = true;
     private Guid? _busyId;
     private string? _error;
+    private bool _showTarget;
+    private readonly Dictionary<Guid, ElementReference> _cards = [];
+
+    /// <summary>An outreach to open on, for links that point at one of them.</summary>
+    [SupplyParameterFromQuery(Name = "program")]
+    public Guid? ProgramId { get; set; }
 
     private IEnumerable<CareProgramDto> FilteredPrograms =>
         _programs.Where(p => p.ProgramType == _filter);
@@ -326,7 +334,26 @@
     private int _primaryCount => _programs.Count(p => p.ProgramType == CareProgramType.Primary);
     private int _secondaryCount => _programs.Count(p => p.ProgramType == CareProgramType.Secondary);
 
-    protected override async Task OnInitializedAsync() => await LoadAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+
+        if (_programs.FirstOrDefault(p => p.Id == ProgramId) is { } target)
+        {
+            _filter = target.ProgramType;
+            _showTarget = true;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Focusing the card also scrolls it into view.
+        if (_showTarget && ProgramId is { } id && _cards.TryGetValue(id, out var card))
+        {
+            _showTarget = false;
+            await card.FocusAsync();
+        }
+    }
 
     private void SetFilter(CareProgramType filter) => _filter = filter;
 
