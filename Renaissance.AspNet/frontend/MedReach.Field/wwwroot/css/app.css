@@ -115,7 +115,7 @@ html, body {
 
 .field-boot-kicker {
     margin: 0 0 0.3rem;
-    font-size: 0.68rem;
+    font-size: var(--fs-xs);
     font-weight: 700;
     letter-spacing: 0.16em;
     text-transform: uppercase;
@@ -125,7 +125,7 @@ html, body {
 .field-boot-title {
     margin: 0 0 0.4rem;
     font-family: Fraunces, "DM Sans", Georgia, serif;
-    font-size: clamp(1.5rem, 4vw, 1.85rem);
+    font-size: clamp(var(--fs-xl), 4vw, var(--fs-2xl));
     font-weight: 600;
     letter-spacing: -0.03em;
     color: #163024;
@@ -134,7 +134,7 @@ html, body {
 .field-boot-lead {
     margin: 0 0 1.35rem;
     color: #6a655e;
-    font-size: 0.9rem;
+    font-size: var(--fs-sm);
     line-height: 1.45;
 }
 
@@ -176,7 +176,7 @@ html, body {
     place-items: center;
     margin: 0;
     font-family: Fraunces, "DM Sans", Georgia, serif;
-    font-size: 1.08rem;
+    font-size: var(--fs-lg);
     font-weight: 600;
     color: #163024;
     letter-spacing: -0.02em;
@@ -207,7 +207,7 @@ html, body {
 .field-boot-hint {
     margin: 0;
     color: #8a847b;
-    font-size: 0.74rem;
+    font-size: var(--fs-xs);
     letter-spacing: 0.02em;
 }
 
@@ -254,7 +254,7 @@ html, body {
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
-    font-size: 0.78rem;
+    font-size: var(--fs-xs);
     font-weight: 600;
     padding: 0.28rem 0.65rem;
     border-radius: 2rem;
@@ -279,7 +279,7 @@ html, body {
 }
 
 .field-badge {
-    font-size: 0.7rem;
+    font-size: var(--fs-xs);
     font-weight: 600;
     letter-spacing: 0.04em;
     text-transform: uppercase;
@@ -326,11 +326,11 @@ html, body {
     justify-content: center;
     background: var(--ren-primary-light);
     color: var(--ren-primary);
-    font-size: 1.2rem;
+    font-size: var(--fs-lg);
 }
 
 .home-module-card h2 {
-    font-size: 1.05rem;
+    font-size: var(--fs-md);
     font-weight: 650;
     margin: 0;
 }
@@ -338,7 +338,7 @@ html, body {
 .home-module-card p {
     margin: 0;
     color: var(--ren-text-muted);
-    font-size: 0.9rem;
+    font-size: var(--fs-sm);
 }
 
 /* Station headers (match web triage-station vibe) */
@@ -370,12 +370,12 @@ html, body {
     align-items: center;
     justify-content: center;
     background: rgba(255, 255, 255, 0.18);
-    font-size: 1.35rem;
+    font-size: var(--fs-xl);
     flex-shrink: 0;
 }
 
 .field-station-header h1 {
-    font-size: 1.35rem;
+    font-size: var(--fs-xl);
     font-weight: 700;
     margin: 0;
     letter-spacing: -0.02em;
@@ -384,7 +384,7 @@ html, body {
 .field-station-header p {
     margin: 0.15rem 0 0;
     opacity: 0.9;
-    font-size: 0.92rem;
+    font-size: var(--fs-sm);
 }
 
 .field-hint {

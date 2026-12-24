@@ -188,6 +188,7 @@ public sealed class FieldSyncPushRequest
 public sealed class FieldPendingPatientDto
 {
     public Guid ClientRecordId { get; set; }
+    public string? CapturedBy { get; set; }
     public DateTime CapturedAtUtc { get; set; }
     public Guid? CareProgramId { get; set; }
     public string? ProgramPatientIdCode { get; set; }
@@ -207,6 +208,7 @@ public sealed class FieldPendingPatientDto
 public class FieldPendingPatientLink
 {
     public Guid ClientRecordId { get; set; }
+    public string? CapturedBy { get; set; }
     public Guid? ClientPatientRecordId { get; set; }
     public Guid? ServerPatientId { get; set; }
     public DateTime CapturedAtUtc { get; set; }
@@ -279,6 +281,7 @@ public sealed class FieldPendingEyeDto : FieldPendingPatientLink
 public sealed class FieldPendingSecondaryDto
 {
     public Guid ClientRecordId { get; set; }
+    public string? CapturedBy { get; set; }
     public DateTime CapturedAtUtc { get; set; }
     public Guid CareProgramId { get; set; }
     public string? ProgramPatientIdCode { get; set; }

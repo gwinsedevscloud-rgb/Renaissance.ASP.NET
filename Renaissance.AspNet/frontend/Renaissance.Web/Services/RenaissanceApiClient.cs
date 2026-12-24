@@ -709,6 +709,18 @@ public class RenaissanceApiClient
         return (await response.Content.ReadAsByteArrayAsync(ct), fileName);
     }
 
+    // ----- Performance -----
+
+    public Task<StaffPerformanceReport> GetPerformanceAsync(
+        Guid? careProgramId, DateTime? fromUtc, DateTime? toUtc, CancellationToken ct = default)
+    {
+        var query = new List<string>();
+        if (careProgramId is { } program) query.Add($"careProgramId={program}");
+        if (fromUtc is { } from) query.Add($"from={Uri.EscapeDataString(from.ToString("O"))}");
+        if (toUtc is { } to) query.Add($"to={Uri.EscapeDataString(to.ToString("O"))}");
+        return GetRequiredAsync<StaffPerformanceReport>($"api/performance?{string.Join('&', query)}", ct);
+    }
+
     // ----- Care Programs -----
 
     public Task<OutreachStatusDto> GetOutreachStatusAsync(CancellationToken ct = default)

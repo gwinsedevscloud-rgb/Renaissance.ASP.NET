@@ -32,6 +32,8 @@ public class HttpTenantContext : ITenantContext
 
     public bool IsolationRequired => _http.HttpContext is not null;
 
+    public string? UserName => _http.HttpContext?.User?.Identity?.Name;
+
     /// <summary>Set by <c>OutreachAccessMiddleware</c> once the user is known.</summary>
     private OutreachAccess Outreach
         => _http.HttpContext?.Items[typeof(OutreachAccess)] as OutreachAccess ?? OutreachAccess.Unrestricted;

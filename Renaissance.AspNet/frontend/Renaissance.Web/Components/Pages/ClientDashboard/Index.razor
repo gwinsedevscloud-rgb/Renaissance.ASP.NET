@@ -36,6 +36,7 @@ else
                             <span class="pd-meta-pill"><i class="bi bi-gender-ambiguous"></i> @patient.Sex</span>
                             <span class="pd-meta-pill"><i class="bi bi-calendar3"></i> @patient.Age @patient.AgeUnit</span>
                             <span class="pd-meta-pill"><i class="bi bi-telephone"></i> @(patient.PhoneNumber ?? "No phone")</span>
+                            <span class="pd-meta-pill"><i class="bi bi-person-check"></i> Registered by @(patient.RegisteredByName ?? "not recorded")</span>
                         </div>
                     </div>
                 </div>

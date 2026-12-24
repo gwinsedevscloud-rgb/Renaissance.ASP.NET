@@ -60,7 +60,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-  font-size: 0.66rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -70,12 +70,12 @@
 
 .home-welcome-stat-label .bi {
   color: #0b8f4e;
-  font-size: 0.8rem;
+  font-size: var(--fs-xs);
 }
 
 .home-welcome-stat-value {
   font-family: Fraunces, "DM Sans", Georgia, serif;
-  font-size: 1.5rem;
+  font-size: var(--fs-xl);
   font-weight: 600;
   line-height: 1;
   color: #0a2e1c;
@@ -91,7 +91,7 @@
 
 .home-welcome-queue-title {
   margin: 0 0 0.45rem;
-  font-size: 0.66rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -103,7 +103,7 @@
   align-items: center;
   gap: 0.4rem;
   color: #054d2b;
-  font-size: 0.82rem;
+  font-size: var(--fs-sm);
 }
 
 .home-welcome-queue-empty .bi {
@@ -128,7 +128,7 @@
   border-radius: 0.55rem;
   color: #054d2b;
   text-decoration: none;
-  font-size: 0.86rem;
+  font-size: var(--fs-sm);
   font-weight: 600;
   background: #f4fbf7;
 }
@@ -156,7 +156,7 @@
   border-radius: 999px;
   background: #0b8f4e;
   color: #fff;
-  font-size: 0.72rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
   text-align: center;
   line-height: 1.2;
@@ -178,14 +178,14 @@
   background: #ffffff;
   border: 1px solid #d7e7de;
   color: #6b7c72;
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
   box-sizing: border-box;
 }
 
 .home-welcome-meta-item i {
   flex-shrink: 0;
   color: #0b8f4e;
-  font-size: 0.9rem;
+  font-size: var(--fs-sm);
 }
 
 .home-welcome-meta-item span {

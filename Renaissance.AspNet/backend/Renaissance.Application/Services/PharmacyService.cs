@@ -141,7 +141,6 @@ public class PharmacyService : IPharmacyService
             prescription.DispensationNote = update.DispensationNote;
             prescription.Dispensed = update.Dispensed || update.Status == DispensationStatus.DISPENSED;
             AuditHelper.SetUpdated(prescription);
-            actor = prescription.UpdatedBy ?? prescription.CreatedBy ?? actor;
 
             if (prescription.Status == DispensationStatus.DISPENSED)
             {
@@ -156,6 +155,14 @@ public class PharmacyService : IPharmacyService
         }
 
         await _db.SaveChangesAsync(cancellationToken);
+
+        // Read after saving, when the record carries the signed-in staff member's name.
+        actor = updates.Count == 0
+            ? actor
+            : await _db.PharmacyPrescriptions.AsNoTracking()
+                .Where(p => p.Id == updates[0].Id)
+                .Select(p => p.UpdatedBy)
+                .FirstOrDefaultAsync(cancellationToken) ?? actor;
 
         foreach (var patientId in itnDispensedPatients)
         {

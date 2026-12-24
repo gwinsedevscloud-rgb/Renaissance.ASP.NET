@@ -544,20 +544,20 @@ body {
   gap: 0.4rem;
   margin: 0 0 0.4rem;
   color: var(--ecews-green);
-  font-size: 0.7rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
 .home-welcome-kicker .bi {
-  font-size: 0.9rem;
+  font-size: var(--fs-sm);
 }
 
 .home-welcome-title {
   margin: 0 0 0.3rem;
   font-family: Fraunces, "DM Sans", Georgia, serif;
-  font-size: clamp(1.45rem, 3vw, 1.85rem);
+  font-size: clamp(var(--fs-xl), 3vw, var(--fs-2xl));
   font-weight: 600;
   letter-spacing: -0.03em;
   line-height: 1.18;
@@ -572,7 +572,7 @@ body {
   margin: 0 0 0.7rem;
   max-width: 32rem;
   color: var(--ren-text-muted);
-  font-size: 0.9rem;
+  font-size: var(--fs-sm);
   line-height: 1.45;
 }
 
@@ -592,13 +592,13 @@ body {
   background: var(--ecews-green-soft);
   border: 1px solid #cfe6d9;
   color: var(--ecews-green-ink);
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
   font-weight: 600;
 }
 
 .home-welcome-chip .bi {
   color: var(--ecews-green);
-  font-size: 0.85rem;
+  font-size: var(--fs-sm);
 }
 
 .home-welcome-actions {
@@ -613,7 +613,7 @@ body {
   gap: 0.45rem;
   padding: 0.55rem 1rem;
   border-radius: 0.65rem;
-  font-size: 0.88rem;
+  font-size: var(--fs-sm);
   font-weight: 600;
   text-decoration: none;
   transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
@@ -699,7 +699,7 @@ button.home-welcome-stat.is-open {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-  font-size: 0.66rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -708,12 +708,12 @@ button.home-welcome-stat.is-open {
 
 .home-welcome-stat-label .bi {
   color: var(--ecews-green);
-  font-size: 0.8rem;
+  font-size: var(--fs-xs);
 }
 
 .home-welcome-stat-value {
   font-family: Fraunces, "DM Sans", Georgia, serif;
-  font-size: 1.45rem;
+  font-size: var(--fs-xl);
   font-weight: 600;
   line-height: 1;
   color: var(--ecews-green-ink, #0a2e1c);
@@ -728,7 +728,7 @@ button.home-welcome-stat.is-open {
 
 .home-welcome-queue-title {
   margin-bottom: 0.4rem;
-  font-size: 0.66rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -740,7 +740,7 @@ button.home-welcome-stat.is-open {
   align-items: center;
   gap: 0.4rem;
   color: var(--ecews-green-ink, #0a2e1c);
-  font-size: 0.82rem;
+  font-size: var(--fs-sm);
 }
 
 .home-welcome-queue-empty .bi {
@@ -765,7 +765,7 @@ button.home-welcome-stat.is-open {
   border-radius: 0.5rem;
   color: var(--ecews-green-deep, #054d2b);
   text-decoration: none;
-  font-size: 0.84rem;
+  font-size: var(--fs-sm);
   font-weight: 600;
 }
 
@@ -786,7 +786,7 @@ button.home-welcome-stat.is-open {
   border-radius: 999px;
   background: var(--ecews-green);
   color: #fff;
-  font-size: 0.7rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
   text-align: center;
 }
@@ -807,7 +807,7 @@ button.home-welcome-stat.is-open {
   background: #ffffff;
   border: 1px solid #d7e7de;
   color: var(--ren-text-muted);
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
 }
 
 .home-welcome-meta-item i {
@@ -830,14 +830,14 @@ button.home-welcome-stat.is-open {
   background: #ffffff;
   border: 1px solid #d7e7de;
   color: var(--ren-text-muted, #6b7c72);
-  font-size: 0.8rem;
+  font-size: var(--fs-xs);
   font-weight: 500;
   white-space: nowrap;
 }
 
 .ren-footer-date .bi {
   color: var(--ecews-green, #0b8f4e);
-  font-size: 0.9rem;
+  font-size: var(--fs-sm);
 }
 
 .ren-footer-inner {
@@ -866,7 +866,7 @@ button.home-welcome-stat.is-open {
   }
 
   .home-welcome-title {
-    font-size: 1.35rem;
+    font-size: var(--fs-xl);
   }
 
   .home-welcome-btn {
@@ -882,7 +882,7 @@ button.home-welcome-stat.is-open {
   gap: 0.25rem;
   padding: 0.15rem 0.6rem;
   border-radius: 999px;
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -904,7 +904,7 @@ button.home-welcome-stat.is-open {
 }
 
 .stock-banner.is-out { border-color: #f0b4b4; background: var(--ecews-danger-soft); color: #7a1f1f; }
-.stock-banner-icon { font-size: 1.3rem; line-height: 1; }
+.stock-banner-icon { font-size: var(--fs-xl); line-height: 1; }
 .stock-banner-body { flex: 1; min-width: 0; }
 .stock-banner-items { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.35rem; }
 
@@ -917,8 +917,8 @@ button.home-welcome-stat.is-open {
 .stock-card { margin: 0; border: 2px solid transparent; }
 .stock-card.is-low { border-color: #f2c94c; background: #fffbe6; }
 .stock-card.is-out { border-color: var(--ecews-danger); background: var(--ecews-danger-soft); }
-.stock-count { font-size: 2rem; font-weight: 700; line-height: 1.2; margin: 0.4rem 0; }
-.stock-count small { font-size: 0.85rem; font-weight: 500; color: var(--ren-text-muted); }
+.stock-count { font-size: var(--fs-2xl); font-weight: 700; line-height: 1.2; margin: 0.4rem 0; }
+.stock-count small { font-size: var(--fs-sm); font-weight: 500; color: var(--ren-text-muted); }
 .stock-receive { margin-bottom: 0.5rem; }
 
 /* ── Pharmacy ───────────────────────────────────────────────────── */
@@ -928,7 +928,7 @@ button.home-welcome-stat.is-open {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  font-size: 1.1rem;
+  font-size: var(--fs-lg);
   font-weight: 700;
   margin-bottom: 0.75rem;
 }
@@ -943,7 +943,7 @@ button.home-welcome-stat.is-open {
   border-radius: 999px;
   background: var(--ecews-green);
   color: #fff;
-  font-size: 0.9rem;
+  font-size: var(--fs-sm);
 }
 
 .rx-search { margin-bottom: 0.75rem; }
@@ -976,7 +976,7 @@ button.home-welcome-stat.is-open {
 .rx-tile.is-added { border-color: var(--ecews-green); background: var(--ecews-green-soft); }
 .rx-tile.is-new { border-style: dashed; }
 .rx-tile-name { font-weight: 600; line-height: 1.25; }
-.rx-tile-sub { font-size: 0.8rem; color: var(--ren-text-muted); }
+.rx-tile-sub { font-size: var(--fs-xs); color: var(--ren-text-muted); }
 
 .rx-line {
   border: 1px solid var(--ren-border);
@@ -997,7 +997,7 @@ button.home-welcome-stat.is-open {
   height: 3rem;
   border: 1px solid var(--ren-border);
   background: #fff;
-  font-size: 1.25rem;
+  font-size: var(--fs-lg);
   text-align: center;
 }
 
@@ -1008,7 +1008,7 @@ button.home-welcome-stat.is-open {
 .rx-qty input { width: 4.5rem; border-left: 0; border-right: 0; }
 
 .rx-more { margin-top: 0.5rem; }
-.rx-more summary { cursor: pointer; font-size: 0.85rem; color: var(--ren-text-muted); }
+.rx-more summary { cursor: pointer; font-size: var(--fs-sm); color: var(--ren-text-muted); }
 .rx-line-error { margin-top: 0.5rem; font-weight: 600; color: #7a1f1f; }
 
 .rx-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; margin-top: 1rem; }

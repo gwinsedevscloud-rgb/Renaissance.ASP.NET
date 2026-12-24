@@ -7,6 +7,9 @@ public interface ITenantContext
 
     bool IsPlatformAdmin { get; }
 
+    /// <summary>Signed-in username, recorded on everything that person does.</summary>
+    string? UserName { get; }
+
     /// <summary>
     /// True while serving a web request: data is then limited to <see cref="TenantId"/>.
     /// False for startup migration and seeding, which work across organizations.

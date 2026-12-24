@@ -381,14 +381,23 @@ public sealed class OutreachCacheService
 public sealed class FieldQueueService
 {
     private readonly IJSRuntime _js;
+    private readonly AuthSessionService _auth;
 
-    public FieldQueueService(IJSRuntime js) => _js = js;
+    public FieldQueueService(IJSRuntime js, AuthSessionService auth)
+    {
+        _js = js;
+        _auth = auth;
+    }
+
+    private string? SignedInUser => _auth.User?.UserName;
 
     public async Task EnqueueAsync(QueueItem item)
         => await _js.InvokeVoidAsync("medreachFieldStore.put", item);
 
     public Task EnqueuePatientAsync(FieldPendingPatientDto patient, string displayName)
-        => EnqueueAsync(new QueueItem
+    {
+        patient.CapturedBy ??= SignedInUser;
+        return EnqueueAsync(new QueueItem
         {
             ClientRecordId = patient.ClientRecordId,
             Type = "patient",
@@ -397,9 +406,12 @@ public sealed class FieldQueueService
             DisplayName = displayName,
             Patient = patient
         });
+    }
 
     public Task EnqueueTriageAsync(FieldPendingTriageDto triage, string displayName)
-        => EnqueueAsync(new QueueItem
+    {
+        triage.CapturedBy ??= SignedInUser;
+        return EnqueueAsync(new QueueItem
         {
             ClientRecordId = triage.ClientRecordId,
             Type = "triage",
@@ -408,9 +420,12 @@ public sealed class FieldQueueService
             DisplayName = displayName,
             Triage = triage
         });
+    }
 
     public Task EnqueueLaboratoryAsync(FieldPendingLaboratoryDto lab, string displayName)
-        => EnqueueAsync(new QueueItem
+    {
+        lab.CapturedBy ??= SignedInUser;
+        return EnqueueAsync(new QueueItem
         {
             ClientRecordId = lab.ClientRecordId,
             Type = "laboratory",
@@ -419,9 +434,12 @@ public sealed class FieldQueueService
             DisplayName = displayName,
             Laboratory = lab
         });
+    }
 
     public Task EnqueueConsultationAsync(FieldPendingConsultationDto consult, string displayName)
-        => EnqueueAsync(new QueueItem
+    {
+        consult.CapturedBy ??= SignedInUser;
+        return EnqueueAsync(new QueueItem
         {
             ClientRecordId = consult.ClientRecordId,
             Type = "consultation",
@@ -430,9 +448,12 @@ public sealed class FieldQueueService
             DisplayName = displayName,
             Consultation = consult
         });
+    }
 
     public Task EnqueuePharmacyAsync(FieldPendingPharmacyDto pharmacy, string displayName)
-        => EnqueueAsync(new QueueItem
+    {
+        pharmacy.CapturedBy ??= SignedInUser;
+        return EnqueueAsync(new QueueItem
         {
             ClientRecordId = pharmacy.ClientRecordId,
             Type = "pharmacy",
@@ -441,9 +462,12 @@ public sealed class FieldQueueService
             DisplayName = displayName,
             Pharmacy = pharmacy
         });
+    }
 
     public Task EnqueueDentalAsync(FieldPendingDentalDto dental, string displayName)
-        => EnqueueAsync(new QueueItem
+    {
+        dental.CapturedBy ??= SignedInUser;
+        return EnqueueAsync(new QueueItem
         {
             ClientRecordId = dental.ClientRecordId,
             Type = "dental",
@@ -452,9 +476,12 @@ public sealed class FieldQueueService
             DisplayName = displayName,
             Dental = dental
         });
+    }
 
     public Task EnqueueEyeAsync(FieldPendingEyeDto eye, string displayName)
-        => EnqueueAsync(new QueueItem
+    {
+        eye.CapturedBy ??= SignedInUser;
+        return EnqueueAsync(new QueueItem
         {
             ClientRecordId = eye.ClientRecordId,
             Type = "eye",
@@ -463,9 +490,12 @@ public sealed class FieldQueueService
             DisplayName = displayName,
             Eye = eye
         });
+    }
 
     public Task EnqueueSecondaryAsync(FieldPendingSecondaryDto secondary, string displayName)
-        => EnqueueAsync(new QueueItem
+    {
+        secondary.CapturedBy ??= SignedInUser;
+        return EnqueueAsync(new QueueItem
         {
             ClientRecordId = secondary.ClientRecordId,
             Type = "secondary",
@@ -474,6 +504,7 @@ public sealed class FieldQueueService
             DisplayName = displayName,
             Secondary = secondary
         });
+    }
 
     public async Task<List<QueueItem>> GetAllAsync()
         => await _js.InvokeAsync<List<QueueItem>>("medreachFieldStore.getAll") ?? [];

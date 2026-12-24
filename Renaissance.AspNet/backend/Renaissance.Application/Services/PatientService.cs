@@ -58,6 +58,7 @@ public class PatientService : IPatientService
             .ToDictionary(g => g.Key, g => g.First().RegisteredAtUtc);
 
         var history = await BuildClinicalHistoryAsync(patientIds, cancellationToken);
+        var staff = await StaffNames.LoadAsync(_db, tenantId, cancellationToken);
 
         return patients.Select(p => new PatientListItemDto
         {
@@ -75,6 +76,7 @@ public class PatientService : IPatientService
             Address = p.Address,
             PhoneNumber = p.PhoneNumber,
             CreatedBy = p.CreatedBy,
+            RegisteredByName = StaffNames.Display(staff, p.CreatedBy),
             CreatedDate = p.CreatedDate,
             UpdatedBy = p.UpdatedBy,
             UpdatedDate = p.UpdatedDate,
@@ -90,9 +92,16 @@ public class PatientService : IPatientService
 
     public async Task<Patient?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        return await _db.Patients.AsNoTracking()
+        var patient = await _db.Patients.AsNoTracking()
             .Include(p => p.CareProgram)
             .FirstOrDefaultAsync(p => p.Id == id && !p.Archived, cancellationToken);
+        if (patient is not null)
+        {
+            var staff = await StaffNames.LoadAsync(_db, patient.TenantId, cancellationToken);
+            patient.RegisteredByName = StaffNames.Display(staff, patient.CreatedBy);
+        }
+
+        return patient;
     }
 
     public Task<string> PeekNextClientNumberAsync(CancellationToken cancellationToken = default)

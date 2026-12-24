@@ -32,7 +32,7 @@
                     ECEWS · Excellence Community Education Welfare Scheme
                 </p>
                 <h1 class="login-wordmark">MedReach</h1>
-                @if (!string.IsNullOrWhiteSpace(_facilityName))
+                @if (!string.IsNullOrWhiteSpace(_facilityName) && !_facilityName.Equals("MedReach", StringComparison.OrdinalIgnoreCase))
                 {
                     <p class="login-facility">@_facilityName</p>
                 }

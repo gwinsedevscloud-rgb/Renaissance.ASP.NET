@@ -125,6 +125,7 @@ public partial class RenaissanceDbContext : DbContext, IApplicationDbContext
         {
             e.ToTable("patient");
             e.HasKey(x => x.Id);
+            e.Ignore(x => x.RegisteredByName);
             e.Property(x => x.ClientNumber).HasMaxLength(50).IsRequired();
             e.HasIndex(x => new { x.TenantId, x.ClientNumber }).IsUnique();
             e.Property(x => x.FullName).HasMaxLength(150).IsRequired();
@@ -302,6 +303,7 @@ public partial class RenaissanceDbContext : DbContext, IApplicationDbContext
         {
             e.ToTable("ren_pharmacy_prescription");
             e.HasKey(x => x.Id);
+            e.Property(x => x.DispensedBy).HasMaxLength(150);
             e.HasOne(x => x.Patient)
                 .WithMany()
                 .HasForeignKey(x => x.PatientId)

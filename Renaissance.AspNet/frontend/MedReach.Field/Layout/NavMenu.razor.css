@@ -8,7 +8,7 @@
 }
 
 .navbar-brand {
-    font-size: 1.1rem;
+    font-size: var(--fs-lg);
 }
 
 .bi {
@@ -34,7 +34,7 @@
 }
 
 .nav-item {
-    font-size: 0.9rem;
+    font-size: var(--fs-sm);
     padding-bottom: 0.5rem;
 }
 

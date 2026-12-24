@@ -1,0 +1,206 @@
+@page "/admin/performance"
+@rendermode InteractiveServer
+@inject RenaissanceApiClient Api
+@inject AuthStateService Auth
+
+<PageTitle>Staff Performance - MedReach</PageTitle>
+
+<div class="module-page">
+    <PageHeader Title="Staff Performance" Subtitle="Patients each staff member registered and attended"
+                Icon="bi-bar-chart-line" IconBgClass="feature-icon-violet" />
+
+    @if (!Auth.HasModule(AppModule.Administration))
+    {
+        <div class="alert alert-warning">Only an administrator can view staff performance.</div>
+    }
+    else
+    {
+        <div class="section-card p-3 mb-3">
+            <div class="row g-2 align-items-end">
+                <div class="col-md-4">
+                    <label class="form-label" for="perf-program">Outreach</label>
+                    <select id="perf-program" class="form-select" @bind="_programId" @bind:after="LoadAsync">
+                        <option value="">All outreaches</option>
+                        @foreach (var program in _programs)
+                        {
+                            <option value="@program.Id">@program.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label" for="perf-from">From</label>
+                    <input id="perf-from" type="date" class="form-control" @bind="_from" @bind:after="LoadAsync" />
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label" for="perf-to">To</label>
+                    <input id="perf-to" type="date" class="form-control" @bind="_to" @bind:after="LoadAsync" />
+                </div>
+                <div class="col-md-4 d-flex gap-2 flex-wrap">
+                    <button type="button" class="btn btn-outline-secondary" @onclick="TodayAsync">Today</button>
+                    <button type="button" class="btn btn-outline-secondary" @onclick="AllTimeAsync">All time</button>
+                    <button type="button" class="btn btn-primary" @onclick="LoadAsync">
+                        <i class="bi bi-arrow-clockwise me-1"></i>Refresh
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(_error))
+        {
+            <div class="alert alert-danger">@_error</div>
+        }
+
+        @if (_loading)
+        {
+            <LoadingState Message="Counting..." />
+        }
+        else if (_report is not null)
+        {
+            <div class="row g-3 mb-3">
+                <div class="col-md-4">
+                    <div class="section-card p-3 h-100">
+                        <div class="text-muted small text-uppercase fw-semibold">Patients registered</div>
+                        <div class="fs-2 fw-bold">@_report.TotalRegistered</div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="section-card p-3 h-100">
+                        <div class="text-muted small text-uppercase fw-semibold">Patients attended</div>
+                        <div class="fs-2 fw-bold">@_report.TotalPatientsAttended</div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="section-card p-3 h-100">
+                        <div class="text-muted small text-uppercase fw-semibold">Staff who recorded work</div>
+                        <div class="fs-2 fw-bold">@_report.Staff.Count(s => s.Registered + s.Attended > 0)</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="section-card table-card p-0">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0 performance-table">
+                        <thead>
+                            <tr>
+                                <th>Staff member</th>
+                                <th class="text-center">Registered</th>
+                                <th class="text-center">Triage</th>
+                                <th class="text-center">Consultation</th>
+                                <th class="text-center">Lab</th>
+                                <th class="text-center">Pharmacy</th>
+                                <th class="text-center">Dental</th>
+                                <th class="text-center">Eye</th>
+                                <th class="text-center">Ancillary</th>
+                                <th class="text-center">Total</th>
+                                <th>Last activity</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var s in _report.Staff)
+                            {
+                                <tr>
+                                    <td class="text-nowrap">
+                                        <strong>@s.FullName</strong>
+                                        <span class="d-block small text-muted">
+                                            @s.RoleName · @s.UserName@(s.IsActive ? "" : " · inactive")
+                                        </span>
+                                    </td>
+                                    <td class="text-center fw-semibold">@Count(s.Registered)</td>
+                                    <td class="text-center">@Count(s.Triage)</td>
+                                    <td class="text-center">@Count(s.Consultation)</td>
+                                    <td class="text-center">@Count(s.Laboratory)</td>
+                                    <td class="text-center">@Count(s.Pharmacy)</td>
+                                    <td class="text-center">@Count(s.Dental)</td>
+                                    <td class="text-center">@Count(s.Eye)</td>
+                                    <td class="text-center">@Count(s.Ancillary)</td>
+                                    <td class="text-center fw-bold">@Count(s.Attended)</td>
+                                    <td class="text-nowrap"><small class="text-muted">@(s.LastActivityUtc is { } at ? DateTime.SpecifyKind(at, DateTimeKind.Utc).ToLocalTime().ToString("g") : "—")</small></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <p class="small text-muted mt-2">
+                Each number counts different patients, so a patient seen twice by the same person counts once.
+                Pharmacy counts the person who dispensed.
+                @if (_report.UnnamedRegistrations + _report.UnnamedServices > 0)
+                {
+                    <span class="d-block">
+                        @_report.UnnamedRegistrations registration(s) and @_report.UnnamedServices service record(s) have no staff name.
+                        They are sample data or were saved before names were recorded, and are counted only in the totals.
+                    </span>
+                }
+            </p>
+        }
+    }
+</div>
+
+@code {
+    private List<CareProgramDto> _programs = [];
+    private StaffPerformanceReport? _report;
+    private string _programId = "";
+    private DateTime? _from;
+    private DateTime? _to;
+    private bool _loading = true;
+    private string? _error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Auth.IsAuthenticated || !Auth.HasModule(AppModule.Administration))
+        {
+            _loading = false;
+            return;
+        }
+
+        try
+        {
+            _programs = await Api.GetCareProgramsAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            Guid? program = Guid.TryParse(_programId, out var id) ? id : null;
+            // Dates are picked in local time; "To" includes the whole day.
+            _report = await Api.GetPerformanceAsync(program, ToUtc(_from?.Date), ToUtc(_to?.Date.AddDays(1)));
+        }
+        catch (Exception ex)
+        {
+            _report = null;
+            _error = ex.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private Task TodayAsync()
+    {
+        _from = _to = DateTime.Today;
+        return LoadAsync();
+    }
+
+    private Task AllTimeAsync()
+    {
+        _from = _to = null;
+        return LoadAsync();
+    }
+
+    private static DateTime? ToUtc(DateTime? local)
+        => local is { } value ? DateTime.SpecifyKind(value, DateTimeKind.Local).ToUniversalTime() : null;
+
+    private static string Count(int value) => value == 0 ? "–" : value.ToString();
+}

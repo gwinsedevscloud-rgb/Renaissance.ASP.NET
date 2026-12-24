@@ -38,7 +38,7 @@
     background: linear-gradient(135deg, #12a861, var(--mr-green-deep));
     color: #fff;
     font-weight: 700;
-    font-size: 14px;
+    font-size: var(--fs-sm);
     letter-spacing: 0.01em;
     box-shadow: 0 10px 24px rgba(6, 92, 54, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.22);
     cursor: pointer;
@@ -101,13 +101,13 @@
 
 .mr-tour-chooser-head strong {
     display: block;
-    font-size: 16px;
+    font-size: var(--fs-md);
     font-weight: 700;
 }
 
 .mr-tour-chooser-head span {
     display: block;
-    font-size: 12.5px;
+    font-size: var(--fs-xs);
     opacity: 0.85;
 }
 
@@ -159,14 +159,14 @@
 
 .mr-tour-choice b {
     display: block;
-    font-size: 14px;
+    font-size: var(--fs-sm);
     font-weight: 700;
 }
 
 .mr-tour-choice small {
     display: block;
     color: var(--mr-muted);
-    font-size: 12px;
+    font-size: var(--fs-xs);
     line-height: 1.35;
 }
 
@@ -263,7 +263,7 @@
 .mr-tour-count {
     display: block;
     color: #ffe2a8;
-    font-size: 11px;
+    font-size: var(--fs-xs);
     font-weight: 700;
     letter-spacing: 0.08em;
     text-transform: uppercase;
@@ -272,7 +272,7 @@
 .mr-tour-card .mr-tour-title {
     margin: 1px 0 0;
     color: #fff;
-    font-size: 18px;
+    font-size: var(--fs-lg);
     font-weight: 700;
     line-height: 1.25;
 }
@@ -323,7 +323,7 @@
     margin: 0;
     padding: 16px 18px 4px;
     color: #33463b;
-    font-size: 14.5px;
+    font-size: var(--fs-sm);
     line-height: 1.6;
 }
 
@@ -345,7 +345,7 @@
     padding: 8px 16px;
     background: #fff;
     color: var(--mr-ink);
-    font-size: 14px;
+    font-size: var(--fs-sm);
     font-weight: 700;
     cursor: pointer;
     transition: transform 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
@@ -469,27 +469,27 @@
 .mr-tour-welcome .mr-tour-welcome-title {
     margin: 20px 20px 2px;
     color: var(--mr-ink);
-    font-size: 28px;
+    font-size: var(--fs-2xl);
     font-weight: 700;
 }
 
 .mr-tour-welcome-lead {
     margin: 0 20px 8px;
     color: var(--mr-green);
-    font-size: 19px;
+    font-size: var(--fs-lg);
     font-weight: 700;
 }
 
 .mr-tour-welcome-text {
     margin: 0 28px 18px;
     color: #4a5b51;
-    font-size: 14.5px;
+    font-size: var(--fs-sm);
     line-height: 1.55;
 }
 
 .mr-tour-welcome .mr-tour-btn.is-primary {
     padding: 12px 30px;
-    font-size: 15px;
+    font-size: var(--fs-sm);
 }
 
 .mr-tour-welcome .mr-tour-btn.is-link {

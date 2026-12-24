@@ -73,7 +73,7 @@ body {
   justify-content: center;
   background: var(--field-green);
   color: #fff;
-  font-size: 1.05rem;
+  font-size: var(--fs-md);
   flex-shrink: 0;
 }
 
@@ -86,7 +86,7 @@ body {
 
 .field-brand-kicker {
   margin: 0;
-  font-size: 0.62rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -96,7 +96,7 @@ body {
 .field-brand-name {
   margin: 0;
   font-family: Fraunces, "DM Sans", Georgia, serif;
-  font-size: 1.05rem;
+  font-size: var(--fs-md);
   font-weight: 600;
   color: var(--field-green-deep);
   white-space: nowrap;
@@ -107,7 +107,7 @@ body {
 .field-brand-program {
   margin: 0;
   max-width: min(42vw, 16rem);
-  font-size: 0.68rem;
+  font-size: var(--fs-xs);
   font-weight: 600;
   line-height: 1.2;
   color: var(--field-muted);
@@ -132,7 +132,7 @@ body {
   border: 1px solid var(--field-line);
   background: var(--field-soft);
   color: var(--field-green-ink);
-  font-size: 0.72rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
 }
 
@@ -162,7 +162,7 @@ body {
   border: 1px solid var(--field-line);
   background: #fff;
   color: var(--field-green-ink);
-  font-size: 0.8rem;
+  font-size: var(--fs-xs);
   font-weight: 600;
   text-decoration: none;
 }
@@ -182,7 +182,7 @@ body {
 
 .field-user-menu .dropdown-item {
   border-radius: 0.55rem;
-  font-size: 0.88rem;
+  font-size: var(--fs-sm);
 }
 
 .field-banner-wrap {
@@ -239,13 +239,13 @@ body {
   background: transparent;
   color: var(--field-muted);
   text-decoration: none;
-  font-size: 0.68rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
   letter-spacing: 0.01em;
 }
 
 .field-dock-link i {
-  font-size: 1.2rem;
+  font-size: var(--fs-lg);
   line-height: 1;
 }
 
@@ -265,7 +265,7 @@ body {
   border-radius: 999px;
   background: var(--field-green);
   color: #fff;
-  font-size: 0.62rem;
+  font-size: var(--fs-xs);
   line-height: 1.05rem;
   text-align: center;
 }
@@ -307,7 +307,7 @@ body {
   gap: 0.35rem;
   margin: 0 0 0.35rem;
   color: var(--field-green);
-  font-size: 0.66rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -316,7 +316,7 @@ body {
 .field-welcome-title {
   margin: 0 0 0.3rem;
   font-family: Fraunces, "DM Sans", Georgia, serif;
-  font-size: clamp(1.25rem, 2.6vw, 1.55rem);
+  font-size: clamp(var(--fs-lg), 2.6vw, var(--fs-2xl));
   font-weight: 600;
   letter-spacing: -0.025em;
   line-height: 1.2;
@@ -331,7 +331,7 @@ body {
   margin: 0 0 0.85rem;
   max-width: 32rem;
   color: var(--field-muted);
-  font-size: 0.84rem;
+  font-size: var(--fs-sm);
   line-height: 1.4;
 }
 
@@ -345,7 +345,7 @@ body {
 .field-welcome .field-btn {
   min-height: 2.4rem;
   padding: 0.5rem 0.9rem;
-  font-size: 0.86rem;
+  font-size: var(--fs-sm);
   border-radius: 0.7rem;
 }
 
@@ -369,7 +369,7 @@ body {
   min-height: 2.75rem;
   padding: 0.65rem 1.1rem;
   border-radius: 0.8rem;
-  font-size: 0.92rem;
+  font-size: var(--fs-sm);
   font-weight: 600;
   text-decoration: none;
   border: 1px solid transparent;
@@ -446,26 +446,26 @@ body {
 }
 
 .field-progress .field-section-head h2 {
-  font-size: 0.88rem;
+  font-size: var(--fs-sm);
   color: #3d5248;
   font-weight: 600;
 }
 
 .field-progress .field-section-head p {
-  font-size: 0.7rem;
+  font-size: var(--fs-xs);
   color: #8a9a91;
 }
 
 .field-progress-ring-value {
   font-family: Fraunces, "DM Sans", Georgia, serif;
-  font-size: 1.2rem;
+  font-size: var(--fs-lg);
   font-weight: 600;
   line-height: 1;
   color: #4a6356;
 }
 
 .field-progress-ring-label {
-  font-size: 0.56rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -480,7 +480,7 @@ body {
   flex-wrap: wrap;
   justify-content: center;
   gap: 0.3rem 0.65rem;
-  font-size: 0.64rem;
+  font-size: var(--fs-xs);
   color: #8a9a91;
 }
 
@@ -515,7 +515,7 @@ body {
 .field-progress-empty {
   margin: 0;
   color: var(--field-muted);
-  font-size: 0.82rem;
+  font-size: var(--fs-sm);
   line-height: 1.4;
 }
 
@@ -567,7 +567,7 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.7rem;
+  font-size: var(--fs-xs);
   flex-shrink: 0;
   color: #fff;
   background: linear-gradient(145deg, color-mix(in srgb, var(--station-accent) 82%, #fff), var(--station-accent));
@@ -577,7 +577,7 @@ body {
 .field-progress-station-label {
   flex: 1;
   min-width: 0;
-  font-size: 0.66rem;
+  font-size: var(--fs-xs);
   font-weight: 600;
   letter-spacing: -0.01em;
   color: color-mix(in srgb, var(--station-ink) 72%, #8a9a91);
@@ -595,7 +595,7 @@ body {
   padding: 0 0.28rem;
   border-radius: 999px;
   font-family: "DM Sans", "Segoe UI", sans-serif;
-  font-size: 0.62rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
   color: color-mix(in srgb, var(--station-accent) 78%, #5f7368);
   background: #fff;
@@ -703,7 +703,7 @@ body {
 .field-section-head h2 {
   margin: 0;
   font-family: Fraunces, "DM Sans", Georgia, serif;
-  font-size: 0.98rem;
+  font-size: var(--fs-md);
   font-weight: 600;
   color: var(--field-green-deep);
 }
@@ -711,7 +711,7 @@ body {
 .field-section-head p {
   margin: 0.15rem 0 0;
   color: var(--field-muted);
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
 }
 
 .field-module-grid {
@@ -771,12 +771,12 @@ body {
   justify-content: center;
   background: var(--field-soft);
   color: var(--field-green);
-  font-size: 1.15rem;
+  font-size: var(--fs-lg);
 }
 
 .field-module h3 {
   margin: 0;
-  font-size: 1rem;
+  font-size: var(--fs-md);
   font-weight: 700;
   color: var(--field-green-deep);
 }
@@ -784,7 +784,7 @@ body {
 .field-module p {
   margin: 0;
   color: var(--field-muted);
-  font-size: 0.82rem;
+  font-size: var(--fs-sm);
   line-height: 1.4;
 }
 
@@ -818,14 +818,14 @@ body {
   justify-content: center;
   background: var(--field-soft);
   color: var(--field-green);
-  font-size: 1.2rem;
+  font-size: var(--fs-lg);
   flex-shrink: 0;
 }
 
 .field-station-header h1 {
   margin: 0;
   font-family: Fraunces, "DM Sans", Georgia, serif;
-  font-size: 1.35rem;
+  font-size: var(--fs-xl);
   font-weight: 600;
   color: var(--field-green-deep);
 }
@@ -833,7 +833,7 @@ body {
 .field-station-header p {
   margin: 0.15rem 0 0;
   color: var(--field-muted);
-  font-size: 0.86rem;
+  font-size: var(--fs-sm);
 }
 
 .field-station-trailing {
@@ -853,7 +853,7 @@ body {
   background: var(--field-soft);
   border: 1px solid var(--field-line);
   color: var(--field-green-ink);
-  font-size: 0.88rem;
+  font-size: var(--fs-sm);
 }
 
 .field-hint .bi {
@@ -1059,7 +1059,7 @@ body:has(.field-login) #app {
   gap: 0.5rem;
   margin: 0 0 1rem;
   color: var(--field-green);
-  font-size: 0.72rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -1073,7 +1073,7 @@ body:has(.field-login) #app {
   place-items: center;
   background: var(--field-green);
   color: #fff;
-  font-size: 0.8rem;
+  font-size: var(--fs-xs);
   box-shadow: 0 4px 12px rgba(11, 143, 78, 0.22);
 }
 
@@ -1104,7 +1104,7 @@ body:has(.field-login) #app {
   margin: 0 0 1.35rem;
   max-width: 22rem;
   color: var(--field-muted);
-  font-size: 0.98rem;
+  font-size: var(--fs-md);
   line-height: 1.55;
 }
 
@@ -1166,7 +1166,7 @@ body:has(.field-login) #app {
 
 .field-login-points strong {
   display: block;
-  font-size: 0.88rem;
+  font-size: var(--fs-sm);
   font-weight: 700;
   letter-spacing: -0.005em;
   line-height: 1.25;
@@ -1177,7 +1177,7 @@ body:has(.field-login) #app {
   display: block;
   margin-top: 0.15rem;
   color: var(--field-muted);
-  font-size: 0.75rem;
+  font-size: var(--fs-xs);
   line-height: 1.35;
 }
 
@@ -1189,7 +1189,7 @@ body:has(.field-login) #app {
   place-items: center;
   background: none;
   color: var(--point-to);
-  font-size: 1.45rem;
+  font-size: var(--fs-xl);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1213,7 +1213,7 @@ body:has(.field-login) #app {
   background: #fff;
   border: 1px solid var(--field-line);
   color: var(--field-muted);
-  font-size: 0.8rem;
+  font-size: var(--fs-xs);
 }
 
 .field-login-facility .bi {
@@ -1235,7 +1235,7 @@ body:has(.field-login) #app {
 .field-login-panel-head h2 {
   margin: 0;
   font-family: Fraunces, "DM Sans", Georgia, serif;
-  font-size: 1.45rem;
+  font-size: var(--fs-xl);
   font-weight: 600;
   color: var(--field-green-deep);
 }
@@ -1243,7 +1243,7 @@ body:has(.field-login) #app {
 .field-login-panel-head p {
   margin: 0.15rem 0 0;
   color: var(--field-muted);
-  font-size: 0.88rem;
+  font-size: var(--fs-sm);
 }
 
 .field-login-head-text {
@@ -1268,7 +1268,7 @@ body:has(.field-login) #app {
   background: rgba(11, 143, 78, 0.03);
   border: 1px solid var(--field-line);
   color: var(--field-green-ink);
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
   font-weight: 600;
 }
 
@@ -1285,7 +1285,7 @@ body:has(.field-login) #app {
   background: #fef2f2;
   border: 1px solid #f5c2c2;
   color: #991b1b;
-  font-size: 0.88rem;
+  font-size: var(--fs-sm);
 }
 
 .field-login-alert.is-success {
@@ -1303,7 +1303,7 @@ body:has(.field-login) #app {
 .field-login-field label {
   display: block;
   margin-bottom: 0.35rem;
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
   color: var(--field-muted);
   letter-spacing: 0.02em;
@@ -1348,7 +1348,7 @@ body:has(.field-login) #app {
 
 .field-login-input .bi {
   color: #8a9a91;
-  font-size: 1rem;
+  font-size: var(--fs-md);
   transition: color 0.2s ease;
 }
 
@@ -1363,7 +1363,7 @@ body:has(.field-login) #app {
   background: transparent;
   min-height: 2.55rem;
   font-family: inherit;
-  font-size: 0.95rem;
+  font-size: var(--fs-md);
   color: var(--field-text);
 }
 
@@ -1380,7 +1380,7 @@ body:has(.field-login) #app {
 /* Chrome renders autofilled values in its own font; ::first-line is the only hook it honours. */
 .field-login-input input:-webkit-autofill::first-line {
   font-family: "DM Sans", system-ui, sans-serif;
-  font-size: 0.95rem;
+  font-size: var(--fs-md);
   color: var(--field-text);
 }
 
@@ -1408,7 +1408,7 @@ body:has(.field-login) #app {
   padding-top: 0.9rem;
   border-top: 1px solid var(--field-line);
   color: var(--field-muted);
-  font-size: 0.8rem;
+  font-size: var(--fs-xs);
   text-align: center;
 }
 
@@ -1422,12 +1422,12 @@ body:has(.field-login) #app {
 
 .field-login-footnote .bi {
   color: var(--field-green);
-  font-size: 0.95rem;
+  font-size: var(--fs-md);
 }
 
 .field-login-footnote .field-login-help {
   margin-top: 0.3rem;
-  font-size: 0.75rem;
+  font-size: var(--fs-xs);
   color: #8a9a91;
 }
 
@@ -1455,7 +1455,7 @@ body:has(.field-login) #app {
 
 .field-login-input .field-login-reveal .bi {
   color: inherit;
-  font-size: 1.05rem;
+  font-size: var(--fs-md);
 }
 
 .field-login-caps {
@@ -1464,7 +1464,7 @@ body:has(.field-login) #app {
   gap: 0.35rem;
   margin: 0.4rem 0 0 0.15rem;
   color: #b45309;
-  font-size: 0.76rem;
+  font-size: var(--fs-xs);
   font-weight: 600;
 }
 
@@ -1501,7 +1501,7 @@ body:has(.field-login) #app {
 
   .field-login-tagline {
     margin-bottom: 0;
-    font-size: 0.86rem;
+    font-size: var(--fs-sm);
   }
 
   .field-login-points,
@@ -1524,7 +1524,7 @@ body:has(.field-login) #app {
   }
 
   .field-login-panel-head h2 {
-    font-size: 1.25rem;
+    font-size: var(--fs-lg);
   }
 
   .field-login-input {
@@ -1533,7 +1533,7 @@ body:has(.field-login) #app {
 
   /* 16px keeps iOS Safari from zooming into the field on focus. */
   .field-login-input input {
-    font-size: 1rem;
+    font-size: var(--fs-md);
   }
 
   .field-login-submit {
@@ -1586,7 +1586,7 @@ body:has(.field-login) #app {
   justify-content: center;
   background: rgba(255, 255, 255, 0.16);
   flex-shrink: 0;
-  font-size: 1.05rem;
+  font-size: var(--fs-md);
 }
 
 .field-register-meta-copy {
@@ -1597,7 +1597,7 @@ body:has(.field-login) #app {
 }
 
 .field-register-meta-label {
-  font-size: 0.62rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
   letter-spacing: 0.07em;
   text-transform: uppercase;
@@ -1606,14 +1606,14 @@ body:has(.field-login) #app {
 
 .field-register-meta-value {
   font-family: Fraunces, "DM Sans", Georgia, serif;
-  font-size: 1.05rem;
+  font-size: var(--fs-md);
   font-weight: 600;
   line-height: 1.2;
   word-break: break-word;
 }
 
 .field-register-meta-hint {
-  font-size: 0.72rem;
+  font-size: var(--fs-xs);
   opacity: 0.88;
   line-height: 1.35;
 }
@@ -1627,7 +1627,7 @@ body:has(.field-login) #app {
   background: #fff;
   border: 1px solid var(--field-line);
   color: var(--field-muted);
-  font-size: 0.8rem;
+  font-size: var(--fs-xs);
   line-height: 1.35;
 }
 
@@ -1639,13 +1639,13 @@ body:has(.field-login) #app {
 .field-register-program strong {
   display: block;
   color: var(--field-green-ink);
-  font-size: 0.86rem;
+  font-size: var(--fs-sm);
   font-weight: 650;
 }
 
 .field-register-program-label {
   display: block;
-  font-size: 0.6rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -1659,7 +1659,7 @@ body:has(.field-login) #app {
   border-radius: 999px;
   background: var(--field-soft);
   color: var(--field-green-ink);
-  font-size: 0.68rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
 }
 
@@ -1696,13 +1696,13 @@ body:has(.field-login) #app {
   justify-content: center;
   background: var(--field-soft);
   color: var(--field-green);
-  font-size: 0.92rem;
+  font-size: var(--fs-sm);
 }
 
 .field-register-section-head h2 {
   margin: 0;
   font-family: Fraunces, "DM Sans", Georgia, serif;
-  font-size: 0.98rem;
+  font-size: var(--fs-md);
   font-weight: 600;
   color: var(--field-green-deep);
 }
@@ -1726,7 +1726,7 @@ body:has(.field-login) #app {
 }
 
 .field-field-label {
-  font-size: 0.72rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
   color: var(--field-muted);
 }
@@ -1743,7 +1743,7 @@ body:has(.field-login) #app {
   transform: translateY(-50%);
   z-index: 2;
   color: var(--field-green);
-  font-size: 0.92rem;
+  font-size: var(--fs-sm);
   pointer-events: none;
 }
 
@@ -1754,7 +1754,7 @@ body:has(.field-login) #app {
   border-radius: 0.7rem;
   border-color: #d7e3db;
   background: #fbfefc;
-  font-size: 0.9rem;
+  font-size: var(--fs-sm);
   box-shadow: none;
 }
 
@@ -1774,7 +1774,7 @@ body:has(.field-login) #app {
   align-items: flex-start;
   gap: 0.55rem;
   margin: 0 0 0.85rem;
-  font-size: 0.84rem;
+  font-size: var(--fs-sm);
   color: var(--field-green-ink);
   cursor: pointer;
 }
@@ -1820,7 +1820,7 @@ body:has(.field-login) #app {
   margin: 0;
   padding: 0.45rem 0.55rem;
   border-radius: 0.55rem;
-  font-size: 0.84rem;
+  font-size: var(--fs-sm);
   color: var(--field-green-ink);
   cursor: pointer;
 }
@@ -1885,7 +1885,7 @@ body:has(.field-login) #app {
   border: 1px solid var(--field-line);
   background: #fff;
   color: var(--field-green-ink);
-  font-size: 0.72rem;
+  font-size: var(--fs-xs);
   font-weight: 650;
   line-height: 1.15;
   white-space: nowrap;
@@ -1893,7 +1893,7 @@ body:has(.field-login) #app {
 }
 
 .field-sync-btn .bi {
-  font-size: 0.8rem;
+  font-size: var(--fs-xs);
 }
 
 .field-sync-btn:hover:not(:disabled) {
@@ -1953,7 +1953,7 @@ body:has(.field-login) #app {
 .field-sync-stat-value {
   display: block;
   font-family: Fraunces, "DM Sans", Georgia, serif;
-  font-size: 1.15rem;
+  font-size: var(--fs-lg);
   font-weight: 600;
   color: var(--field-green-deep);
   line-height: 1.1;
@@ -1962,7 +1962,7 @@ body:has(.field-login) #app {
 .field-sync-stat-label {
   display: block;
   margin-top: 0.15rem;
-  font-size: 0.62rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -1982,7 +1982,7 @@ body:has(.field-login) #app {
   background: #fff;
   border: 1px solid var(--field-line);
   color: var(--field-muted);
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
   line-height: 1.35;
 }
 
@@ -2021,7 +2021,7 @@ body:has(.field-login) #app {
 .field-sync-conflicts-head h2 {
   margin: 0;
   font-family: Fraunces, "DM Sans", Georgia, serif;
-  font-size: 0.95rem;
+  font-size: var(--fs-md);
   font-weight: 600;
   color: #7f1d1d;
 }
@@ -2029,7 +2029,7 @@ body:has(.field-login) #app {
 .field-sync-conflicts-head p {
   margin: 0.1rem 0 0;
   color: #9f6b6b;
-  font-size: 0.75rem;
+  font-size: var(--fs-xs);
 }
 
 .field-sync-conflict-list {
@@ -2065,18 +2065,18 @@ body:has(.field-login) #app {
 .field-sync-conflict-copy strong {
   display: inline;
   color: var(--field-green-ink);
-  font-size: 0.82rem;
+  font-size: var(--fs-sm);
 }
 
 .field-sync-conflict-copy > span {
   color: var(--field-muted);
-  font-size: 0.8rem;
+  font-size: var(--fs-xs);
 }
 
 .field-sync-conflict-copy p {
   margin: 0.25rem 0 0;
   color: #b91c1c;
-  font-size: 0.76rem;
+  font-size: var(--fs-xs);
   line-height: 1.35;
 }
 
@@ -2093,7 +2093,7 @@ body:has(.field-login) #app {
   border: 1px solid var(--field-line);
   background: #fff;
   color: var(--field-green-ink);
-  font-size: 0.7rem;
+  font-size: var(--fs-xs);
   font-weight: 650;
   cursor: pointer;
 }
@@ -2115,13 +2115,13 @@ body:has(.field-login) #app {
   border-top: 1px dashed #f0caca;
   display: grid;
   gap: 0.3rem;
-  font-size: 0.74rem;
+  font-size: var(--fs-xs);
 }
 
 .field-sync-conflict-details span {
   display: block;
   color: #9f6b6b;
-  font-size: 0.62rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -2130,7 +2130,7 @@ body:has(.field-login) #app {
 .field-sync-conflict-details strong,
 .field-sync-conflict-details code {
   color: var(--field-green-ink);
-  font-size: 0.76rem;
+  font-size: var(--fs-xs);
   word-break: break-all;
 }
 
@@ -2143,21 +2143,21 @@ body:has(.field-login) #app {
 }
 
 .field-sync-empty .bi {
-  font-size: 1.8rem;
+  font-size: var(--fs-2xl);
   color: var(--field-green);
 }
 
 .field-sync-empty h2 {
   margin: 0.55rem 0 0.25rem;
   font-family: Fraunces, "DM Sans", Georgia, serif;
-  font-size: 1.05rem;
+  font-size: var(--fs-md);
   color: var(--field-green-deep);
 }
 
 .field-sync-empty p {
   margin: 0 0 0.85rem;
   color: var(--field-muted);
-  font-size: 0.82rem;
+  font-size: var(--fs-sm);
 }
 
 .field-sync-queue {
@@ -2180,7 +2180,7 @@ body:has(.field-login) #app {
 .field-sync-queue-head h2 {
   margin: 0;
   font-family: Fraunces, "DM Sans", Georgia, serif;
-  font-size: 0.95rem;
+  font-size: var(--fs-md);
   font-weight: 600;
   color: var(--field-green-deep);
 }
@@ -2188,7 +2188,7 @@ body:has(.field-login) #app {
 .field-sync-queue-head p {
   margin: 0;
   color: var(--field-muted);
-  font-size: 0.72rem;
+  font-size: var(--fs-xs);
 }
 
 .field-sync-list {
@@ -2223,7 +2223,7 @@ body:has(.field-login) #app {
   background: var(--field-soft);
   color: var(--field-green);
   flex-shrink: 0;
-  font-size: 0.95rem;
+  font-size: var(--fs-md);
 }
 
 .field-sync-item.is-failed .field-sync-item-icon {
@@ -2249,7 +2249,7 @@ body:has(.field-login) #app {
 }
 
 .field-sync-item-top strong {
-  font-size: 0.84rem;
+  font-size: var(--fs-sm);
   color: var(--field-green-ink);
   line-height: 1.3;
   word-break: break-word;
@@ -2259,7 +2259,7 @@ body:has(.field-login) #app {
   flex-shrink: 0;
   padding: 0.12rem 0.42rem;
   border-radius: 999px;
-  font-size: 0.62rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
   letter-spacing: 0.03em;
   text-transform: uppercase;
@@ -2288,13 +2288,13 @@ body:has(.field-login) #app {
   gap: 0.25rem;
   margin-top: 0.18rem;
   color: var(--field-muted);
-  font-size: 0.72rem;
+  font-size: var(--fs-xs);
 }
 
 .field-sync-item-detail {
   margin-top: 0.28rem;
   color: #7a8b82;
-  font-size: 0.72rem;
+  font-size: var(--fs-xs);
   line-height: 1.35;
   word-break: break-word;
 }
@@ -2345,11 +2345,11 @@ body:has(.field-login) #app {
   outline: 0;
   background: transparent;
   color: var(--field-text);
-  font-size: 0.9rem;
+  font-size: var(--fs-sm);
 }
 
 .field-patients-count {
-  font-size: 0.72rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -2401,7 +2401,7 @@ body:has(.field-login) #app {
   flex-shrink: 0;
   background: linear-gradient(145deg, #1e9a5c, #0f7a45);
   color: #fff;
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
   letter-spacing: 0.02em;
 }
@@ -2423,7 +2423,7 @@ body:has(.field-login) #app {
 }
 
 .field-patient-card-copy strong {
-  font-size: 0.95rem;
+  font-size: var(--fs-md);
   color: #1c2a33;
   white-space: nowrap;
   overflow: hidden;
@@ -2436,7 +2436,7 @@ body:has(.field-login) #app {
   flex-wrap: wrap;
   gap: 0.3rem;
   color: var(--field-muted);
-  font-size: 0.74rem;
+  font-size: var(--fs-xs);
 }
 
 .field-patient-card-side {
@@ -2448,7 +2448,7 @@ body:has(.field-login) #app {
 
 .field-patient-chevron {
   color: #9aafa3;
-  font-size: 0.95rem;
+  font-size: var(--fs-md);
 }
 
 .field-patient-badge {
@@ -2457,7 +2457,7 @@ body:has(.field-login) #app {
   gap: 0.25rem;
   padding: 0.22rem 0.5rem;
   border-radius: 999px;
-  font-size: 0.68rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
   text-transform: lowercase;
   letter-spacing: 0.02em;
@@ -2517,7 +2517,7 @@ body:has(.field-login) #app {
   background: #fff;
   border: 1px solid rgba(30, 154, 92, 0.28);
   color: var(--field-green);
-  font-size: 1.05rem;
+  font-size: var(--fs-md);
   font-weight: 750;
   letter-spacing: 0.04em;
   box-shadow: 0 8px 18px -8px rgba(15, 122, 69, 0.25);
@@ -2547,7 +2547,7 @@ body:has(.field-login) #app {
 }
 
 .field-patient-kicker {
-  font-size: 0.64rem;
+  font-size: var(--fs-xs);
   font-weight: 750;
   letter-spacing: 0.09em;
   text-transform: uppercase;
@@ -2557,7 +2557,7 @@ body:has(.field-login) #app {
 .field-patient-banner-copy h2 {
   margin: 0 0 0.4rem;
   font-family: "DM Sans", "Segoe UI", sans-serif;
-  font-size: clamp(1.15rem, 2.8vw, 1.35rem);
+  font-size: clamp(var(--fs-lg), 2.8vw, var(--fs-xl));
   font-weight: 650;
   color: #1c2a33;
   line-height: 1.15;
@@ -2573,14 +2573,14 @@ body:has(.field-login) #app {
   background: rgba(255, 255, 255, 0.88);
   border: 1px solid rgba(30, 154, 92, 0.18);
   color: #0f6b3f;
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
   backdrop-filter: blur(6px);
 }
 
 .field-patient-banner-id .bi {
   color: #1e9a5c;
-  font-size: 0.9rem;
+  font-size: var(--fs-sm);
 }
 
 .field-patient-banner-stats {
@@ -2632,7 +2632,7 @@ body:has(.field-login) #app {
 .field-patient-stat.tone-indigo .field-patient-stat-dot { background: #6366f1; }
 
 .field-patient-stat-label {
-  font-size: 0.6rem;
+  font-size: var(--fs-xs);
   font-weight: 750;
   letter-spacing: 0.07em;
   text-transform: uppercase;
@@ -2640,7 +2640,7 @@ body:has(.field-login) #app {
 }
 
 .field-patient-stat strong {
-  font-size: 0.84rem;
+  font-size: var(--fs-sm);
   font-weight: 700;
   color: #1c2a33;
   line-height: 1.25;
@@ -2660,7 +2660,7 @@ body:has(.field-login) #app {
 
 .field-patient-profile-section h3 {
   margin: 0 0 0.55rem;
-  font-size: 0.68rem;
+  font-size: var(--fs-xs);
   font-weight: 750;
   letter-spacing: 0.07em;
   text-transform: uppercase;
@@ -2689,7 +2689,7 @@ body:has(.field-login) #app {
   border-radius: 999px;
   background: #0f6b3f;
   color: #fff;
-  font-size: 0.68rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
 }
 
@@ -2729,7 +2729,7 @@ body:has(.field-login) #app {
   flex-shrink: 0;
   background: none;
   color: #64748b;
-  font-size: 1rem;
+  font-size: var(--fs-md);
 }
 
 .field-patient-fact.tone-slate .field-patient-fact-icon { color: #475569; }
@@ -2750,7 +2750,7 @@ body:has(.field-login) #app {
 }
 
 .field-patient-fact-label {
-  font-size: 0.68rem;
+  font-size: var(--fs-xs);
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -2758,7 +2758,7 @@ body:has(.field-login) #app {
 }
 
 .field-patient-fact-value {
-  font-size: 0.88rem;
+  font-size: var(--fs-sm);
   font-weight: 500;
   color: #1c2a33;
   line-height: 1.3;
@@ -2772,7 +2772,7 @@ body:has(.field-login) #app {
 .field-patient-empty-copy {
   margin: 0;
   color: var(--field-muted);
-  font-size: 0.84rem;
+  font-size: var(--fs-sm);
   line-height: 1.45;
 }
 
@@ -2826,12 +2826,12 @@ body:has(.field-login) #app {
 }
 
 .field-patient-encounters strong {
-  font-size: 0.84rem;
+  font-size: var(--fs-sm);
   color: #1c2a33;
 }
 
 .field-patient-encounters span {
-  font-size: 0.72rem;
+  font-size: var(--fs-xs);
   color: var(--field-muted);
 }
 
@@ -2902,14 +2902,14 @@ body:has(.field-login) #app {
   border-radius: 0.4rem;
   background: #1f3d2f;
   color: #fff;
-  font-size: 0.62rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
   letter-spacing: 0.06em;
 }
 
 .field-eye-program-chip strong {
   min-width: 0;
-  font-size: 0.72rem;
+  font-size: var(--fs-xs);
   font-weight: 650;
   color: var(--field-green-ink);
   white-space: nowrap;
@@ -2938,7 +2938,7 @@ body:has(.field-login) #app {
 
 .field-eye-block-head h2 {
   margin: 0;
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
   font-weight: 750;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -2948,7 +2948,7 @@ body:has(.field-login) #app {
 .field-eye-block-head p {
   margin: 0.2rem 0 0;
   color: var(--field-muted);
-  font-size: 0.76rem;
+  font-size: var(--fs-xs);
   line-height: 1.35;
 }
 
@@ -2961,7 +2961,7 @@ body:has(.field-login) #app {
 }
 
 .field-eye-block-body .form-label {
-  font-size: 0.68rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -2977,7 +2977,7 @@ body:has(.field-login) #app {
   border-radius: 0.55rem;
   background: var(--field-soft);
   color: var(--field-green-ink);
-  font-size: 0.8rem;
+  font-size: var(--fs-xs);
 }
 
 .field-eye-va {
@@ -2994,7 +2994,7 @@ body:has(.field-login) #app {
 }
 
 .field-eye-va-label strong {
-  font-size: 0.84rem;
+  font-size: var(--fs-sm);
   color: var(--field-text);
 }
 
@@ -3007,7 +3007,7 @@ body:has(.field-login) #app {
   border-radius: 0.4rem;
   background: #1f3d2f;
   color: #fff;
-  font-size: 0.68rem;
+  font-size: var(--fs-xs);
   font-weight: 750;
   letter-spacing: 0.04em;
 }
@@ -3029,7 +3029,7 @@ body:has(.field-login) #app {
   border: 1px solid var(--field-line);
   background: #fff;
   color: var(--field-text);
-  font-size: 0.78rem;
+  font-size: var(--fs-xs);
   font-weight: 650;
   cursor: pointer;
 }
@@ -3042,7 +3042,7 @@ body:has(.field-login) #app {
 
 .field-eye-subhead {
   margin-bottom: 0.45rem;
-  font-size: 0.68rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -3070,7 +3070,7 @@ body:has(.field-login) #app {
   background: #fff;
   color: var(--field-text);
   text-align: left;
-  font-size: 0.8rem;
+  font-size: var(--fs-xs);
   line-height: 1.3;
   cursor: pointer;
 }
@@ -3103,7 +3103,7 @@ body:has(.field-login) #app {
   border: 1px solid var(--field-line);
   background: #fff;
   color: var(--field-text);
-  font-size: 0.8rem;
+  font-size: var(--fs-xs);
   font-weight: 650;
   cursor: pointer;
 }
@@ -3130,13 +3130,13 @@ body:has(.field-login) #app {
   border: 1px solid var(--field-line);
   background: #fff;
   color: var(--field-text);
-  font-size: 0.8rem;
+  font-size: var(--fs-xs);
   font-weight: 600;
   cursor: pointer;
 }
 
 .field-eye-toggle .bi {
-  font-size: 1.15rem;
+  font-size: var(--fs-lg);
   color: #9aafa3;
 }
 

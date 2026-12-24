@@ -176,6 +176,10 @@
                             <span>@p.Age @p.AgeUnit</span>
 
                             <span>@(p.PhoneNumber ?? "No phone")</span>
+                            @if (p.RegisteredByName is not null)
+                            {
+                                <span>Registered by @p.RegisteredByName</span>
+                            }
 
                         </p>
 
@@ -264,7 +268,7 @@
 
                 <table class="table table-hover mb-0 clients-table">
 
-                    <ModuleRecordColGroup Widths="@(new[] { "18%", "14%", "16%", "8%", "8%", "14%", "12%", "10%" })" />
+                    <ModuleRecordColGroup Widths="@(new[] { "17%", "13%", "12%", "8%", "8%", "15%", "15%", "12%" })" />
 
                     <thead>
 
@@ -404,7 +408,8 @@
 
                             <td class="d-none d-lg-table-cell">
 
-                                <small class="text-muted">@(p.CreatedDate?.ToLocalTime().ToString("g") ?? "—")</small>
+                                <small class="text-muted text-nowrap">@(p.CreatedDate?.ToLocalTime().ToString("g") ?? "—")</small>
+                                <small class="d-block fw-semibold">@(p.RegisteredByName is null ? "" : $"by {p.RegisteredByName}")</small>
 
                             </td>
 
@@ -412,9 +417,9 @@
 
                                 <div class="client-actions">
 
-                                    <a class="btn btn-sm btn-primary" href="/patient-dashboard/@p.Id" title="Dashboard">
+                                    <a class="btn btn-sm btn-primary" href="/patient-dashboard/@p.Id" title="Dashboard" aria-label="Dashboard">
 
-                                        <i class="bi bi-grid-1x2"></i><span>Dashboard</span>
+                                        <i class="bi bi-grid-1x2"></i>
 
                                     </a>
 

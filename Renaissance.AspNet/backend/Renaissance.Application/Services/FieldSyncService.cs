@@ -364,7 +364,7 @@ public class FieldSyncService : IFieldSyncService
             return Ok(pending.ClientRecordId, existing.ServerId, existing.ClientNumber);
         }
 
-        var createdBy = CreatedBy(actor, deviceId);
+        var createdBy = CreatedBy(await CapturedByAsync(pending.CapturedBy, actor, cancellationToken), deviceId);
         return await SaveWithReceiptAsync(pending.ClientRecordId, deviceId, deviceLabel, "Patient", pending, pending.CapturedAtUtc, async ct =>
         {
             var patient = await _carePrograms.RegisterPatientAsync(new RegisterOutreachPatientRequest
@@ -400,7 +400,7 @@ public class FieldSyncService : IFieldSyncService
             return early;
         }
 
-        var createdBy = CreatedBy(actor, deviceId);
+        var createdBy = CreatedBy(await CapturedByAsync(pending.CapturedBy, actor, cancellationToken), deviceId);
         return await SaveWithReceiptAsync(pending.ClientRecordId, deviceId, deviceLabel, "Triage", pending, pending.CapturedAtUtc, async ct =>
         {
             var triage = await _triage.CreateAsync(new Triage
@@ -441,7 +441,7 @@ public class FieldSyncService : IFieldSyncService
             return Fail(pending.ClientRecordId, "TestName is required.");
         }
 
-        var createdBy = CreatedBy(actor, deviceId);
+        var createdBy = CreatedBy(await CapturedByAsync(pending.CapturedBy, actor, cancellationToken), deviceId);
         return await SaveWithReceiptAsync(pending.ClientRecordId, deviceId, deviceLabel, "Laboratory", pending, pending.CapturedAtUtc, async ct =>
         {
             var lab = await _laboratory.CreateAsync(new Laboratory
@@ -469,7 +469,7 @@ public class FieldSyncService : IFieldSyncService
             return early;
         }
 
-        var createdBy = CreatedBy(actor, deviceId);
+        var createdBy = CreatedBy(await CapturedByAsync(pending.CapturedBy, actor, cancellationToken), deviceId);
         return await SaveWithReceiptAsync(pending.ClientRecordId, deviceId, deviceLabel, "Consultation", pending, pending.CapturedAtUtc, async ct =>
         {
             var consult = await _consultation.CreateAsync(new Consultation
@@ -503,7 +503,7 @@ public class FieldSyncService : IFieldSyncService
             return Fail(pending.ClientRecordId, "DrugName is required.");
         }
 
-        var createdBy = CreatedBy(actor, deviceId);
+        var createdBy = CreatedBy(await CapturedByAsync(pending.CapturedBy, actor, cancellationToken), deviceId);
         return await SaveWithReceiptAsync(pending.ClientRecordId, deviceId, deviceLabel, "Pharmacy", pending, pending.CapturedAtUtc, async ct =>
         {
             var rx = await _pharmacy.CreateAsync(new PharmacyPrescription
@@ -522,6 +522,12 @@ public class FieldSyncService : IFieldSyncService
             }, ct);
 
             StampCapture(rx, createdBy, pending.CapturedAtUtc);
+            if (rx.Status == DispensationStatus.DISPENSED)
+            {
+                rx.DispensedBy = createdBy.Split('|')[0];
+                rx.DispensedDate = rx.CreatedDate;
+            }
+
             return (rx.Id, (string?)null);
         }, cancellationToken);
     }
@@ -536,7 +542,7 @@ public class FieldSyncService : IFieldSyncService
             return early;
         }
 
-        var createdBy = CreatedBy(actor, deviceId);
+        var createdBy = CreatedBy(await CapturedByAsync(pending.CapturedBy, actor, cancellationToken), deviceId);
         return await SaveWithReceiptAsync(pending.ClientRecordId, deviceId, deviceLabel, "Dental", pending, pending.CapturedAtUtc, async ct =>
         {
             var dental = await _dental.CreateAsync(new DentalConsultation
@@ -568,7 +574,7 @@ public class FieldSyncService : IFieldSyncService
             return early;
         }
 
-        var createdBy = CreatedBy(actor, deviceId);
+        var createdBy = CreatedBy(await CapturedByAsync(pending.CapturedBy, actor, cancellationToken), deviceId);
         return await SaveWithReceiptAsync(pending.ClientRecordId, deviceId, deviceLabel, "Eye", pending, pending.CapturedAtUtc, async ct =>
         {
             var eye = await _optometrist.CreateAsync(new Optometrist
@@ -612,7 +618,7 @@ public class FieldSyncService : IFieldSyncService
             return Fail(pending.ClientRecordId, "CareProgramId is required.");
         }
 
-        var createdBy = CreatedBy(actor, deviceId);
+        var createdBy = CreatedBy(await CapturedByAsync(pending.CapturedBy, actor, cancellationToken), deviceId);
         return await SaveWithReceiptAsync(pending.ClientRecordId, deviceId, deviceLabel, "Secondary", pending, pending.CapturedAtUtc, async ct =>
         {
             var reg = await _secondary.RegisterAsync(new RegisterSecondaryOutreachRequest
@@ -725,6 +731,20 @@ public class FieldSyncService : IFieldSyncService
     }
 
     private static string CreatedBy(string actor, string deviceId) => $"{actor}|field:{deviceId}";
+
+    /// <summary>
+    /// A shared tablet may sync one person's work while someone else is signed in,
+    /// so credit goes to whoever captured it, provided they belong to this organization.
+    /// </summary>
+    private async Task<string> CapturedByAsync(string? capturedBy, string syncedBy, CancellationToken cancellationToken)
+    {
+        var name = capturedBy?.Trim();
+        var tenantId = _tenant.TenantId;
+        return !string.IsNullOrEmpty(name)
+               && await _db.Users.AnyAsync(u => u.TenantId == tenantId && u.UserName == name, cancellationToken)
+            ? name
+            : syncedBy;
+    }
 
     /// <summary>Records who captured the item on which tablet, and when it was captured rather than when it synced.</summary>
     private static void StampCapture(AuditEntity entity, string createdBy, DateTime capturedAtUtc)

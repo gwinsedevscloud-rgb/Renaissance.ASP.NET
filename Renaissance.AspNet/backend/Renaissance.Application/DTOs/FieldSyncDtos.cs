@@ -75,6 +75,8 @@ public class FieldSyncPushRequest
 public class FieldPendingPatientDto
 {
     public Guid ClientRecordId { get; set; }
+    /// <summary>Username signed in on the tablet when this was recorded.</summary>
+    public string? CapturedBy { get; set; }
     public DateTime CapturedAtUtc { get; set; }
     public Guid? CareProgramId { get; set; }
     public string? ProgramPatientIdCode { get; set; }
@@ -96,6 +98,8 @@ public class FieldPendingPatientDto
 public class FieldPendingTriageDto
 {
     public Guid ClientRecordId { get; set; }
+    /// <summary>Username signed in on the tablet when this was recorded.</summary>
+    public string? CapturedBy { get; set; }
     public Guid? ClientPatientRecordId { get; set; }
     public Guid? ServerPatientId { get; set; }
     public DateTime CapturedAtUtc { get; set; }
@@ -115,6 +119,8 @@ public class FieldPendingTriageDto
 public class FieldPendingPatientLink
 {
     public Guid ClientRecordId { get; set; }
+    /// <summary>Username signed in on the tablet when this was recorded.</summary>
+    public string? CapturedBy { get; set; }
     public Guid? ClientPatientRecordId { get; set; }
     public Guid? ServerPatientId { get; set; }
     public DateTime CapturedAtUtc { get; set; }
@@ -172,6 +178,8 @@ public class FieldPendingEyeDto : FieldPendingPatientLink
 public class FieldPendingSecondaryDto
 {
     public Guid ClientRecordId { get; set; }
+    /// <summary>Username signed in on the tablet when this was recorded.</summary>
+    public string? CapturedBy { get; set; }
     public DateTime CapturedAtUtc { get; set; }
     public Guid CareProgramId { get; set; }
     public string? ProgramPatientIdCode { get; set; }

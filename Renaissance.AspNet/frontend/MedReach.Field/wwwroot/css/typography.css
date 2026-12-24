@@ -1,0 +1,58 @@
+/* One type scale and one icon scale for the whole app. Loaded last.
+   Use these variables for any new text; nothing is smaller than --fs-xs (12px). */
+:root {
+  --fs-xs: 0.75rem;   /* 12px: captions, badges, table headings */
+  --fs-sm: 0.875rem;  /* 14px: secondary text, tables, menus */
+  --fs-md: 1rem;      /* 16px: body emphasis, card titles */
+  --fs-lg: 1.125rem;  /* 18px: section headings, boxed icons */
+  --fs-xl: 1.375rem;  /* 22px: page titles */
+  --fs-2xl: 1.75rem;  /* 28px: key figures */
+  --icon-box: 2.25rem;
+}
+
+html { font-size: 16px; }
+body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+
+h1, .h1 { font-size: var(--fs-2xl); }
+h2, .h2 { font-size: var(--fs-xl); }
+h3, .h3 { font-size: var(--fs-lg); }
+h4, .h4, h5, .h5 { font-size: var(--fs-md); }
+h6, .h6 { font-size: var(--fs-sm); }
+.fs-1, .fs-2 { font-size: var(--fs-2xl) !important; }
+.fs-3 { font-size: var(--fs-xl) !important; }
+.fs-4 { font-size: var(--fs-lg) !important; }
+.fs-5 { font-size: var(--fs-md) !important; }
+.fs-6 { font-size: var(--fs-sm) !important; }
+.lead { font-size: var(--fs-md); }
+small, .small, .form-text, .badge { font-size: var(--fs-xs); }
+code { font-size: var(--fs-sm); color: var(--ren-text-muted, #5a6f63); }
+
+.page-header h1,
+.page-header .h3 { font-size: var(--fs-xl); line-height: 1.25; }
+
+/* Boxed icons: same box and glyph size everywhere, always centred. */
+.section-icon,
+.section-card-header .section-icon,
+.form-section-header .section-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 var(--icon-box);
+  width: var(--icon-box);
+  height: var(--icon-box);
+  border-radius: 0.6rem;
+  font-size: var(--fs-lg);
+}
+.page-header .section-icon {
+  --icon-box: 2.5rem;
+  font-size: var(--fs-xl);
+}
+.outreach-register-header .section-icon { display: none; }
+
+/* Tablets are touch screens used outdoors: body, buttons and inputs stay at 16px. */
+body { font-size: var(--fs-md); }
+.btn { --bs-btn-font-size: var(--fs-md); }
+.btn-sm { --bs-btn-font-size: var(--fs-sm); }
+.form-control, .form-select { font-size: var(--fs-md); }
+.table, .alert { font-size: var(--fs-sm); }
+.table > thead th { font-size: var(--fs-xs); white-space: nowrap; }

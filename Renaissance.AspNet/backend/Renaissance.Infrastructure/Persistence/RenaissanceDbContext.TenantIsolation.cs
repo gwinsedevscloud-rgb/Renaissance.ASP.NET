@@ -86,12 +86,14 @@ public partial class RenaissanceDbContext
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)
     {
+        StampStaff();
         EnsureWritesStayInTenant();
         return base.SaveChanges(acceptAllChangesOnSuccess);
     }
 
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
+        StampStaff();
         EnsureWritesStayInTenant();
 
         // Startup seeding and whole-database restore move records without giving anything out.

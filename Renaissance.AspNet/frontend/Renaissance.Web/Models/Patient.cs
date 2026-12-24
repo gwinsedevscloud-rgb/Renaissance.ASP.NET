@@ -10,6 +10,8 @@ public class Patient : AuditEntity
     [MaxLength(50)]
     public string ClientNumber { get; set; } = string.Empty;
 
+    public string? RegisteredByName { get; set; }
+
     [Required, Display(Name = "Full Name")]
     [MaxLength(150)]
     public string FullName { get; set; } = string.Empty;

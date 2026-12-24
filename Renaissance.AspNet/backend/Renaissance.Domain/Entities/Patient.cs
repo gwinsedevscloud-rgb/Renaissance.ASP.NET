@@ -4,6 +4,8 @@ public class Patient : AuditEntity
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
+    /// <summary>Full name of the staff member who registered the patient. Filled when read, not stored.</summary>
+    public string? RegisteredByName { get; set; }
     public string ClientNumber { get; set; } = string.Empty;
     public string FullName { get; set; } = string.Empty;
     public int Age { get; set; }

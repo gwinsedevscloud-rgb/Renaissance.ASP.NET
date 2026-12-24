@@ -1054,6 +1054,13 @@ namespace Renaissance.Infrastructure.Persistence.Migrations
                     b.Property<bool>("Dispensed")
                         .HasColumnType("bit");
 
+                    b.Property<string>("DispensedBy")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<DateTime?>("DispensedDate")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("Dosage")
                         .HasColumnType("nvarchar(max)");
 

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Renaissance.Application.Common;
 using Renaissance.Application.Common.Interfaces;
 using Renaissance.Application.DTOs;
 using Renaissance.Domain.Enums;
@@ -23,6 +24,9 @@ public class ClientDashboardService : IClientDashboardService
         {
             return null;
         }
+
+        var staff = await StaffNames.LoadAsync(_db, patient.TenantId, cancellationToken);
+        patient.RegisteredByName = StaffNames.Display(staff, patient.CreatedBy);
 
         return new ClientDashboardDto
         {
