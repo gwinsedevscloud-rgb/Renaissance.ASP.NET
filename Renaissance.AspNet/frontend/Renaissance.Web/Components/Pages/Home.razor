@@ -103,7 +103,7 @@
                                     <span class="home-flow-label">@(step.Module == AppModule.Clients ? "Registration" : Outreach.ModuleLabel(step.Module))</span>
                                     @if (step.Module == AppModule.Clients)
                                     {
-                                        <span class="home-flow-count is-done">@(main.BatchSize is > 0 ? $"{main.RegisteredCount} of {main.BatchSize}" : main.RegisteredCount) registered</span>
+                                        <span class="home-flow-count is-done" title="Patients registered">@main.RegisteredCount</span>
                                     }
                                     @if (waiting > 0)
                                     {
