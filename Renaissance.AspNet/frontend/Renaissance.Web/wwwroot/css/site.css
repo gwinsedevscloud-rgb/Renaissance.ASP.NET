@@ -2280,6 +2280,27 @@ h2:focus-visible,
   color: var(--ren-text-muted);
 }
 
+/* Service points of the chosen programme: more rows, so they sit in two columns on a wide screen */
+@media (min-width: 1200px) {
+  .is-services .home-outreach-bars {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: center;
+  }
+}
+
+.is-services .home-outreach-donut {
+  height: 15rem;
+  max-width: 100%;
+  align-self: center;
+}
+
+@media (max-width: 767.98px) {
+  .is-services .home-outreach-donut {
+    height: 100%;
+  }
+}
+
 .home-secondary-dental {
   --sec-accent: #c27803;
   --sec-soft: #fff7ed;

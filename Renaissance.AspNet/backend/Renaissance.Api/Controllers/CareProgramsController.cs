@@ -27,6 +27,11 @@ public class CareProgramsController : ControllerBase
     public async Task<ActionResult<OutreachStatusDto>> GetOutreachStatus(CancellationToken cancellationToken)
         => Ok(await _outreach.GetStatusAsync(cancellationToken));
 
+    [HttpGet("{id:guid}/people-seen")]
+    [Authorize]
+    public async Task<ActionResult<PeopleSeenDto>> GetPeopleSeen(Guid id, CancellationToken cancellationToken)
+        => Ok(await _outreach.GetPeopleSeenAsync(id, cancellationToken));
+
     [HttpGet]
     [RequireModule(AppModule.CarePrograms)]
     public async Task<ActionResult<List<CareProgramDto>>> GetAll(CancellationToken cancellationToken)

@@ -127,7 +127,7 @@
 
                     <div class="home-outreach-chart-layout">
                         <div class="home-outreach-donut-block" role="img" aria-label="@outreachTotal enrolled">
-                            <div class="home-outreach-donut" style="@BuildOutreachDonutSegments(outreachTotal)">
+                            <div class="home-outreach-donut" style="@DonutStyle([.. ShownSecondary.Select(p => (SecondaryAccentColor(p), p.RegisteredCount))])">
                                 <div class="home-outreach-donut-hole">
                                     <strong>@outreachTotal</strong>
                                     <span>enrolled</span>
@@ -174,6 +174,57 @@
                                             {
                                                 <span class="home-outreach-draft">Not started</span>
                                             }
+                                        </span>
+                                    </a>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+                else if (ServicePoints.Count > 0)
+                {
+                    <div class="home-outreach-panel-head">
+                        <div class="home-modules-heading">
+                            <span class="home-modules-eyebrow">Patients seen</span>
+                        </div>
+                    </div>
+
+                    <div class="home-outreach-chart-layout is-services">
+                        <div class="home-outreach-donut-block" role="img" aria-label="@_seen.Total patients seen">
+                            <div class="home-outreach-donut" style="@DonutStyle([.. ServicePoints.Select(m => (ServiceColor(m.Module), SeenAt(m.Module)))])">
+                                <div class="home-outreach-donut-hole">
+                                    <strong>@_seen.Total</strong>
+                                    <span>seen</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="home-outreach-bars" role="list">
+                            @for (var i = 0; i < ServicePoints.Count; i++)
+                            {
+                                var point = ServicePoints[i];
+                                var seen = SeenAt(point.Module);
+                                var share = Percent(seen, MainProgram?.RegisteredCount ?? 0);
+
+                                <div role="listitem" @key="point.Module">
+                                    <a class="home-outreach-bar-row text-decoration-none"
+                                       href="@(Auth.HasModule(point.Module) ? point.Href : null)"
+                                       style="--home-stagger: @i; --bar-pct: @(share)%; --sec-accent: @ServiceColor(point.Module); --sec-soft: color-mix(in srgb, @ServiceColor(point.Module) 14%, #fff)"
+                                       title="@($"{seen} of {MainProgram?.RegisteredCount ?? 0} registered patients")">
+                                        <span class="home-outreach-bar-icon" aria-hidden="true">
+                                            <i class="bi @point.Icon"></i>
+                                        </span>
+                                        <span class="home-outreach-bar-main">
+                                            <span class="home-outreach-bar-label">
+                                                <span class="home-outreach-bar-name">@Outreach.ModuleLabel(point.Module)</span>
+                                            </span>
+                                            <span class="home-outreach-bar-track">
+                                                <span class="home-outreach-bar-fill"></span>
+                                            </span>
+                                        </span>
+                                        <span class="home-outreach-bar-stats">
+                                            <strong>@seen</strong>
+                                            <span>@share%</span>
                                         </span>
                                     </a>
                                 </div>
@@ -249,6 +300,8 @@
 @code {
     private string? _facilityName;
     private List<CareProgramSummaryDto> _accessibleSecondary = [];
+    private PeopleSeenDto _seen = new();
+    private Guid? _seenProgram;
     private bool _refreshing;
 
     private CareProgramSummaryDto? MainProgram => Outreach.ActiveProgram;
@@ -259,6 +312,12 @@
         => Outreach.Status.FlowModules
             .Select(module => ModuleNav.All.FirstOrDefault(m => m.Module == module))
             .OfType<ModuleNavItem>();
+
+    /// <summary>The chosen programme's service points, charted when it has no side activities to show.</summary>
+    private List<ModuleNavItem> ServicePoints
+        => Outreach.Chosen is null ? [] : FlowSteps.Where(s => s.Module != AppModule.Clients).ToList();
+
+    private int SeenAt(AppModule module) => _seen.Services.GetValueOrDefault(module);
 
     protected override async Task OnInitializedAsync()
     {
@@ -287,7 +346,15 @@
         StateHasChanged();
     });
 
-    private void OnOutreachChanged() => InvokeAsync(StateHasChanged);
+    private void OnOutreachChanged() => _ = InvokeAsync(async () =>
+    {
+        StateHasChanged();
+        if (!_refreshing && Outreach.Chosen?.Program.Id != _seenProgram)
+        {
+            await RefreshOutreachAsync();
+            StateHasChanged();
+        }
+    });
 
     private async Task RefreshOutreachAsync()
     {
@@ -301,6 +368,16 @@
         {
             _accessibleSecondary = await Api.GetAccessibleSecondaryProgramsAsync();
             Outreach.Apply(await Api.GetOutreachStatusAsync());
+            if (Outreach.Chosen?.Program.Id is { } chosen && ShownSecondary.Count == 0)
+            {
+                if (chosen != _seenProgram)
+                {
+                    _seen = new();
+                }
+
+                _seenProgram = chosen;
+                _seen = await Api.GetPeopleSeenAsync(chosen);
+            }
         }
         catch
         {
@@ -397,34 +474,37 @@
         _ => "var(--ecews-green)"
     };
 
-    private string BuildOutreachDonutSegments(int total)
+    private static string ServiceColor(AppModule module) => module switch
     {
-        if (ShownSecondary.Count == 0)
-        {
-            return "--outreach-donut: conic-gradient(#e8eeee 0 100%)";
-        }
+        AppModule.Triage => "#d9583b",
+        AppModule.Laboratory => "#0369a1",
+        AppModule.Consultations => "var(--ecews-green)",
+        AppModule.Dental => "#c27803",
+        AppModule.Optometrists => "#0f766e",
+        AppModule.Ecg => "#be185d",
+        AppModule.Pharmacy => "#4f46e5",
+        AppModule.Ancillary => "#64748b",
+        AppModule.CancerCare => "#9333ea",
+        _ => "#0891b2"
+    };
 
+    private static string DonutStyle((string Color, int Count)[] slices)
+    {
+        var total = slices.Sum(s => s.Count);
         if (total <= 0)
         {
-            var equal = string.Join(", ", ShownSecondary.Select((p, i) =>
-            {
-                var start = i * 100.0 / ShownSecondary.Count;
-                var end = (i + 1) * 100.0 / ShownSecondary.Count;
-                // Pale until someone is enrolled, so an empty chart does not look full.
-                return $"color-mix(in srgb, {SecondaryAccentColor(p)} 22%, #fff) {start:0.##}% {end:0.##}%";
-            }));
-            return $"--outreach-donut: conic-gradient(from -90deg, {equal})";
+            // Pale equal slices until there is something to count, so an empty chart does not look full.
+            slices = [.. slices.Select(s => ($"color-mix(in srgb, {s.Color} 22%, #fff)", 1))];
+            total = slices.Length;
         }
 
-        var cursor = 0.0;
-        var parts = new List<string>(ShownSecondary.Count);
-        foreach (var program in ShownSecondary)
+        var cursor = 0;
+        var parts = slices.Select(slice =>
         {
-            var start = cursor;
-            cursor += 100.0 * program.RegisteredCount / total;
-            parts.Add($"{SecondaryAccentColor(program)} {start:0.##}% {cursor:0.##}%");
-        }
-
+            var start = 100.0 * cursor / total;
+            cursor += slice.Count;
+            return FormattableString.Invariant($"{slice.Color} {start:0.##}% {100.0 * cursor / total:0.##}%");
+        });
         return $"--outreach-donut: conic-gradient(from -90deg, {string.Join(", ", parts)})";
     }
 

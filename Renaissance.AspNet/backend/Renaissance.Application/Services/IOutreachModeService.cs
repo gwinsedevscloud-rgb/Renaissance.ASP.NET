@@ -11,4 +11,6 @@ public interface IOutreachModeService
     Task<OutreachStatusDto> GetStatusAsync(CancellationToken cancellationToken = default);
     Task<AppModule?> GetNextModuleAfterAsync(AppModule sourceModule, CancellationToken cancellationToken = default);
     IReadOnlyList<AppModule> GetFlowModules();
+    /// <summary>Counts for one programme's service points, limited to the patients this user may see.</summary>
+    Task<PeopleSeenDto> GetPeopleSeenAsync(Guid programId, CancellationToken cancellationToken = default);
 }

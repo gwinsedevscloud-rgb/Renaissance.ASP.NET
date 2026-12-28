@@ -168,6 +168,12 @@ public class OutreachStatusDto
     public List<ProgrammeOptionDto> Programmes { get; set; } = [];
 }
 
+public class PeopleSeenDto
+{
+    public int Total { get; set; }
+    public Dictionary<AppModule, int> Services { get; set; } = [];
+}
+
 public class ProgrammeOptionDto
 {
     public CareProgramSummaryDto Program { get; set; } = new();

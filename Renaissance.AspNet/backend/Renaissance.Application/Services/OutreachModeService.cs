@@ -185,6 +185,39 @@ public class OutreachModeService : IOutreachModeService
         return result;
     }
 
+    public async Task<PeopleSeenDto> GetPeopleSeenAsync(Guid programId, CancellationToken cancellationToken = default)
+    {
+        var people = _db.Patients.AsNoTracking().Where(p => !p.Archived && p.CareProgramId == programId);
+
+        // The same rules as the HIM report: a net handed out at Ancillary is not the pharmacy's work.
+        var services = new (AppModule Module, IQueryable<Patient> People)[]
+        {
+            (AppModule.Triage, people.Where(p => _db.Triages.Any(x => x.PatientId == p.Id && !x.Archived))),
+            (AppModule.Laboratory, people.Where(p => _db.Laboratories.Any(x => x.PatientId == p.Id && !x.Archived))),
+            (AppModule.Consultations, people.Where(p => _db.Consultations.Any(x => x.PatientId == p.Id && !x.Archived))),
+            (AppModule.Dental, people.Where(p => _db.DentalConsultations.Any(x => x.PatientId == p.Id && !x.Archived))),
+            (AppModule.Optometrists, people.Where(p => _db.Optometrists.Any(x => x.PatientId == p.Id && !x.Archived))),
+            (AppModule.Ancillary, people.Where(p => _db.Ancillaries.Any(x => x.PatientId == p.Id && !x.Archived))),
+            (AppModule.CancerCare, people.Where(p => _db.ServiceRecords.Any(x => x.PatientId == p.Id && !x.Archived && x.Module == AppModule.CancerCare))),
+            (AppModule.PostEyeSurgery, people.Where(p => _db.ServiceRecords.Any(x => x.PatientId == p.Id && !x.Archived && x.Module == AppModule.PostEyeSurgery))),
+            (AppModule.Ecg, people.Where(p => _db.ServiceRecords.Any(x => x.PatientId == p.Id && !x.Archived && x.Module == AppModule.Ecg))),
+            (AppModule.Pharmacy, people.Where(p => _db.PharmacyPrescriptions.Any(x => x.PatientId == p.Id && !x.Archived
+                && x.Status == DispensationStatus.DISPENSED && x.AncillaryId == null)))
+        };
+
+        var result = new PeopleSeenDto();
+        var seen = new HashSet<Guid>();
+        foreach (var (module, query) in services)
+        {
+            var ids = await query.Select(p => p.Id).ToListAsync(cancellationToken);
+            result.Services[module] = ids.Count;
+            seen.UnionWith(ids);
+        }
+
+        result.Total = seen.Count;
+        return result;
+    }
+
     public async Task<AppModule?> GetNextModuleAfterAsync(AppModule sourceModule, CancellationToken cancellationToken = default)
     {
         if (!await IsOutreachModeAsync(cancellationToken))

@@ -815,6 +815,9 @@ public class RenaissanceApiClient
     public Task<OutreachStatusDto> GetOutreachStatusAsync(CancellationToken ct = default)
         => GetRequiredAsync<OutreachStatusDto>("api/care-programs/outreach-status", ct);
 
+    public Task<PeopleSeenDto> GetPeopleSeenAsync(Guid programId, CancellationToken ct = default)
+        => GetRequiredAsync<PeopleSeenDto>($"api/care-programs/{programId}/people-seen", ct);
+
     public Task<List<CareProgramDto>> GetCareProgramsAsync(CancellationToken ct = default)
         => GetRequiredAsync<List<CareProgramDto>>("api/care-programs", ct);
 

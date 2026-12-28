@@ -227,6 +227,14 @@ public class OutreachStatusDto
     public List<ProgrammeOptionDto> Programmes { get; set; } = [];
 }
 
+/// <summary>How many people a programme has attended to. Each person counts once per service point.</summary>
+public class PeopleSeenDto
+{
+    /// <summary>People attended to at any service point.</summary>
+    public int Total { get; set; }
+    public Dictionary<AppModule, int> Services { get; set; } = [];
+}
+
 public class ProgrammeOptionDto
 {
     public CareProgramSummaryDto Program { get; set; } = new();
