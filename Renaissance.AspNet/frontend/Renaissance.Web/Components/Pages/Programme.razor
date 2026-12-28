@@ -11,8 +11,8 @@
 
 <div class="programme-page">
     <header class="programme-head">
-        <h1>Which programme are you working on?</h1>
-        <p>You will see only its patients and service points. You can change it later from the menu.</p>
+        <h1>@Greeting, <span>@(Auth.User?.FullName ?? "colleague")</span></h1>
+        <p>Which programme are you working on today?</p>
     </header>
 
     <div class="programme-grid">
@@ -21,40 +21,57 @@
             var current = option is not null && option == Outreach.Chosen;
 
             <section class="programme-card @(option is null ? "is-off" : null) @(current ? "is-current" : null)" @key="@(option?.Program.Id ?? (object)type)">
-                <div class="programme-card-top">
-                    <span class="programme-icon" aria-hidden="true"><i class="bi @ProgrammeNames.Icon(type)"></i></span>
-                    <h2>@ProgrammeNames.Full(type)</h2>
+                <div class="programme-photo">
+                    <img src="@Photo(type)" alt="" />
+                    @if (current)
+                    {
+                        <span class="programme-badge"><i class="bi bi-check2" aria-hidden="true"></i> Working on now</span>
+                    }
+                    <div class="programme-title">
+                        <span class="programme-icon" aria-hidden="true"><i class="bi @ProgrammeNames.Icon(type)"></i></span>
+                        <div>
+                            <h2>@ProgrammeNames.Full(type)</h2>
+                            <p>@Tagline(type)</p>
+                        </div>
+                    </div>
                 </div>
 
-                @if (option is not null)
-                {
-                    <dl class="programme-facts">
-                        <div><dt><i class="bi bi-megaphone" aria-hidden="true"></i><span class="visually-hidden">Outreach</span></dt><dd>@option.Program.Name</dd></div>
-                        <div><dt><i class="bi bi-geo-alt" aria-hidden="true"></i><span class="visually-hidden">Location</span></dt><dd>@(string.IsNullOrWhiteSpace(option.Program.TargetCommunity) ? "Location not set" : option.Program.TargetCommunity)</dd></div>
-                        <div><dt><i class="bi bi-calendar3" aria-hidden="true"></i><span class="visually-hidden">Dates</span></dt><dd>@option.Program.StartDate.ToString("d MMM") – @option.Program.EndDate.ToString("d MMM yyyy")</dd></div>
-                    </dl>
-                    <ul class="programme-points" aria-label="Service points">
-                        @foreach (var module in option.FlowModules)
-                        {
-                            <li>@ProgrammeNames.ServicePoint(module)</li>
-                        }
-                    </ul>
-                    <button type="button" class="btn btn-primary" aria-label="@($"Work on {option.Program.Name}")" disabled="@_busy" @onclick="() => ChooseAsync(option.Program.Id)">
-                        @(current ? "Continue with" : "Work on") @ProgrammeNames.Short(type)
-                        <i class="bi bi-arrow-right ms-1" aria-hidden="true"></i>
-                    </button>
-                }
-                else
-                {
-                    <p class="programme-off">@(_canManage ? "Not started yet." : "Not started yet, or you have not been added to it. Ask your administrator.")</p>
-                    @if (_canManage)
+                <div class="programme-body">
+                    @if (option is not null)
                     {
-                        <a class="btn btn-outline-primary" href="/admin/care-programs?type=@type">Set up @ProgrammeNames.Short(type)</a>
+                        <h3>@option.Program.Name</h3>
+                        <ul class="programme-facts">
+                            <li><i class="bi bi-geo-alt" aria-hidden="true"></i>@(string.IsNullOrWhiteSpace(option.Program.TargetCommunity) ? "Location not set" : option.Program.TargetCommunity)</li>
+                            <li><i class="bi bi-calendar3" aria-hidden="true"></i>@option.Program.StartDate.ToString("d MMM") – @option.Program.EndDate.ToString("d MMM yyyy")</li>
+                            <li><i class="bi bi-people" aria-hidden="true"></i>@option.Program.RegisteredCount.ToString("N0") registered</li>
+                        </ul>
+                        @ServicePoints(option.FlowModules)
+                        <button type="button" class="btn btn-primary programme-go" aria-label="@($"Work on {option.Program.Name}")" disabled="@_busy" @onclick="() => ChooseAsync(option.Program.Id)">
+                            @(current ? "Continue with" : "Start work on") @ProgrammeNames.Short(type)
+                            <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                        </button>
                     }
-                }
+                    else
+                    {
+                        <h3>Not started yet</h3>
+                        <p class="programme-off">@(_canManage
+                            ? $"Set up an outreach for {ProgrammeNames.Short(type)} and it will open here for your team."
+                            : "It has not started, or you have not been added to it. Ask your administrator.")</p>
+                        @ServicePoints(PlannedPoints(type))
+                        @if (_canManage)
+                        {
+                            <a class="btn btn-outline-primary programme-go" href="/admin/care-programs?type=@type">
+                                <i class="bi bi-plus-lg" aria-hidden="true"></i>
+                                Set up @ProgrammeNames.Short(type)
+                            </a>
+                        }
+                    }
+                </div>
             </section>
         }
     </div>
+
+    <p class="programme-note"><i class="bi bi-info-circle" aria-hidden="true"></i> You will see only this programme's patients and service points. You can change it later from the menu.</p>
 </div>
 
 @code {
@@ -63,6 +80,31 @@
     // One card for each running outreach, and one for a programme with none.
     private IEnumerable<(CareProgramType Type, ProgrammeOptionDto? Option)> Cards => Types.SelectMany(type =>
         Outreach.Programmes.Where(p => p.Program.ProgramType == type).DefaultIfEmpty().Select(p => (type, p)));
+
+    private static DateTime Now => NigeriaTime.From(DateTime.UtcNow);
+
+    private static string Greeting => Now.Hour switch { < 12 => "Good morning", < 17 => "Good afternoon", _ => "Good evening" };
+
+    private static string Photo(CareProgramType type)
+        => type == CareProgramType.VisionFirstPlus ? "images/login/eye.png" : "images/login/dental.png";
+
+    private static string Tagline(CareProgramType type)
+        => type == CareProgramType.VisionFirstPlus ? "Clearer sight and healthier families" : "Bringing health care closer to the community";
+
+    private static RenderFragment ServicePoints(IEnumerable<AppModule> modules) =>
+        @<ul class="programme-points" aria-label="Service points">
+            @foreach (var module in modules)
+            {
+                <li><i class="bi @ModuleNav.All.FirstOrDefault(m => m.Module == module)?.Icon" aria-hidden="true"></i>@ProgrammeNames.ServicePoint(module)</li>
+            }
+        </ul>;
+
+    // What a programme will offer before its first outreach. Keep in step with OutreachModeService.
+    private static AppModule[] PlannedPoints(CareProgramType type) => type == CareProgramType.VisionFirstPlus
+        ? [AppModule.Clients, AppModule.Triage, AppModule.Laboratory, AppModule.Consultations, AppModule.Ancillary, AppModule.CancerCare,
+            AppModule.Dental, AppModule.Optometrists, AppModule.PostEyeSurgery, AppModule.Ecg, AppModule.Pharmacy]
+        : [AppModule.Clients, AppModule.Triage, AppModule.Laboratory, AppModule.Consultations,
+            AppModule.Dental, AppModule.Optometrists, AppModule.Ecg, AppModule.Pharmacy];
 
     private bool _busy;
     private bool _canManage;
