@@ -28,7 +28,7 @@
             {
                 <ModuleMobileCard Patient="Patient(l.PatientId)"
                                   Primary="@(l.TestName ?? "—")"
-                                  Secondary="@(string.IsNullOrWhiteSpace(l.Result) ? "Result pending" : $"Result: {l.Result}")"
+                                  Secondary="@(string.IsNullOrWhiteSpace(l.Result) ? "Result pending" : $"Result: {l.Result}{LabLabel(l)}")"
                                   Date="l.CreatedDate"
                                   Href="@($"/laboratory/edit/{l.Id}")"
                                   Title="Edit test"
@@ -63,6 +63,7 @@
                                 else
                                 {
                                     <span class="record-field"><i class="bi bi-clipboard2-check"></i>@l.Result</span>
+                                    <ClinicalFlag Compact="true" Category="ClinicalRanges.ReadLabResult(l.TestName, l.Result)?.Category" />
                                 }
                             </td>
                             <ModuleRecordDate Value="l.CreatedDate" CssClass="d-none d-sm-table-cell" />
@@ -90,4 +91,7 @@
     }
 
     private Patient? Patient(Guid id) => _patients.GetValueOrDefault(id);
+
+    private static string LabLabel(Laboratory l) =>
+        ClinicalRanges.ReadLabResult(l.TestName, l.Result)?.Category is { } c ? $" · {(c.HasLabel ? c.Label : "check range")}" : string.Empty;
 }

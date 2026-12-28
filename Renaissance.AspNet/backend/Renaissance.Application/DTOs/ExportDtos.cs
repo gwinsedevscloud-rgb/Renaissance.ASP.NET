@@ -12,14 +12,21 @@ public enum ExportRecordModule
     Optometrists = 8,
     Ophthalmologists = 9,
     Referrals = 10,
-    SecondaryOutreach = 11
+    SecondaryOutreach = 11,
+    CancerCare = 12,
+    PostEyeSurgery = 13,
+    Ecg = 14
 }
 
 public enum ExportOutreachScope
 {
     All = 0,
     FacilityOnly = 1,
-    CareProgram = 2
+    CareProgram = 2,
+    /// <summary>MedReach: every Health-in-Motion outreach.</summary>
+    HealthInMotion = 3,
+    /// <summary>MedReach: every Vision First Plus outreach and its side activities.</summary>
+    VisionFirstPlus = 4
 }
 
 public class ExportOutreachOptionDto

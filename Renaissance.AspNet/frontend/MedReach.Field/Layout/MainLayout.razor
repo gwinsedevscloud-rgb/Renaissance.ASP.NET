@@ -1,4 +1,5 @@
 @inherits LayoutComponentBase
+@using MedReach.Field.Models
 @using MedReach.Field.Services
 @inject AuthSessionService Auth
 @inject ConnectivityService Connectivity
@@ -49,9 +50,22 @@
                     <ul class="dropdown-menu dropdown-menu-end field-user-menu">
                         <li class="dropdown-item-text text-muted small">@(Auth.User?.RoleName ?? "Field staff")</li>
                         <li><hr class="dropdown-divider" /></li>
+                        @if (Cache.Programmes.Count > 0)
+                        {
+                            <li>
+                                <a class="dropdown-item" href="programme">
+                                    <i class="bi bi-signpost-split me-2"></i>Change programme
+                                </a>
+                            </li>
+                        }
                         <li>
                             <a class="dropdown-item" href="device">
                                 <i class="bi bi-tablet me-2"></i>Device
+                            </a>
+                        </li>
+                        <li>
+                            <a class="dropdown-item" href="password">
+                                <i class="bi bi-key me-2"></i>Change password
                             </a>
                         </li>
                         <li>
@@ -134,29 +148,33 @@
                             Clinical
                         </button>
                         <ul class="dropdown-menu dropdown-menu-end field-user-menu">
-                            @if (Auth.HasModule("Triage"))
+                            @if (Auth.HasModule("Triage") && Cache.HasStation(FieldAppModule.Triage))
                             {
-                                <li><NavLink class="dropdown-item" href="triage"><i class="bi bi-activity me-2"></i>Triage</NavLink></li>
+                                <li><NavLink class="dropdown-item" href="triage"><i class="bi bi-activity me-2"></i>@Cache.StationName(FieldAppModule.Triage, "Triage")</NavLink></li>
                             }
-                            @if (Auth.HasModule("Laboratory"))
+                            @if (Auth.HasModule("Laboratory") && Cache.HasStation(FieldAppModule.Laboratory))
                             {
-                                <li><NavLink class="dropdown-item" href="laboratory"><i class="bi bi-eyedropper me-2"></i>Laboratory</NavLink></li>
+                                <li><NavLink class="dropdown-item" href="laboratory"><i class="bi bi-eyedropper me-2"></i>@Cache.StationName(FieldAppModule.Laboratory, "Laboratory")</NavLink></li>
                             }
-                            @if (Auth.HasModule("Consultations"))
+                            @if (Auth.HasModule("Consultations") && Cache.HasStation(FieldAppModule.Consultations))
                             {
-                                <li><NavLink class="dropdown-item" href="consultation"><i class="bi bi-clipboard2-pulse me-2"></i>Consultation</NavLink></li>
+                                <li><NavLink class="dropdown-item" href="consultation"><i class="bi bi-clipboard2-pulse me-2"></i>@Cache.StationName(FieldAppModule.Consultations, "Consultation")</NavLink></li>
                             }
-                            @if (Auth.HasModule("Pharmacy"))
+                            @if (Auth.HasModule("Pharmacy") && Cache.HasStation(FieldAppModule.Pharmacy))
                             {
-                                <li><NavLink class="dropdown-item" href="pharmacy"><i class="bi bi-capsule me-2"></i>Pharmacy</NavLink></li>
+                                <li><NavLink class="dropdown-item" href="pharmacy"><i class="bi bi-capsule me-2"></i>@Cache.StationName(FieldAppModule.Pharmacy, "Pharmacy")</NavLink></li>
                             }
-                            @if (Auth.HasModule("Dental"))
+                            @if (Auth.HasModule("Dental") && Cache.HasStation(FieldAppModule.Dental))
                             {
-                                <li><NavLink class="dropdown-item" href="dental"><i class="bi bi-emoji-smile me-2"></i>Dental</NavLink></li>
+                                <li><NavLink class="dropdown-item" href="dental"><i class="bi bi-emoji-smile me-2"></i>@Cache.StationName(FieldAppModule.Dental, "Dental")</NavLink></li>
                             }
-                            @if (Auth.HasAnyModule("Optometrists", "Ophthalmologists"))
+                            @if (Auth.HasAnyModule("Optometrists", "Ophthalmologists") && Cache.HasStation(FieldAppModule.Optometrists, FieldAppModule.Ophthalmologists))
                             {
-                                <li><NavLink class="dropdown-item" href="eye"><i class="bi bi-eye me-2"></i>Optometry</NavLink></li>
+                                <li><NavLink class="dropdown-item" href="eye"><i class="bi bi-eye me-2"></i>@Cache.StationName(FieldAppModule.Optometrists, "Optometry")</NavLink></li>
+                            }
+                            @foreach (var form in Cache.Forms.Where(f => Auth.HasModule(f.Module)))
+                            {
+                                <li><NavLink class="dropdown-item" href="@($"service/{form.Slug}")"><i class="bi @form.Icon me-2"></i>@form.Title</NavLink></li>
                             }
                         </ul>
                     </div>
@@ -176,11 +194,16 @@
         string.IsNullOrWhiteSpace(Cache.Cached?.FacilityName) ? "MedReach Field" : Cache.Cached.FacilityName;
 
     private string ProgramName =>
-        Cache.Cached?.ActivePrimaryProgram?.Name
-        ?? (Cache.Cached is null ? "Program not cached" : "No active program");
+        Cache.Chosen is { } chosen
+            ? $"{ProgrammeNames.Short(chosen.Program.ProgramType)} · {chosen.Program.Name}"
+            : Cache.NeedsChoice
+                ? "Choose a programme"
+                : Cache.Cached?.ActivePrimaryProgram?.Name
+                    ?? (Cache.Cached is null ? "Program not cached" : "No active program");
 
     private bool ShowClinicalMenu =>
-        Auth.HasAnyModule("Triage", "Laboratory", "Consultations", "Pharmacy", "Dental", "Optometrists", "Ophthalmologists");
+        !Cache.NeedsChoice && Auth.HasAnyModule("Triage", "Laboratory", "Consultations", "Pharmacy", "Dental", "Optometrists", "Ophthalmologists")
+        || Cache.Forms.Any(f => Auth.HasModule(f.Module));
 
     private string _bannerClass => _bannerKind switch
     {
@@ -222,6 +245,30 @@
         {
             Nav.NavigateTo("login");
         }
+
+        RequireProgramme();
+    }
+
+    // Records cannot be mixed between HIM and VF+, so a programme is chosen before anything is captured.
+    // Checked on moving between pages only, so a form that is being filled in is never closed.
+    private void RequireProgramme()
+    {
+        var page = Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].Trim('/').ToLowerInvariant();
+        if (Auth.IsAuthenticated && Auth.User!.MustChangePassword)
+        {
+            // This also runs when arriving there: going again would never end.
+            if (page != "password")
+            {
+                Nav.NavigateTo("password");
+            }
+
+            return;
+        }
+
+        if (Auth.IsAuthenticated && Cache.NeedsChoice && page is not ("programme" or "sync" or "device" or "server" or "login"))
+        {
+            Nav.NavigateTo("programme");
+        }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -262,6 +309,7 @@
 
     private async void OnLocationChanged(object? sender, LocationChangedEventArgs e)
     {
+        RequireProgramme();
         try
         {
             await JS.InvokeVoidAsync("renaissanceCloseMainNav");

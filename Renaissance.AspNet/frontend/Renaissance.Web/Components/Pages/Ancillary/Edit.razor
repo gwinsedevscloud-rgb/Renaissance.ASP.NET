@@ -11,8 +11,10 @@ else if (_vm is null) { <div class="empty-state"><i class="bi bi-exclamation-cir
 else
 {
     <PageHeader Title="Edit Ancillary Service" Icon="bi-bandaid" />
+    <SaveError Error="_saveError" />
     <EditForm Model="_vm" OnValidSubmit="SaveAsync" class="form-card">
         <AncillaryForm Model="_vm" />
+        <DataCollector Record="_record" />
         <FormActions SaveLabel="Update" CancelHref="@($"/patient-dashboard/{_vm.PatientId}")" />
     </EditForm>
     <button class="btn btn-outline-danger mt-2" @onclick="DeleteAsync"><i class="bi bi-trash me-1"></i> Delete</button>
@@ -20,33 +22,31 @@ else
 
 @code {
     [Parameter] public Guid Id { get; set; }
+    private Models.Ancillary? _record;
     private AncillaryFormViewModel? _vm;
+    private Exception? _saveError;
     private bool _loading = true;
 
     protected override async Task OnInitializedAsync()
     {
         var e = await Api.GetAncillaryAsync(Id);
-        _vm = e is null ? null : new AncillaryFormViewModel
-        {
-            Id = e.Id, PatientId = e.PatientId,
-            ServicesText = ListTextHelper.ToMultiline(e.Services),
-            PregnancyStatus = e.PregnancyStatus
-        };
+        _record = e;
+        _vm = e is null ? null : AncillaryFormViewModel.From(e);
         _loading = false;
     }
 
     private async Task SaveAsync()
     {
         if (_vm is null) return;
-        var entity = new Ancillary
+        var entity = _vm.ToRecord(Id);
+        _saveError = null;
+        try
         {
-            Id = Id, PatientId = _vm.PatientId,
-            Services = ListTextHelper.FromMultiline(_vm.ServicesText),
-            PregnancyStatus = _vm.PregnancyStatus
-        };
-        await Api.UpdateAncillaryAsync(Id, entity);
-        Notifications.ShowSuccess("Ancillary service updated.");
-        Nav.NavigateTo($"/patient-dashboard/{_vm.PatientId}");
+            await Api.UpdateAncillaryAsync(Id, entity);
+            Notifications.ShowSuccess("Ancillary service updated.");
+            Nav.NavigateTo($"/patient-dashboard/{_vm.PatientId}");
+        }
+        catch (InvalidOperationException ex) { _saveError = ex; }
     }
 
     private async Task DeleteAsync()

@@ -16,6 +16,7 @@ else
     }
     <EditForm Model="_vm" OnValidSubmit="SaveAsync" class="form-card">
         <ConsultationForm Model="_vm" />
+        <DataCollector />
         <FormActions SaveLabel="Save consultation"
                      SaveIcon="bi-clipboard2-check"
                      CancelHref="@($"/patient-dashboard/{PatientId}")"
@@ -43,6 +44,7 @@ else
     private bool _saving;
     private bool _showReferral;
     private Guid? _savedId;
+    private bool _netAlreadyGiven;
 
     protected override async Task OnInitializedAsync()
     {
@@ -84,14 +86,17 @@ else
         var entity = Map(_vm);
         entity.Id = Guid.NewGuid();
         entity.Referred = false;
-        await Api.CreateConsultationAsync(entity);
+        var saved = await Api.CreateConsultationAsync(entity);
+        _netAlreadyGiven = saved.ItnDispense == true && !_vm.ItnDispense;
         _savedId = entity.Id;
     }
 
     private string BuildSaveMessage()
     {
         var parts = new List<string> { "Consultation saved." };
-        if (_vm.ItnOrder) parts.Add("ITN added to pharmacy queue.");
+        if (_vm.Prescribed is { Count: > 0 }) parts.Add("Medicines sent to the pharmacy.");
+        if (_netAlreadyGiven) parts.Add("The net was already given at Ancillary.");
+        else if (_vm.ItnOrder) parts.Add("ITN added to pharmacy queue.");
         if (_vm.ItnDispense) parts.Add("ITN marked dispensed.");
         return string.Join(" ", parts);
     }
@@ -108,6 +113,7 @@ else
         ItnOrder = vm.ItnOrder,
         ItnDispense = vm.ItnDispense,
         OthersDiagnosis = ListTextHelper.FromMultiline(vm.OthersDiagnosisText),
-        OthersTreatment = ListTextHelper.FromMultiline(vm.OthersTreatmentText)
+        OthersTreatment = ListTextHelper.FromMultiline(vm.OthersTreatmentText),
+        Prescriptions = vm.ToPrescriptions()
     };
 }

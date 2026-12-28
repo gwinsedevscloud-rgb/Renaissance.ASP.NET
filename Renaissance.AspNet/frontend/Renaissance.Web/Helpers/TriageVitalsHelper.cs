@@ -1,50 +1,32 @@
+using Renaissance.Application.Common;
+
 namespace Renaissance.Web.Helpers;
 
 /// <summary>
-/// Adult BMI helpers using WHO cut-offs (standard for Nigerian hospital triage).
-/// Underweight &lt;18.5 | Normal 18.5–24.9 | Overweight 25–29.9 | Obese ≥30
+/// BMI and blood pressure display for triage. The categories and ranges come from
+/// <see cref="Renaissance.Application.Common.ClinicalRanges"/>: Underweight &lt;18.5 | Normal 18.5–24.9 |
+/// Overweight 25–29.9 | Obese 30–39.9 | Morbidly obese ≥40. Blood pressure: Low &lt;90/50 | Normal | High &gt;140/90.
 /// </summary>
 public static class TriageVitalsHelper
 {
     public const double BmiGaugeMin = 15d;
-    public const double BmiGaugeMax = 40d;
+    public const double BmiGaugeMax = 45d;
 
-    public static double? CalculateBmi(double? weightKg, double? heightCm)
+    public static double? CalculateBmi(double? weightKg, double? heightCm) => ClinicalRanges.Bmi(weightKg, heightCm);
+
+    public static string BmiCategory(ClinicalCategory? category) => category?.Label ?? "—";
+
+    public static string BmiRangeLabel(ClinicalCategory? category) =>
+        category is null ? string.Empty : $"BMI {category.RangeText.Replace("Less than", "&lt;").Replace(" or more", "+")}";
+
+    public static string BmiCssClass(ClinicalCategory? category) => category?.Label switch
     {
-        if (weightKg is null or <= 0 || heightCm is null or <= 0)
-        {
-            return null;
-        }
-
-        var heightM = heightCm.Value / 100d;
-        return Math.Round(weightKg.Value / (heightM * heightM), 1);
-    }
-
-    public static string BmiCategory(double? bmi) => bmi switch
-    {
-        null => "—",
-        < 18.5 => "Underweight",
-        < 25 => "Normal weight",
-        < 30 => "Overweight",
-        _ => "Obese"
-    };
-
-    public static string BmiRangeLabel(double? bmi) => bmi switch
-    {
-        null => string.Empty,
-        < 18.5 => "BMI &lt; 18.5",
-        < 25 => "BMI 18.5 – 24.9",
-        < 30 => "BMI 25.0 – 29.9",
-        _ => "BMI ≥ 30.0"
-    };
-
-    public static string BmiCssClass(double? bmi) => bmi switch
-    {
-        null => "bmi-empty",
-        < 18.5 => "bmi-underweight",
-        < 25 => "bmi-normal",
-        < 30 => "bmi-overweight",
-        _ => "bmi-obese"
+        "Underweight" => "bmi-underweight",
+        "Normal" => "bmi-normal",
+        "Overweight" => "bmi-overweight",
+        "Obese" => "bmi-obese",
+        "Morbidly obese" => "bmi-morbid",
+        _ => "bmi-empty"
     };
 
     /// <summary>Maps BMI to a top-semicircle angle (180° = left / 15, 0° = right / 40).</summary>
@@ -54,13 +36,12 @@ public static class TriageVitalsHelper
         return 180d - ((value - BmiGaugeMin) / (BmiGaugeMax - BmiGaugeMin)) * 180d;
     }
 
-    public static string BpCssClass(int? systolic, int? diastolic)
-    {
-        if (systolic is null || diastolic is null) return "is-empty";
-        if (systolic >= 140 || diastolic >= 90) return "is-high";
-        if (systolic >= 120 || diastolic >= 80) return "is-elevated";
-        return "is-normal";
-    }
+    /// <summary>is-high, is-low, is-normal or is-empty, from the requirement ranges.</summary>
+    public static string BpCssClass(int? systolic, int? diastolic) =>
+        ClinicalRanges.ClassifyBloodPressure(systolic, diastolic)?.CssSuffix ?? "is-empty";
+
+    public static string? BpLabel(int? systolic, int? diastolic) =>
+        ClinicalRanges.ClassifyBloodPressure(systolic, diastolic)?.Label;
 
     public static string TempCssClass(double? temp)
     {

@@ -14,6 +14,8 @@ public interface IApplicationDbContext
     DbSet<Ancillary> Ancillaries { get; }
     DbSet<Optometrist> Optometrists { get; }
     DbSet<Ophthalmologist> Ophthalmologists { get; }
+    DbSet<ServiceRecord> ServiceRecords { get; }
+    DbSet<ProgramDrug> ProgramDrugs { get; }
     DbSet<Referral> Referrals { get; }
     DbSet<ReferralNotificationRead> ReferralNotificationReads { get; }
     DbSet<ClientNumberSequence> ClientNumberSequences { get; }

@@ -29,6 +29,15 @@ public sealed class ModulePolicyProvider : IAuthorizationPolicyProvider
             return Task.FromResult<AuthorizationPolicy?>(policy);
         }
 
+        if (policyName == RequirePatientAccessAttribute.PolicyName)
+        {
+            var policy = new AuthorizationPolicyBuilder()
+                .RequireAuthenticatedUser()
+                .AddRequirements(new ModuleRequirement(RequirePatientAccessAttribute.Modules))
+                .Build();
+            return Task.FromResult<AuthorizationPolicy?>(policy);
+        }
+
         return _fallback.GetPolicyAsync(policyName);
     }
 }

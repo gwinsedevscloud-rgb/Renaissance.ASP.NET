@@ -123,52 +123,60 @@ else
             </div>
 
             <div class="field-module-grid">
-                @if (Auth.HasModule("Triage"))
+                @if (Auth.HasModule("Triage") && Cache.HasStation(FieldAppModule.Triage))
                 {
                     <a class="field-module" href="triage">
                         <span class="field-module-icon"><i class="bi bi-activity"></i></span>
-                        <h3>Triage</h3>
+                        <h3>@Cache.StationName(FieldAppModule.Triage, "Triage")</h3>
                         <p>Vitals and risk flags in the field.</p>
                     </a>
                 }
-                @if (Auth.HasModule("Laboratory"))
+                @if (Auth.HasModule("Laboratory") && Cache.HasStation(FieldAppModule.Laboratory))
                 {
                     <a class="field-module" href="laboratory">
                         <span class="field-module-icon"><i class="bi bi-eyedropper"></i></span>
-                        <h3>Laboratory</h3>
+                        <h3>@Cache.StationName(FieldAppModule.Laboratory, "Laboratory")</h3>
                         <p>Point-of-care tests with cached catalogs.</p>
                     </a>
                 }
-                @if (Auth.HasModule("Consultations"))
+                @if (Auth.HasModule("Consultations") && Cache.HasStation(FieldAppModule.Consultations))
                 {
                     <a class="field-module" href="consultation">
                         <span class="field-module-icon"><i class="bi bi-clipboard2-pulse"></i></span>
-                        <h3>Consultation</h3>
+                        <h3>@Cache.StationName(FieldAppModule.Consultations, "Consultation")</h3>
                         <p>Diagnoses and treatments offline.</p>
                     </a>
                 }
-                @if (Auth.HasModule("Pharmacy"))
+                @if (Auth.HasModule("Pharmacy") && Cache.HasStation(FieldAppModule.Pharmacy))
                 {
                     <a class="field-module" href="pharmacy">
                         <span class="field-module-icon"><i class="bi bi-capsule"></i></span>
-                        <h3>Pharmacy</h3>
+                        <h3>@Cache.StationName(FieldAppModule.Pharmacy, "Pharmacy")</h3>
                         <p>Prescribe and dispense common medicines.</p>
                     </a>
                 }
-                @if (Auth.HasModule("Dental"))
+                @if (Auth.HasModule("Dental") && Cache.HasStation(FieldAppModule.Dental))
                 {
                     <a class="field-module" href="dental">
                         <span class="field-module-icon"><i class="bi bi-emoji-smile"></i></span>
-                        <h3>Dental</h3>
+                        <h3>@Cache.StationName(FieldAppModule.Dental, "Dental")</h3>
                         <p>Dental clinic visits during outreach.</p>
                     </a>
                 }
-                @if (Auth.HasAnyModule("Optometrists", "Ophthalmologists"))
+                @if (Auth.HasAnyModule("Optometrists", "Ophthalmologists") && Cache.HasStation(FieldAppModule.Optometrists, FieldAppModule.Ophthalmologists))
                 {
                     <a class="field-module" href="eye">
                         <span class="field-module-icon"><i class="bi bi-eye"></i></span>
-                        <h3>Optometry</h3>
-                        <p>Eye Check outreach · acuity, diagnosis, treatment.</p>
+                        <h3>@Cache.StationName(FieldAppModule.Optometrists, "Optometry")</h3>
+                        <p>Acuity, diagnosis and treatment.</p>
+                    </a>
+                }
+                @foreach (var form in Cache.Forms.Where(f => Auth.HasModule(f.Module)))
+                {
+                    <a class="field-module" href="service/@form.Slug">
+                        <span class="field-module-icon"><i class="bi @form.Icon"></i></span>
+                        <h3>@form.Title</h3>
+                        <p>@(form.Intro).</p>
                     </a>
                 }
             </div>
@@ -284,7 +292,9 @@ else
         var all = await Queue.GetAllAsync();
         _pending = all.Count(x => StatusIs(x, "pending"));
 
+        // Everything on the tablet waits to sync; progress covers only the chosen programme.
         var program = Cache.Cached?.ActivePrimaryProgram;
+        all = await Queue.GetProgrammeItemsAsync();
         List<QueueItem> outreachItems = all;
 
         // Prefer captures inside the active program window; if that filters everything
@@ -358,6 +368,7 @@ else
         "pharmacy" => "Pharmacy",
         "dental" => "Dental",
         "eye" => "Optometry",
+        "service" => "Other services",
         "secondary" => "Secondary",
         _ => type
     };
@@ -371,6 +382,7 @@ else
         "pharmacy" => "bi-capsule",
         "dental" => "bi-emoji-smile",
         "eye" => "bi-eye",
+        "service" => "bi-clipboard2-check",
         "secondary" => "bi-clipboard-check",
         _ => "bi-journal-text"
     };
@@ -403,6 +415,12 @@ else
             if (!result.Ok && result.Message != ServerReach.Message)
             {
                 Notifications.ShowWarning(result.Message);
+            }
+
+            if (Cache.NeedsChoice)
+            {
+                Nav.NavigateTo("programme");
+                return;
             }
 
             await RefreshCountsAsync();

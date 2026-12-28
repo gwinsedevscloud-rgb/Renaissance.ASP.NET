@@ -1,4 +1,13 @@
 @using Renaissance.Web.ViewModels
+@inject OutreachStateService Outreach
+@inject StockStateService Stock
+
+@if (Outreach.ChoosesProgramme)
+{
+    <FormSection Title="What was given" Subtitle="@ServiceForms.Ancillary.Intro" Icon="bi-box2-heart">
+        <ServiceFormFields Form="ServiceForms.Ancillary" Answers="Model.Given" Notes="_left" />
+    </FormSection>
+}
 
 <FormSection Title="Service Details" Icon="bi-bandaid">
     <div class="row g-3">
@@ -24,4 +33,27 @@
 @code {
     [Parameter, EditorRequired]
     public AncillaryFormViewModel Model { get; set; } = null!;
+
+    private readonly Dictionary<string, string> _left = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Outreach.ChoosesProgramme)
+        {
+            return;
+        }
+
+        await Stock.RefreshAsync();
+        Note(ServiceForms.Condoms, Stock.Levels.FirstOrDefault(i => ServiceForms.IsCondom(i.Name)));
+        Note(ServiceForms.Dewormed, Stock.Levels.FirstOrDefault(i => ServiceForms.IsDewormer(i.Name)));
+        Note(ServiceForms.NetGiven, Stock.Net);
+    }
+
+    private void Note(string key, StockItem? item)
+    {
+        if (item is not null)
+        {
+            _left[key] = item.IsOut ? "Out of stock" : $"{item.QuantityOnHand} left in stock";
+        }
+    }
 }

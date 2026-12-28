@@ -24,6 +24,11 @@ public static class LaboratorySurveillanceHelper
             return false;
         }
 
+        if (value.Contains("+ve", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
         if (IsMalariaTest(testName))
         {
             return ContainsAny(value, "positive", "detected", "seen");
@@ -62,8 +67,8 @@ public static class LaboratorySurveillanceHelper
         return "Other";
     }
 
-    private static bool IsNegativeResult(string value) =>
-        ContainsAny(value, "negative", "non-reactive", "not detected", "within normal", "normal", "nil");
+    public static bool IsNegativeResult(string? value) =>
+        ContainsAny(value, "negative", "non-reactive", "non reactive", "nonreactive", "not reactive", "not detected", "not seen", "-ve", "within normal", "normal", "nil");
 
     private static bool ContainsAny(string? source, params string[] terms)
     {

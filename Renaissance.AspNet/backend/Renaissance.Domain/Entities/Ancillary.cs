@@ -12,4 +12,7 @@ public class Ancillary : AuditEntity
 
     public List<string> Services { get; set; } = new List<string>();
     public string? PregnancyStatus { get; set; }
+    public int? CondomsDispensed { get; set; }
+    public bool? DewormingGiven { get; set; }
+    public bool? NetDispensed { get; set; }
 }

@@ -2,6 +2,7 @@
 
 @rendermode InteractiveServer
 
+@inject OutreachStateService Outreach
 @inject RenaissanceApiClient Api
 @inject IJSRuntime Js
 
@@ -57,6 +58,11 @@
                                              @bind-Value="_outreachScope"
                                              @bind-Value:after="OnOutreachScopeChangedAsync">
                                     <option value="@ExportOutreachScope.All">All records</option>
+                                    @if (Outreach.ChoosesProgramme)
+                                    {
+                                        <option value="@ExportOutreachScope.HealthInMotion">All HIM outreaches</option>
+                                        <option value="@ExportOutreachScope.VisionFirstPlus">All VF+ outreaches</option>
+                                    }
                                     <option value="@ExportOutreachScope.FacilityOnly">Facility only (non-outreach patients)</option>
                                     <option value="@ExportOutreachScope.CareProgram">Specific outreach program</option>
                                 </InputSelect>
@@ -73,7 +79,7 @@
                                         <option value="">Select a program...</option>
                                         @foreach (var program in _outreachPrograms)
                                         {
-                                            <option value="@program.Id">@program.Name (@program.ProgramType — @program.Status)</option>
+                                            <option value="@program.Id">@program.Name (@Outreach.TypeName(program.ProgramType) — @program.Status)</option>
                                         }
                                     </InputSelect>
                                 </div>
@@ -382,6 +388,9 @@
         ExportRecordModule.Ophthalmologists => "bi-eye-fill",
         ExportRecordModule.Referrals => "bi-arrow-left-right",
         ExportRecordModule.SecondaryOutreach => "bi-megaphone",
+        ExportRecordModule.CancerCare => "bi-clipboard2-heart",
+        ExportRecordModule.PostEyeSurgery => "bi-bandaid",
+        ExportRecordModule.Ecg => "bi-heart-pulse",
         _ => "bi-grid"
     };
 }

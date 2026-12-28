@@ -4,6 +4,7 @@
 @inject AuthSessionService Auth
 @inject NavigationManager Nav
 @inject FieldQueueService Queue
+@inject OutreachCacheService Cache
 
 <PageTitle>Local patients - MedReach Field</PageTitle>
 
@@ -142,6 +143,10 @@
                     @if (Auth.HasAnyModule("Optometrists", "Ophthalmologists"))
                     {
                         <a class="field-btn field-btn-ghost" href="eye"><i class="bi bi-eye" aria-hidden="true"></i> Optometry</a>
+                    }
+                    @foreach (var form in Cache.Forms.Where(f => Auth.HasModule(f.Module)))
+                    {
+                        <a class="field-btn field-btn-ghost" href="service/@form.Slug"><i class="bi @form.Icon" aria-hidden="true"></i> @form.Title</a>
                     }
                 </div>
             </section>
@@ -291,6 +296,7 @@
         Add("Religion", d.Religion);
         Add("Occupation", d.Occupation);
         Add("Education", d.Education);
+        Add("Average monthly income", d.MonthlyIncome is { } income ? $"₦{income:N0}" : null);
         // Stretch an unpaired half-width fact so the two-column grid never leaves a hole.
         if (facts.Count % 2 == 1)
         {
@@ -342,6 +348,7 @@
         "pharmacy" => "cyan",
         "dental" => "amber",
         "eye" => "blue",
+        "service" => "orange",
         "secondary" => "orange",
         _ => "slate"
     };
@@ -387,6 +394,7 @@
         "pharmacy" => "bi-capsule",
         "dental" => "bi-emoji-smile",
         "eye" => "bi-eye",
+        "service" => "bi-clipboard2-check",
         "secondary" => "bi-clipboard-check",
         _ => "bi-journal-text"
     };
@@ -399,6 +407,7 @@
         "pharmacy" => "Pharmacy",
         "dental" => "Dental",
         "eye" => "Optometry",
+        "service" => "Service point",
         "secondary" => "Secondary",
         _ => string.IsNullOrWhiteSpace(type) ? "Record" : type
     };

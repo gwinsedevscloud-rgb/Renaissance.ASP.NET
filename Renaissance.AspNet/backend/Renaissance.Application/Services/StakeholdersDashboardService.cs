@@ -1,7 +1,9 @@
 using Microsoft.EntityFrameworkCore;
+using Renaissance.Application.Common;
 using Renaissance.Application.Common.Interfaces;
 using Renaissance.Application.DTOs;
 using Renaissance.Application.Helpers;
+using Renaissance.Domain.Entities;
 using Renaissance.Domain.Enums;
 
 namespace Renaissance.Application.Services;
@@ -13,10 +15,171 @@ public class StakeholdersDashboardService : IStakeholdersDashboardService
     private const int ForecastBasisDays = 14;
 
     private readonly IApplicationDbContext _db;
+    private readonly ITenantContext _tenant;
 
-    public StakeholdersDashboardService(IApplicationDbContext db)
+    public StakeholdersDashboardService(IApplicationDbContext db, ITenantContext tenant)
     {
         _db = db;
+        _tenant = tenant;
+    }
+
+    /// <summary>The outreaches the figures are limited to; null counts everything.</summary>
+    private List<Guid>? _programIds;
+
+    private IQueryable<Patient> Patients => _programIds is { } ids
+        ? _db.Patients.Where(p => p.CareProgramId != null && ids.Contains(p.CareProgramId.Value))
+        : _db.Patients;
+
+    private IQueryable<Triage> Triages => InScope(_db.Triages);
+    private IQueryable<Consultation> Consultations => InScope(_db.Consultations);
+    private IQueryable<PharmacyPrescription> PharmacyPrescriptions => InScope(_db.PharmacyPrescriptions);
+    private IQueryable<Laboratory> Laboratories => InScope(_db.Laboratories);
+    private IQueryable<DentalConsultation> DentalConsultations => InScope(_db.DentalConsultations);
+    private IQueryable<Ancillary> Ancillaries => InScope(_db.Ancillaries);
+    private IQueryable<Optometrist> Optometrists => InScope(_db.Optometrists);
+    private IQueryable<ServiceRecord> ServiceRecords => InScope(_db.ServiceRecords);
+    private IQueryable<Ophthalmologist> Ophthalmologists => InScope(_db.Ophthalmologists);
+
+    private IQueryable<T> InScope<T>(IQueryable<T> records) where T : AuditEntity
+        => _programIds is null
+            ? records
+            : records.Where(e => Patients.Any(p => p.Id == EF.Property<Guid>(e, "PatientId")));
+
+    public async Task<ConsolidatedReportDto?> GetConsolidatedAsync(
+        CareProgramType? programType,
+        string? location,
+        CancellationToken cancellationToken = default)
+    {
+        if (_tenant.TenantId != Tenant.DefaultTenantId)
+        {
+            return null;
+        }
+
+        var programs = await _db.CarePrograms.AsNoTracking()
+            .Where(p => p.ProgramType != CareProgramType.Secondary || p.LinkedClinicalModule == null)
+            .Select(p => new ReportOutreach(p.Id, p.Name, p.ProgramType, p.Status, p.TargetCommunity, p.StartDate, p.EndDate, p.Archived))
+            .ToListAsync(cancellationToken);
+
+        var monthStart = new DateTime(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+        var patients = await _db.Patients.AsNoTracking()
+            .Where(p => !p.Archived)
+            .GroupBy(p => p.CareProgramId)
+            .Select(g => new { g.Key, Total = g.Count(), ThisMonth = g.Count(p => p.CreatedDate >= monthStart) })
+            .ToListAsync(cancellationToken);
+        var visits = await CountVisitsByProgramAsync(cancellationToken);
+        var activity = await _db.SecondaryOutreachRegistrations.AsNoTracking()
+            .Where(r => !r.Archived)
+            .GroupBy(r => r.CareProgramId)
+            .Select(g => new { g.Key, Total = g.Count() })
+            .ToDictionaryAsync(g => g.Key, g => g.Total, cancellationToken);
+
+        // A deleted outreach still counts while it has patients, so the locations always add up to the total.
+        var seen = patients.Where(p => p.Key != null).Select(p => p.Key!.Value).Concat(activity.Keys).ToHashSet();
+        programs = programs.Where(p => !p.Archived || seen.Contains(p.Id)).ToList();
+        var main = programs.Where(p => p.Type != CareProgramType.Secondary).ToList();
+
+        LocationSummaryDto Row(string? name, bool outsideOutreach, IReadOnlyCollection<ReportOutreach> group)
+        {
+            var him = group.Where(p => p.Type == CareProgramType.Primary).Select(p => p.Id).ToHashSet();
+            var vf = group.Where(p => p.Type == CareProgramType.VisionFirstPlus).Select(p => p.Id).ToHashSet();
+            bool In(Guid? id) => outsideOutreach ? id is null : id is { } g && (him.Contains(g) || vf.Contains(g));
+            return new LocationSummaryDto
+            {
+                Location = name,
+                OutsideOutreach = outsideOutreach,
+                Outreaches = him.Count + vf.Count,
+                HimPatients = patients.Where(p => p.Key is { } g && him.Contains(g)).Sum(p => p.Total),
+                VisionFirstPatients = patients.Where(p => p.Key is { } g && vf.Contains(g)).Sum(p => p.Total),
+                Patients = patients.Where(p => In(p.Key)).Sum(p => p.Total),
+                PatientsThisMonth = patients.Where(p => In(p.Key)).Sum(p => p.ThisMonth),
+                Visits = visits.Where(v => In(v.ProgramId)).Sum(v => v.Count),
+                ActivityRegistrations = group.Sum(p => activity.GetValueOrDefault(p.Id))
+            };
+        }
+
+        // Spelling differences in capitals or spaces are the same place, shown as it was last written.
+        var placeNames = programs.Where(p => p.LocationKey != null)
+            .GroupBy(p => p.LocationKey!)
+            .ToDictionary(g => g.Key, g => ReportOutreach.Tidy(g.OrderByDescending(p => p.StartDate).First().Location!));
+        var rows = programs
+            .GroupBy(p => p.LocationKey)
+            .Select(g => Row(g.Key is null ? null : placeNames[g.Key], false, g.ToList()))
+            .Where(r => r.Outreaches > 0 || r.ActivityRegistrations > 0)
+            .OrderByDescending(r => r.Patients)
+            .ThenBy(r => r.Location)
+            .ToList();
+        var outside = Row(null, true, []);
+        if (outside.Patients > 0 || outside.Visits > 0)
+        {
+            rows.Add(outside);
+        }
+
+        var key = ReportOutreach.KeyOf(location);
+        _programIds = programType is null && key is null
+            ? null
+            : main.Where(p => (programType is null || p.Type == programType) && (key is null || p.LocationKey == key))
+                .Select(p => p.Id)
+                .ToList();
+
+        return new ConsolidatedReportDto
+        {
+            Overview = await GetAsync(cancellationToken),
+            Locations = rows,
+            Outreaches = main
+                .OrderBy(p => p.Status == CareProgramStatus.Active ? 0 : 1)
+                .ThenByDescending(p => p.StartDate)
+                .Select(p => new ReportOutreachDto
+                {
+                    Id = p.Id,
+                    Name = p.Name,
+                    ProgramType = p.Type,
+                    Status = p.Status,
+                    Location = p.LocationKey is { } place ? placeNames[place] : null,
+                    StartDate = p.StartDate,
+                    EndDate = p.EndDate
+                })
+                .ToList()
+        };
+    }
+
+    private async Task<List<(Guid? ProgramId, int Count)>> CountVisitsByProgramAsync(CancellationToken ct)
+    {
+        var result = new List<(Guid?, int)>();
+
+        async Task AddAsync<T>(IQueryable<T> records) where T : AuditEntity
+        {
+            var counts = await records.AsNoTracking()
+                .Join(_db.Patients, e => EF.Property<Guid>(e, "PatientId"), p => p.Id, (e, p) => p.CareProgramId)
+                .GroupBy(id => id)
+                .Select(g => new { g.Key, Count = g.Count() })
+                .ToListAsync(ct);
+            result.AddRange(counts.Select(c => (c.Key, c.Count)));
+        }
+
+        // The same records as the dashboard's encounter total.
+        await AddAsync(_db.Triages.Where(e => !e.Archived));
+        await AddAsync(_db.Consultations.Where(e => !e.Archived));
+        await AddAsync(_db.PharmacyPrescriptions.Where(e => !e.Archived));
+        await AddAsync(_db.Laboratories.Where(e => !e.Archived));
+        await AddAsync(_db.DentalConsultations);
+        await AddAsync(_db.Ancillaries);
+        await AddAsync(_db.Optometrists.Where(e => !e.Archived));
+        await AddAsync(_db.Ophthalmologists.Where(e => !e.Archived));
+        await AddAsync(_db.ServiceRecords.Where(e => !e.Archived));
+        return result;
+    }
+
+    private sealed record ReportOutreach(
+        Guid Id, string Name, CareProgramType Type, CareProgramStatus Status, string? Location, DateTime StartDate, DateTime EndDate, bool Archived)
+    {
+        public string? LocationKey => KeyOf(Location);
+
+        public static string? KeyOf(string? location) => string.IsNullOrWhiteSpace(location)
+            ? null
+            : Tidy(location).ToUpperInvariant();
+
+        public static string Tidy(string location)
+            => string.Join(' ', location.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
     }
 
     public async Task<StakeholdersDashboardDto> GetAsync(CancellationToken cancellationToken = default)
@@ -27,10 +190,10 @@ public class StakeholdersDashboardService : IStakeholdersDashboardService
         var lastMonthStart = monthStart.AddMonths(-1);
         var trendStart = now.Date.AddDays(-(TrendDays - 1));
 
-        var totalClients = await _db.Patients.AsNoTracking().CountAsync(p => !p.Archived, cancellationToken);
-        var newClientsThisMonth = await _db.Patients.AsNoTracking()
+        var totalClients = await Patients.AsNoTracking().CountAsync(p => !p.Archived, cancellationToken);
+        var newClientsThisMonth = await Patients.AsNoTracking()
             .CountAsync(p => !p.Archived && p.CreatedDate >= monthStart, cancellationToken);
-        var newClientsLastMonth = await _db.Patients.AsNoTracking()
+        var newClientsLastMonth = await Patients.AsNoTracking()
             .CountAsync(p => !p.Archived && p.CreatedDate >= lastMonthStart && p.CreatedDate < monthStart, cancellationToken);
 
         var moduleCounts = await GetModuleCountsAsync(monthStart, lastMonthStart, cancellationToken);
@@ -38,11 +201,11 @@ public class StakeholdersDashboardService : IStakeholdersDashboardService
         var encountersThisMonth = moduleCounts.Sum(m => m.ThisMonth);
         var encountersLastMonth = moduleCounts.Sum(m => m.LastMonth);
 
-        var pendingPharmacy = await _db.PharmacyPrescriptions.AsNoTracking()
+        var pendingPharmacy = await PharmacyPrescriptions.AsNoTracking()
             .CountAsync(p => !p.Archived && p.Status == DispensationStatus.PENDING, cancellationToken);
-        var dispensedPharmacy = await _db.PharmacyPrescriptions.AsNoTracking()
+        var dispensedPharmacy = await PharmacyPrescriptions.AsNoTracking()
             .CountAsync(p => !p.Archived && p.Status == DispensationStatus.DISPENSED, cancellationToken);
-        var totalPharmacy = pendingPharmacy + dispensedPharmacy + await _db.PharmacyPrescriptions.AsNoTracking()
+        var totalPharmacy = pendingPharmacy + dispensedPharmacy + await PharmacyPrescriptions.AsNoTracking()
             .CountAsync(p => !p.Archived && p.Status == DispensationStatus.DECLINED, cancellationToken);
 
         var clientTrend = await GetDailyPatientCountsAsync(trendStart, cancellationToken);
@@ -51,20 +214,20 @@ public class StakeholdersDashboardService : IStakeholdersDashboardService
         var activityForecast = BuildForecast(activityTrend, today, ForecastDays);
         var clientForecast = BuildForecast(clientTrend, today, ForecastDays);
 
-        var sexDistribution = await _db.Patients.AsNoTracking()
+        var sexDistribution = await Patients.AsNoTracking()
             .Where(p => !p.Archived && p.Sex != null && p.Sex != "")
             .GroupBy(p => p.Sex!)
             .Select(g => new { Label = g.Key, Count = g.Count() })
             .ToListAsync(cancellationToken);
 
-        var ageGroups = await _db.Patients.AsNoTracking()
+        var ageGroups = await Patients.AsNoTracking()
             .Where(p => !p.Archived)
             .Select(p => p.AgeUnit == "Years" ? p.Age :
                 p.AgeUnit == "Months" ? p.Age / 12 :
                 p.Age / 365)
             .ToListAsync(cancellationToken);
 
-        var pharmacyBreakdown = await _db.PharmacyPrescriptions.AsNoTracking()
+        var pharmacyBreakdown = await PharmacyPrescriptions.AsNoTracking()
             .Where(p => !p.Archived)
             .GroupBy(p => p.Status)
             .Select(g => new { Status = g.Key, Count = g.Count() })
@@ -141,10 +304,10 @@ public class StakeholdersDashboardService : IStakeholdersDashboardService
 
     private async Task<LabSurveillanceSummaryDto> BuildLabSurveillanceAsync(CancellationToken ct)
     {
-        var labs = await _db.Laboratories.AsNoTracking()
+        var labs = await Laboratories.AsNoTracking()
             .Where(l => !l.Archived)
             .Join(
-                _db.Patients.AsNoTracking().Where(p => !p.Archived),
+                Patients.AsNoTracking().Where(p => !p.Archived),
                 lab => lab.PatientId,
                 patient => patient.Id,
                 (lab, patient) => new
@@ -216,11 +379,11 @@ public class StakeholdersDashboardService : IStakeholdersDashboardService
 
     private async Task<PregnancySurveillanceSummaryDto> BuildPregnancySurveillanceAsync(CancellationToken ct)
     {
-        var pregnancyRecords = await _db.Ancillaries.AsNoTracking()
+        var pregnancyRecords = await Ancillaries.AsNoTracking()
             .Where(a => !a.Archived && a.PregnancyStatus != null && a.PregnancyStatus != "")
             .Where(a => a.PregnancyStatus!.ToLower().Contains("pregnan"))
             .Join(
-                _db.Patients.AsNoTracking().Where(p => !p.Archived),
+                Patients.AsNoTracking().Where(p => !p.Archived),
                 ancillary => ancillary.PatientId,
                 patient => patient.Id,
                 (ancillary, patient) => new
@@ -233,7 +396,7 @@ public class StakeholdersDashboardService : IStakeholdersDashboardService
             .ToListAsync(ct);
 
         var patientIds = pregnancyRecords.Select(p => p.PatientId).Distinct().ToList();
-        var labs = await _db.Laboratories.AsNoTracking()
+        var labs = await Laboratories.AsNoTracking()
             .Where(l => !l.Archived && patientIds.Contains(l.PatientId))
             .Select(l => new
             {
@@ -281,15 +444,24 @@ public class StakeholdersDashboardService : IStakeholdersDashboardService
     {
         var modules = new (string Name, string Icon, Func<Task<(int Total, int ThisMonth, int LastMonth)>> Query)[]
         {
-            ("Triage", "bi-heart-pulse", () => CountModuleAsync(_db.Triages, monthStart, lastMonthStart, ct)),
-            ("Consultations", "bi-clipboard2-pulse", () => CountModuleAsync(_db.Consultations, monthStart, lastMonthStart, ct)),
-            ("Pharmacy", "bi-capsule", () => CountModuleAsync(_db.PharmacyPrescriptions, monthStart, lastMonthStart, ct)),
-            ("Laboratory", "bi-droplet", () => CountModuleAsync(_db.Laboratories, monthStart, lastMonthStart, ct)),
-            ("Dental", "bi-emoji-smile", () => CountModuleAsync(_db.DentalConsultations, monthStart, lastMonthStart, ct, includeArchived: true)),
-            ("Ancillary", "bi-plus-circle", () => CountModuleAsync(_db.Ancillaries, monthStart, lastMonthStart, ct, includeArchived: true)),
-            ("Optometrist", "bi-eye", () => CountModuleAsync(_db.Optometrists, monthStart, lastMonthStart, ct)),
-            ("Ophthalmologist", "bi-eye-fill", () => CountModuleAsync(_db.Ophthalmologists, monthStart, lastMonthStart, ct))
+            ("Triage", "bi-heart-pulse", () => CountModuleAsync(Triages, monthStart, lastMonthStart, ct)),
+            ("Consultations", "bi-clipboard2-pulse", () => CountModuleAsync(Consultations, monthStart, lastMonthStart, ct)),
+            ("Pharmacy", "bi-capsule", () => CountModuleAsync(PharmacyPrescriptions, monthStart, lastMonthStart, ct)),
+            ("Laboratory", "bi-droplet", () => CountModuleAsync(Laboratories, monthStart, lastMonthStart, ct)),
+            ("Dental", "bi-emoji-smile", () => CountModuleAsync(DentalConsultations, monthStart, lastMonthStart, ct, includeArchived: true)),
+            ("Ancillary", "bi-plus-circle", () => CountModuleAsync(Ancillaries, monthStart, lastMonthStart, ct, includeArchived: true)),
+            ("Optometrist", "bi-eye", () => CountModuleAsync(Optometrists, monthStart, lastMonthStart, ct)),
+            ("Ophthalmologist", "bi-eye-fill", () => CountModuleAsync(Ophthalmologists, monthStart, lastMonthStart, ct))
         };
+        if (_tenant.TenantId == Tenant.DefaultTenantId)
+        {
+            modules = [.. modules, .. ServiceForms.All.Select(form => (form.Title, form.Icon,
+                (Func<Task<(int Total, int ThisMonth, int LastMonth)>>)(() =>
+                {
+                    var module = Enum.Parse<AppModule>(form.Module);
+                    return CountModuleAsync(ServiceRecords.Where(r => r.Module == module), monthStart, lastMonthStart, ct);
+                })))];
+        }
 
         var results = new List<ModuleMetricDto>();
         foreach (var (name, icon, query) in modules)
@@ -319,7 +491,7 @@ public class StakeholdersDashboardService : IStakeholdersDashboardService
         DateTime monthStart,
         DateTime lastMonthStart,
         CancellationToken ct,
-        bool includeArchived = false) where T : Domain.Entities.AuditEntity
+        bool includeArchived = false) where T : AuditEntity
     {
         if (!includeArchived)
         {
@@ -335,7 +507,7 @@ public class StakeholdersDashboardService : IStakeholdersDashboardService
 
     private async Task<List<DailyCountDto>> GetDailyPatientCountsAsync(DateTime start, CancellationToken ct)
     {
-        var raw = await _db.Patients.AsNoTracking()
+        var raw = await Patients.AsNoTracking()
             .Where(p => !p.Archived && p.CreatedDate >= start)
             .GroupBy(p => p.CreatedDate!.Value.Date)
             .Select(g => new DailyCountDto
@@ -352,15 +524,16 @@ public class StakeholdersDashboardService : IStakeholdersDashboardService
     {
         var dates = new Dictionary<DateOnly, int>();
 
-        await AccumulateDailyAsync(_db.Triages.Where(t => !t.Archived), start, dates, ct);
-        await AccumulateDailyAsync(_db.Consultations.Where(c => !c.Archived), start, dates, ct);
-        await AccumulateDailyAsync(_db.PharmacyPrescriptions.Where(p => !p.Archived), start, dates, ct);
-        await AccumulateDailyAsync(_db.Laboratories.Where(l => !l.Archived), start, dates, ct);
-        await AccumulateDailyAsync(_db.DentalConsultations, start, dates, ct);
-        await AccumulateDailyAsync(_db.Ancillaries, start, dates, ct);
-        await AccumulateDailyAsync(_db.Optometrists.Where(o => !o.Archived), start, dates, ct);
-        await AccumulateDailyAsync(_db.Ophthalmologists.Where(o => !o.Archived), start, dates, ct);
-        await AccumulateDailyAsync(_db.Patients.Where(p => !p.Archived), start, dates, ct);
+        await AccumulateDailyAsync(Triages.Where(t => !t.Archived), start, dates, ct);
+        await AccumulateDailyAsync(Consultations.Where(c => !c.Archived), start, dates, ct);
+        await AccumulateDailyAsync(PharmacyPrescriptions.Where(p => !p.Archived), start, dates, ct);
+        await AccumulateDailyAsync(Laboratories.Where(l => !l.Archived), start, dates, ct);
+        await AccumulateDailyAsync(DentalConsultations, start, dates, ct);
+        await AccumulateDailyAsync(Ancillaries, start, dates, ct);
+        await AccumulateDailyAsync(Optometrists.Where(o => !o.Archived), start, dates, ct);
+        await AccumulateDailyAsync(Ophthalmologists.Where(o => !o.Archived), start, dates, ct);
+        await AccumulateDailyAsync(ServiceRecords.Where(r => !r.Archived), start, dates, ct);
+        await AccumulateDailyAsync(Patients.Where(p => !p.Archived), start, dates, ct);
 
         var startDate = DateOnly.FromDateTime(start);
         var endDate = DateOnly.FromDateTime(DateTime.UtcNow.Date);
@@ -378,7 +551,7 @@ public class StakeholdersDashboardService : IStakeholdersDashboardService
         IQueryable<T> query,
         DateTime start,
         Dictionary<DateOnly, int> dates,
-        CancellationToken ct) where T : Domain.Entities.AuditEntity
+        CancellationToken ct) where T : AuditEntity
     {
         var daily = await query
             .Where(e => e.CreatedDate >= start)

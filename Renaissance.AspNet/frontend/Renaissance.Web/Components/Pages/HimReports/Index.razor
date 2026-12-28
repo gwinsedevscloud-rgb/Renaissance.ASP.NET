@@ -1,0 +1,391 @@
+@page "/him-report"
+@rendermode InteractiveServer
+@inject RenaissanceApiClient Api
+@inject AuthStateService Auth
+@inject OutreachStateService Outreach
+@inject IJSRuntime Js
+
+<PageTitle>HIM report - MedReach</PageTitle>
+
+@if (!Outreach.ChoosesProgramme)
+{
+    <div class="empty-state">This report is not used by your organization.</div>
+    return;
+}
+
+<div class="him-report">
+    <PageHeader Title="Health-in-Motion report"
+                Subtitle="@Scope"
+                Icon="bi-file-earmark-bar-graph"
+                IconBgClass="feature-icon-teal">
+        <Actions>
+            <button type="button" class="btn btn-outline-secondary" disabled="@(_report is null)" @onclick="PrintAsync">
+                <i class="bi bi-printer me-1" aria-hidden="true"></i>Print
+            </button>
+            @if (Auth.HasModule(AppModule.Administration))
+            {
+                <button type="button" class="btn btn-primary" disabled="@(_downloading || _report is null)" @onclick="DownloadAsync">
+                    <i class="bi bi-file-earmark-spreadsheet me-1" aria-hidden="true"></i>@(_downloading ? "Preparing…" : "Download data (Excel)")
+                </button>
+            }
+        </Actions>
+    </PageHeader>
+
+    <div class="him-filters" role="group" aria-label="Report filters">
+        <div class="him-filter-wide">
+            <label class="form-label" for="himOutreach">Outreach</label>
+            <select id="himOutreach" class="form-select" @bind="_outreachId" @bind:after="LoadAsync">
+                <option value="">All HIM outreaches</option>
+                @foreach (var outreach in _outreaches)
+                {
+                    <option value="@outreach.Id">@outreach.Name@(string.IsNullOrWhiteSpace(outreach.Location) ? "" : $" ({outreach.Location})")</option>
+                }
+            </select>
+        </div>
+        <div>
+            <label class="form-label" for="himFrom">From</label>
+            <input id="himFrom" type="date" class="form-control" @bind="_from" @bind:after="LoadAsync" />
+        </div>
+        <div>
+            <label class="form-label" for="himTo">To</label>
+            <input id="himTo" type="date" class="form-control" @bind="_to" @bind:after="LoadAsync" />
+        </div>
+        <div class="him-filter-buttons">
+            <button type="button" class="btn btn-outline-secondary" @onclick="() => SetDatesAsync(NigeriaTime.Today)">Today</button>
+            <button type="button" class="btn btn-outline-secondary" @onclick="() => SetDatesAsync(null)">All time</button>
+            <button type="button" class="btn btn-outline-secondary" disabled="@_loading" @onclick="LoadAsync">
+                <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Refresh
+            </button>
+        </div>
+    </div>
+
+    @if (_error is not null)
+    {
+        <div class="alert alert-danger" role="alert">@_error</div>
+    }
+
+    @if (_report is null)
+    {
+        @if (_loading)
+        {
+            <LoadingState />
+        }
+    }
+    else
+    {
+        var r = _report;
+        <div class="kpi-grid him-kpis">
+            @Kpi("bi-people-fill", r.PeopleReached, "People reached", "Registered or attended to")
+            @Kpi("bi-person-plus-fill", r.Registered, "Registered", null)
+            @Kpi("bi-clipboard2-check-fill", r.Attended, "Received a service", null)
+            @Kpi("bi-journal-text", r.ServiceRecords, "Service records", null)
+            @Kpi("bi-capsule", r.Pharmacy.Given, "Medicines given", null)
+            @Kpi("bi-arrow-left-right", r.Referred, "Referred", null)
+        </div>
+
+        <h2 class="him-heading">Registration</h2>
+        <div class="him-grid">
+            <div class="section-card him-card him-wide">
+                <h3 class="him-card-title">Registrations per day</h3>
+                @if (r.RegistrationsByDay.Count == 0)
+                {
+                    <p class="so-empty mb-0">Nobody was registered in this period.</p>
+                }
+                else
+                {
+                    var days = r.RegistrationsByDay.TakeLast(MaxDays).ToList();
+                    var most = days.Max(d => d.Count);
+                    @if (r.RegistrationsByDay.Count > MaxDays)
+                    {
+                        <p class="him-note">The last @MaxDays days that had registrations</p>
+                    }
+                    <div class="so-trend">
+                        @foreach (var day in days)
+                        {
+                            <div class="so-trend-col" title="@day.Date.ToString("d MMM yyyy"): @day.Count">
+                                <span class="him-day-count">@day.Count</span>
+                                <div class="so-trend-bar-wrap">
+                                    <span class="so-trend-bar" style="--bar-h: @(Math.Max(4, 100 * day.Count / most))%"></span>
+                                </div>
+                                <span class="so-trend-label">@day.Date.ToString("d MMM")</span>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+            @AgeTable("Age and gender", r.AgeAndSex, "Male", "Female", "Total")
+            @foreach (var breakdown in r.Registration)
+            {
+                <ReportBreakdownCard Data="breakdown" @key="breakdown.Title" />
+            }
+        </div>
+
+        <h2 class="him-heading">Service utilisation</h2>
+        <div class="section-card him-card">
+            <div class="table-responsive">
+                <table class="table stakeholders-table him-table mb-0">
+                    <thead>
+                        <tr>
+                            <th scope="col">Service point</th>
+                            <th scope="col" class="text-end">People</th>
+                            <th scope="col" class="text-end">% of people reached</th>
+                            <th scope="col" class="text-end">Male</th>
+                            <th scope="col" class="text-end">Female</th>
+                            <th scope="col" class="text-end">Records</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var service in r.Services)
+                        {
+                            <tr>
+                                <th scope="row">@service.Name</th>
+                                <td class="text-end"><strong>@service.Patients.ToString("N0")</strong></td>
+                                <td class="text-end">@service.Percent.ToString("0.#")%</td>
+                                <td class="text-end">@service.Male.ToString("N0")</td>
+                                <td class="text-end">@service.Female.ToString("N0")</td>
+                                <td class="text-end">@service.Records.ToString("N0")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <h2 class="him-heading">Key indicators</h2>
+        <div class="him-grid">
+            @foreach (var breakdown in r.Indicators)
+            {
+                <ReportBreakdownCard Data="breakdown" @key="breakdown.Title" />
+            }
+        </div>
+
+        <h2 class="him-heading">Tests, prevention and pharmacy</h2>
+        <div class="him-grid">
+            <div class="section-card him-card him-wide">
+                <h3 class="him-card-title">Laboratory tests</h3>
+                @if (r.Tests.Count == 0)
+                {
+                    <p class="so-empty mb-0">No tests recorded yet.</p>
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table stakeholders-table him-table mb-0">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Test</th>
+                                    <th scope="col" class="text-end">Tested</th>
+                                    <th scope="col" class="text-end">Positive</th>
+                                    <th scope="col" class="text-end">Negative</th>
+                                    <th scope="col" class="text-end">Other result</th>
+                                    <th scope="col" class="text-end">% positive</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var test in r.Tests)
+                                {
+                                    <tr>
+                                        <th scope="row">@test.Name</th>
+                                        <td class="text-end">@test.Tested.ToString("N0")</td>
+                                        <td class="text-end"><strong>@test.Positive.ToString("N0")</strong></td>
+                                        <td class="text-end">@test.Negative.ToString("N0")</td>
+                                        <td class="text-end">@test.Unclear.ToString("N0")</td>
+                                        <td class="text-end">@(test.Positive + test.Negative == 0 ? "—" : $"{test.PositivePercent:0.#}%")</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
+            </div>
+            @AgeTable("Deworming and nets by age", r.Prevention, "Dewormed", "Nets given", null)
+            <div class="section-card him-card">
+                <h3 class="him-card-title">Pharmacy and condoms</h3>
+                <table class="table stakeholders-table him-table mb-0">
+                    <tbody>
+                        @Line("Medicines prescribed", r.Pharmacy.Prescribed)
+                        @Line("Given", r.Pharmacy.Given)
+                        @Line("Given as a substitute", r.Pharmacy.Substituted)
+                        @Line("Could not be given", r.Pharmacy.NotGiven)
+                        @Line("Still waiting", r.Pharmacy.Waiting)
+                        @Line("Condoms given", r.CondomsGiven)
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <h2 class="him-heading">Diagnoses and treatment</h2>
+        <div class="him-grid">
+            @foreach (var breakdown in r.Conditions)
+            {
+                <ReportBreakdownCard Data="breakdown" @key="breakdown.Title" />
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private const int MaxDays = 14;
+
+    private HimReport? _report;
+    private List<ReportOutreachDto> _outreaches = [];
+    private Guid? _outreachId;
+    private DateTime? _from;
+    private DateTime? _to;
+    private bool _loading;
+    private bool _downloading;
+    private string? _error;
+    private int _request;
+
+    private string Scope
+    {
+        get
+        {
+            var outreach = _outreaches.FirstOrDefault(o => o.Id == _outreachId)?.Name ?? "All HIM outreaches";
+            var period = (_from, _to) switch
+            {
+                (null, null) => "All time",
+                ({ } from, { } to) when from == to => from.ToString("d MMM yyyy"),
+                ({ } from, { } to) => $"{from:d MMM yyyy} to {to:d MMM yyyy}",
+                ({ } from, null) => $"From {from:d MMM yyyy}",
+                (null, { } to) => $"Up to {to:d MMM yyyy}"
+            };
+            var made = _report is null ? null : $" · Generated {NigeriaTime.From(_report.GeneratedAt):d MMM yyyy, h:mm tt}";
+            return $"{outreach} · {period}{made}";
+        }
+    }
+
+    protected override Task OnInitializedAsync()
+        => Outreach.ChoosesProgramme ? LoadAsync() : Task.CompletedTask;
+
+    private Task SetDatesAsync(DateTime? day)
+    {
+        _from = _to = day;
+        return LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        // The figures shown always belong to the last filter chosen.
+        var request = ++_request;
+        _error = null;
+        if (_from > _to)
+        {
+            _report = null;
+            _loading = false;
+            _error = "The From date is after the To date.";
+            return;
+        }
+
+        _loading = true;
+        try
+        {
+            var report = await Api.GetHimReportAsync(_outreachId, _from, _to);
+            if (request == _request)
+            {
+                _report = report;
+                _outreaches = report.Outreaches;
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException)
+        {
+            if (request == _request)
+            {
+                _report = null;
+                _error = "The report could not be loaded. Check the connection and press Refresh.";
+            }
+        }
+        finally
+        {
+            if (request == _request)
+            {
+                _loading = false;
+            }
+        }
+    }
+
+    private async Task PrintAsync() => await Js.InvokeVoidAsync("print");
+
+    private async Task DownloadAsync()
+    {
+        _downloading = true;
+        _error = null;
+        try
+        {
+            var (bytes, fileName) = await Api.DownloadExportAsync(new ExportRecordsRequest
+            {
+                Modules = (await Api.GetExportModulesAsync()).Select(m => m.Module).ToList(),
+                FromDate = _from,
+                ToDate = _to,
+                OutreachScope = _outreachId is null ? ExportOutreachScope.HealthInMotion : ExportOutreachScope.CareProgram,
+                CareProgramId = _outreachId
+            });
+            await Js.InvokeVoidAsync("renaissanceDownloadBytes", fileName, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", bytes);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException or JSException)
+        {
+            _error = "The Excel file could not be downloaded. Please try again.";
+        }
+        finally
+        {
+            _downloading = false;
+        }
+    }
+
+    private static RenderFragment Kpi(string icon, int value, string label, string? sub) => @<div class="kpi-card">
+        <div class="kpi-icon feature-icon-teal"><i class="bi @icon" aria-hidden="true"></i></div>
+        <div class="kpi-value">@value.ToString("N0")</div>
+        <div class="kpi-label">@label</div>
+        @if (sub is not null)
+        {
+            <div class="kpi-sub">@sub</div>
+        }
+    </div>;
+
+    private static RenderFragment Line(string label, int value) => @<tr>
+        <th scope="row">@label</th>
+        <td class="text-end"><strong>@value.ToString("N0")</strong></td>
+    </tr>;
+
+    private static RenderFragment AgeTable(string title, List<ReportAgeRow> rows, string first, string second, string? total) => @<div class="section-card him-card">
+        <h3 class="him-card-title">@title</h3>
+        <table class="table stakeholders-table him-table mb-0">
+            <thead>
+                <tr>
+                    <th scope="col">Age</th>
+                    <th scope="col" class="text-end">@first</th>
+                    <th scope="col" class="text-end">@second</th>
+                    @if (total is not null)
+                    {
+                        <th scope="col" class="text-end">@total</th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in rows)
+                {
+                    <tr>
+                        <th scope="row">@row.AgeGroup</th>
+                        <td class="text-end">@row.First.ToString("N0")</td>
+                        <td class="text-end">@row.Second.ToString("N0")</td>
+                        @if (total is not null)
+                        {
+                            <td class="text-end"><strong>@row.Total.ToString("N0")</strong></td>
+                        }
+                    </tr>
+                }
+            </tbody>
+            <tfoot>
+                <tr>
+                    <th scope="row">Total</th>
+                    <td class="text-end"><strong>@rows.Sum(r => r.First).ToString("N0")</strong></td>
+                    <td class="text-end"><strong>@rows.Sum(r => r.Second).ToString("N0")</strong></td>
+                    @if (total is not null)
+                    {
+                        <td class="text-end"><strong>@rows.Sum(r => r.Total).ToString("N0")</strong></td>
+                    }
+                </tr>
+            </tfoot>
+        </table>
+    </div>;
+}

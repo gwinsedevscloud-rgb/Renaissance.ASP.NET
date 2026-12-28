@@ -162,6 +162,7 @@ public class DatabaseBackupService : IBackupService
             Ancillaries = await _db.Ancillaries.AsNoTracking().ToListAsync(cancellationToken),
             Optometrists = await _db.Optometrists.AsNoTracking().ToListAsync(cancellationToken),
             Ophthalmologists = await _db.Ophthalmologists.AsNoTracking().ToListAsync(cancellationToken),
+            ServiceRecords = await _db.ServiceRecords.AsNoTracking().ToListAsync(cancellationToken),
             Referrals = await _db.Referrals.AsNoTracking().ToListAsync(cancellationToken),
             ReferralNotificationReads = await _db.ReferralNotificationReads.AsNoTracking().ToListAsync(cancellationToken),
             HospitalSettings = await _db.HospitalSettings.AsNoTracking().ToListAsync(cancellationToken)
@@ -191,6 +192,7 @@ public class DatabaseBackupService : IBackupService
         await _db.Ancillaries.ExecuteDeleteAsync(cancellationToken);
         await _db.Optometrists.ExecuteDeleteAsync(cancellationToken);
         await _db.Ophthalmologists.ExecuteDeleteAsync(cancellationToken);
+        await _db.ServiceRecords.ExecuteDeleteAsync(cancellationToken);
         await _db.UserModuleAccess.ExecuteDeleteAsync(cancellationToken);
         await _db.Users.ExecuteDeleteAsync(cancellationToken);
         await _db.RoleModuleAccess.ExecuteDeleteAsync(cancellationToken);
@@ -228,6 +230,7 @@ public class DatabaseBackupService : IBackupService
         _db.Ancillaries.AddRange(snapshot.Ancillaries);
         _db.Optometrists.AddRange(snapshot.Optometrists);
         _db.Ophthalmologists.AddRange(snapshot.Ophthalmologists);
+        _db.ServiceRecords.AddRange(snapshot.ServiceRecords);
         _db.Referrals.AddRange(snapshot.Referrals);
         _db.ReferralNotificationReads.AddRange(snapshot.ReferralNotificationReads);
         if (snapshot.HospitalSettings.Count > 0)

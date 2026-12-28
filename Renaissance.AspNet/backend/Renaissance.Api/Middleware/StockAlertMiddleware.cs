@@ -15,7 +15,7 @@ public class StockAlertMiddleware
     private static readonly AppModule[] Audience =
     [
         AppModule.Administration, AppModule.Consultations, AppModule.Pharmacy, AppModule.Laboratory,
-        AppModule.Dental, AppModule.Optometrists
+        AppModule.Dental, AppModule.Optometrists, AppModule.Ancillary
     ];
 
     private readonly RequestDelegate _next;

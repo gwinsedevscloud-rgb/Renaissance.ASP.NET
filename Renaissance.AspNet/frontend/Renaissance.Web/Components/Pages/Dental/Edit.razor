@@ -11,12 +11,10 @@ else if (_vm is null) { <div class="empty-state"><i class="bi bi-exclamation-cir
 else
 {
     <PageHeader Title="Edit Dental Consultation" Icon="bi-emoji-smile" />
-    @if (_saveError is not null)
-    {
-        <div class="alert alert-danger" role="alert"><i class="bi bi-exclamation-octagon me-1"></i>@_saveError</div>
-    }
+    <SaveError Error="_saveError" />
     <EditForm Model="_vm" OnValidSubmit="SaveAsync" class="form-card">
         <DentalForm Model="_vm" />
+        <DataCollector Record="_record" />
         <FormActions SaveLabel="Update" CancelHref="@($"/patient-dashboard/{_vm.PatientId}")" />
     </EditForm>
     <button class="btn btn-outline-danger mt-2" @onclick="DeleteAsync"><i class="bi bi-trash me-1"></i> Delete</button>
@@ -24,13 +22,15 @@ else
 
 @code {
     [Parameter] public Guid Id { get; set; }
-    private string? _saveError;
+    private DentalConsultation? _record;
+    private Exception? _saveError;
     private DentalFormViewModel? _vm;
     private bool _loading = true;
 
     protected override async Task OnInitializedAsync()
     {
         var e = await Api.GetDentalAsync(Id);
+        _record = e;
         _vm = e is null ? null : ToVm(e);
         _loading = false;
     }
@@ -47,7 +47,7 @@ else
             Notifications.ShowSuccess("Dental consultation updated.");
             Nav.NavigateTo($"/patient-dashboard/{_vm.PatientId}");
         }
-        catch (InvalidOperationException ex) { _saveError = ex.Message; }
+        catch (InvalidOperationException ex) { _saveError = ex; }
     }
 
     private async Task DeleteAsync()
@@ -60,7 +60,7 @@ else
 
     private static DentalFormViewModel ToVm(DentalConsultation e) => new()
     {
-        Id = e.Id, PatientId = e.PatientId,
+        Id = e.Id, PatientId = e.PatientId, UpdatedDate = e.UpdatedDate,
         DiagnosesText = ListTextHelper.ToMultiline(e.Diagnoses),
         TreatmentsText = ListTextHelper.ToMultiline(e.Treatments),
         DispensedItemsText = ListTextHelper.ToMultiline(e.DispensedItems),
@@ -72,7 +72,7 @@ else
 
     private static DentalConsultation Map(DentalFormViewModel vm) => new()
     {
-        PatientId = vm.PatientId,
+        PatientId = vm.PatientId, UpdatedDate = vm.UpdatedDate,
         Diagnoses = ListTextHelper.FromMultiline(vm.DiagnosesText),
         Treatments = ListTextHelper.FromMultiline(vm.TreatmentsText),
         DispensedItems = ListTextHelper.FromMultiline(vm.DispensedItemsText),

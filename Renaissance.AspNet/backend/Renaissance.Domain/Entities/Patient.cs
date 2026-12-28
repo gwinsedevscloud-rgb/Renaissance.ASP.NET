@@ -16,6 +16,8 @@ public class Patient : AuditEntity
     public string? Religion { get; set; }
     public string? Occupation { get; set; }
     public string? Education { get; set; }
+    /// <summary>Average monthly income in naira. Asked of adults only.</summary>
+    public decimal? MonthlyIncome { get; set; }
     public string? Address { get; set; }
     public string? PhoneNumber { get; set; }
     public Guid? CareProgramId { get; set; }

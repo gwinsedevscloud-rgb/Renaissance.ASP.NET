@@ -1052,3 +1052,8 @@ button.home-welcome-stat.is-open {
   .rx-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rx-give { width: 100%; }
 }
+
+/* Service-point forms and substitutes */
+.service-yesno { display: flex; gap: 0.5rem; }
+.service-yesno .btn { min-width: 4.5rem; min-height: 44px; }
+.rx-substitute { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin-top: 0.6rem; }

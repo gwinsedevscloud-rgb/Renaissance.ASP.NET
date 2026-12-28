@@ -43,7 +43,7 @@ public static class IdentitySeeder
             Role(DentalRoleId, "Dental Officer", "Dental consultations.", false, now,
                 [AppModule.Clients, AppModule.Dental, AppModule.ClientDashboard]),
             Role(EyeCareRoleId, "Eye Care", "Optometry and ophthalmology.", false, now,
-                [AppModule.Clients, AppModule.Optometrists, AppModule.Ophthalmologists, AppModule.ClientDashboard]),
+                [AppModule.Clients, AppModule.Optometrists, AppModule.Ophthalmologists, AppModule.PostEyeSurgery, AppModule.ClientDashboard]),
             Role(StakeholderRoleId, "Stakeholder", "Analytics dashboard only.", false, now,
                 [AppModule.Stakeholders])
         };

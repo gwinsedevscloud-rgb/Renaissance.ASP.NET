@@ -1,0 +1,73 @@
+@* Every location side by side. The rows add up to the organization's total. *@
+<div class="section-card location-comparison mb-4">
+    <div class="section-card-header">
+        <span class="section-icon feature-icon-teal"><i class="bi bi-geo-alt"></i></span>
+        <strong>Locations compared</strong>
+    </div>
+    @if (Rows.Count == 0)
+    {
+        <p class="so-empty mb-0">No outreach has been set up yet.</p>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-hover stakeholders-table mb-0">
+                <thead>
+                    <tr>
+                        <th scope="col">Location</th>
+                        <th scope="col" class="text-end">Outreaches</th>
+                        <th scope="col" class="text-end">HIM patients</th>
+                        <th scope="col" class="text-end">VF+ patients</th>
+                        <th scope="col" class="text-end">All patients</th>
+                        <th scope="col" class="text-end">This month</th>
+                        <th scope="col" class="text-end">Service records</th>
+                        <th scope="col" class="text-end">Deworming, nets, other</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in Rows)
+                    {
+                        <tr class="@(row.Location is not null && row.Location == Selected ? "table-active" : "")">
+                            <th scope="row">
+                                @if (row.Location is not null && row.Outreaches > 0)
+                                {
+                                    <button type="button" class="btn btn-link location-link" title="Show only @row.Location"
+                                            @onclick="() => OnSelect.InvokeAsync(row.Location)">@row.Location</button>
+                                }
+                                else
+                                {
+                                    <span class="@(row.Location is null ? "text-muted" : "")">@(row.Location ?? (row.OutsideOutreach ? "Not part of an outreach" : "No location entered"))</span>
+                                }
+                            </th>
+                            <td class="text-end">@row.Outreaches.ToString("N0")</td>
+                            <td class="text-end">@row.HimPatients.ToString("N0")</td>
+                            <td class="text-end">@row.VisionFirstPatients.ToString("N0")</td>
+                            <td class="text-end"><strong>@row.Patients.ToString("N0")</strong></td>
+                            <td class="text-end">@row.PatientsThisMonth.ToString("N0")</td>
+                            <td class="text-end">@row.Visits.ToString("N0")</td>
+                            <td class="text-end">@row.ActivityRegistrations.ToString("N0")</td>
+                        </tr>
+                    }
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <th scope="row">Total</th>
+                        <td class="text-end">@Rows.Sum(r => r.Outreaches).ToString("N0")</td>
+                        <td class="text-end">@Rows.Sum(r => r.HimPatients).ToString("N0")</td>
+                        <td class="text-end">@Rows.Sum(r => r.VisionFirstPatients).ToString("N0")</td>
+                        <td class="text-end">@Rows.Sum(r => r.Patients).ToString("N0")</td>
+                        <td class="text-end">@Rows.Sum(r => r.PatientsThisMonth).ToString("N0")</td>
+                        <td class="text-end">@Rows.Sum(r => r.Visits).ToString("N0")</td>
+                        <td class="text-end">@Rows.Sum(r => r.ActivityRegistrations).ToString("N0")</td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public List<LocationSummaryDto> Rows { get; set; } = [];
+    [Parameter] public string? Selected { get; set; }
+    [Parameter] public EventCallback<string?> OnSelect { get; set; }
+}

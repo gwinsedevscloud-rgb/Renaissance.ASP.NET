@@ -63,6 +63,9 @@ public partial class CareProgramService : ICareProgramService
     public async Task<CareProgramDto> CreateAsync(SaveCareProgramRequest request, string actor, CancellationToken cancellationToken = default)
     {
         ValidateRequest(request);
+        EnsureTypeAllowed(request.ProgramType);
+        EnsureLocation(request.ProgramType, request.TargetCommunity);
+        await EnsureCodeFreeAsync(request.ProgramType, request.OutreachCode, null, cancellationToken);
 
         var program = new CareProgram
         {
@@ -103,6 +106,9 @@ public partial class CareProgramService : ICareProgramService
     public async Task<CareProgramDto?> UpdateAsync(Guid id, SaveCareProgramRequest request, string actor, CancellationToken cancellationToken = default)
     {
         ValidateRequest(request);
+        EnsureTypeAllowed(request.ProgramType);
+        EnsureLocation(request.ProgramType, request.TargetCommunity);
+        await EnsureCodeFreeAsync(request.ProgramType, request.OutreachCode, id, cancellationToken);
 
         var program = await TenantPrograms().FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
         if (program is null)
@@ -179,8 +185,14 @@ public partial class CareProgramService : ICareProgramService
                 && p.ProgramType == program.ProgramType)
             .ToListAsync(cancellationToken);
 
-        // Primary: only one active. Secondary programs (registration + clinic) can run concurrently.
-        if (program.ProgramType == CareProgramType.Primary)
+        // Any number of HIM and VF+ outreaches run together, and so do secondary programs.
+        // Everywhere else, starting a primary program ends the one that was running.
+        if (RunsManyProgrammes)
+        {
+            EnsureLocation(program.ProgramType, program.TargetCommunity);
+            await EnsureCodeFreeAsync(program.ProgramType, program.OutreachCode, id, cancellationToken);
+        }
+        else if (program.ProgramType != CareProgramType.Secondary)
         {
             foreach (var active in activePrograms)
             {
@@ -269,7 +281,7 @@ public partial class CareProgramService : ICareProgramService
             return null;
         }
 
-        if (program.ProgramType != CareProgramType.Primary && program.LinkedClinicalModule.HasValue)
+        if (program.ProgramType == CareProgramType.Secondary && program.LinkedClinicalModule.HasValue)
         {
             throw new InvalidOperationException("Queue tags are for registration programs, not clinic-linked secondary programs.");
         }
@@ -446,14 +458,8 @@ public partial class CareProgramService : ICareProgramService
         }
 
         var tenantId = _tenant.TenantId ?? Tenant.DefaultTenantId;
-        var activeProgram = await _db.CarePrograms
-            .Where(p => !p.Archived
-                && p.TenantId == tenantId
-                && p.Status == CareProgramStatus.Active
-                && p.ProgramType == CareProgramType.Primary)
-            .OrderByDescending(p => p.StartDate)
-            .FirstOrDefaultAsync(cancellationToken)
-            ?? throw new InvalidOperationException("No active primary care program.");
+        var forwardedNumber = NormalizeCode(request.ClientNumber);
+        var activeProgram = await FindRegistrationProgramAsync(request, forwardedNumber, tenantId, cancellationToken);
 
         if (_tenant.OutreachRestricted && !_tenant.AssignedProgramIds.Contains(activeProgram.Id))
         {
@@ -461,13 +467,23 @@ public partial class CareProgramService : ICareProgramService
                 $"You are not part of the outreach '{activeProgram.Name}'. Ask your administrator to add you to it.");
         }
 
-        var forwardedNumber = NormalizeCode(request.ClientNumber);
-
-        // A field laptop holds its own copy of the outreach under a different id; its number carries the outreach code.
-        var sameOutreachByCode = forwardedNumber.StartsWith($"{activeProgram.OutreachCode}-", StringComparison.OrdinalIgnoreCase);
-        if (request.CareProgramId.HasValue && request.CareProgramId.Value != activeProgram.Id && !sameOutreachByCode)
+        if (PatientRegistrationCheck.AppliesTo(tenantId) && string.IsNullOrWhiteSpace(forwardedNumber))
         {
-            throw new InvalidOperationException("Registration must use the active care program.");
+            if (!request.FromTablet)
+            {
+                PatientRegistrationCheck.RequireDetails(request.FullName, request.Sex, request.Age, request.AgeUnit);
+            }
+
+            await PatientRegistrationCheck.ThrowIfRegisteredAsync(_db, new Patient
+            {
+                TenantId = tenantId,
+                CareProgramId = activeProgram.Id,
+                FullName = request.FullName,
+                Sex = request.Sex?.Trim() ?? string.Empty,
+                Age = request.Age,
+                AgeUnit = request.AgeUnit,
+                PhoneNumber = request.PhoneNumber
+            }, request.NotSameAs, cancellationToken);
         }
 
         string clientNumber;
@@ -541,7 +557,7 @@ public partial class CareProgramService : ICareProgramService
             Id = Guid.NewGuid(),
             TenantId = tenantId,
             ClientNumber = clientNumber,
-            FullName = $"Patient {clientNumber}",
+            FullName = PatientRules.IsRealName(request.FullName) ? request.FullName.Trim() : $"Patient {clientNumber}",
             Age = request.Age,
             AgeUnit = request.AgeUnit?.Trim() ?? "Years",
             Sex = request.Sex?.Trim() ?? string.Empty,
@@ -550,6 +566,7 @@ public partial class CareProgramService : ICareProgramService
             Religion = TrimOrNull(request.Religion),
             Occupation = TrimOrNull(request.Occupation),
             Education = TrimOrNull(request.Education),
+            MonthlyIncome = PatientRules.Income(request.MonthlyIncome, request.Age, request.AgeUnit),
             Address = TrimOrNull(request.Address),
             PhoneNumber = TrimOrNull(request.PhoneNumber),
             CareProgramId = activeProgram.Id
@@ -568,6 +585,63 @@ public partial class CareProgramService : ICareProgramService
 
         await _db.SaveChangesAsync(cancellationToken);
         return patient;
+    }
+
+    /// <summary>The running programme a new patient goes into. HIM and VF+ may both be running.</summary>
+    private async Task<CareProgram> FindRegistrationProgramAsync(
+        RegisterOutreachPatientRequest request,
+        string forwardedNumber,
+        Guid tenantId,
+        CancellationToken cancellationToken)
+    {
+        var running = await _db.CarePrograms
+            .Where(p => !p.Archived
+                && p.TenantId == tenantId
+                && p.Status == CareProgramStatus.Active
+                && p.ProgramType != CareProgramType.Secondary)
+            .OrderByDescending(p => p.StartDate)
+            .ToListAsync(cancellationToken);
+
+        if (running.Count == 0)
+        {
+            throw new InvalidOperationException("No active primary care program.");
+        }
+
+        if (request.CareProgramId is { } wanted && running.FirstOrDefault(p => p.Id == wanted) is { } chosen)
+        {
+            return chosen;
+        }
+
+        // A field laptop holds its own copy of the outreach under a different id; its number carries the outreach code.
+        // The longest code is tried first, because one code can begin with another.
+        if (running.OrderByDescending(p => p.OutreachCode.Length)
+                .FirstOrDefault(p => forwardedNumber.StartsWith($"{p.OutreachCode}-", StringComparison.OrdinalIgnoreCase)) is { } byCode)
+        {
+            return byCode;
+        }
+
+        if (request.CareProgramId.HasValue)
+        {
+            throw new InvalidOperationException("Registration must use the active care program.");
+        }
+
+        var card = NormalizeCode(request.ProgramPatientIdCode);
+        if (running.Count > 1 && card.Length > 0)
+        {
+            var ids = running.Select(p => p.Id).ToList();
+            var cardProgramId = await _db.ProgramPatientIds.AsNoTracking()
+                .Where(x => !x.Archived && x.Code == card && ids.Contains(x.CareProgramId))
+                .Select(x => (Guid?)x.CareProgramId)
+                .FirstOrDefaultAsync(cancellationToken);
+            if (running.FirstOrDefault(p => p.Id == cardProgramId) is { } byCard)
+            {
+                return byCard;
+            }
+        }
+
+        return running.Count == 1
+            ? running[0]
+            : throw new InvalidOperationException("More than one programme is running. Choose the programme before registering a patient.");
     }
 
     private Task<int> GenerateIdsInternalAsync(CareProgram program, int count, string actor, CancellationToken cancellationToken)
@@ -675,6 +749,52 @@ public partial class CareProgramService : ICareProgramService
             CreatedDate = program.CreatedDate,
             Staff = staff
         };
+    }
+
+    /// <summary>MedReach runs several HIM and VF+ outreaches side by side, for example in different communities.</summary>
+    private bool RunsManyProgrammes => _tenant.TenantId == Tenant.DefaultTenantId;
+
+    /// <summary>
+    /// Patient numbers start with the outreach code, which is how a number or card is matched to its outreach,
+    /// so two outreaches that can run together never share one.
+    /// </summary>
+    private async Task EnsureCodeFreeAsync(CareProgramType type, string outreachCode, Guid? ownId, CancellationToken cancellationToken)
+    {
+        if (!RunsManyProgrammes || type == CareProgramType.Secondary)
+        {
+            return;
+        }
+
+        var code = NormalizeOutreachCode(outreachCode);
+        var holder = await TenantPrograms().AsNoTracking()
+            .Where(p => p.Id != ownId
+                && p.Status != CareProgramStatus.Ended
+                && p.ProgramType != CareProgramType.Secondary
+                && p.OutreachCode == code)
+            .Select(p => p.Name)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (holder is not null)
+        {
+            throw new InvalidOperationException($"The outreach code {code} is already used by '{holder}'. Choose a different code.");
+        }
+    }
+
+    /// <summary>Reports compare locations, so every HIM and VF+ outreach says where it was held.</summary>
+    private void EnsureLocation(CareProgramType type, string? location)
+    {
+        if (RunsManyProgrammes && type != CareProgramType.Secondary && string.IsNullOrWhiteSpace(location))
+        {
+            throw new InvalidOperationException("Enter the location of this outreach.");
+        }
+    }
+
+    private void EnsureTypeAllowed(CareProgramType type)
+    {
+        if (!Enum.IsDefined(type)
+            || (type == CareProgramType.VisionFirstPlus && _tenant.RequireTenantId() != Tenant.DefaultTenantId))
+        {
+            throw new InvalidOperationException("This program type is not available for your organization.");
+        }
     }
 
     private static void ValidateRequest(SaveCareProgramRequest request)

@@ -45,6 +45,8 @@ public partial class RenaissanceDbContext : DbContext, IApplicationDbContext
     public DbSet<Ancillary> Ancillaries => Set<Ancillary>();
     public DbSet<Optometrist> Optometrists => Set<Optometrist>();
     public DbSet<Ophthalmologist> Ophthalmologists => Set<Ophthalmologist>();
+    public DbSet<ServiceRecord> ServiceRecords => Set<ServiceRecord>();
+    public DbSet<ProgramDrug> ProgramDrugs => Set<ProgramDrug>();
     public DbSet<Referral> Referrals => Set<Referral>();
     public DbSet<ReferralNotificationRead> ReferralNotificationReads => Set<ReferralNotificationRead>();
     public DbSet<ClientNumberSequence> ClientNumberSequences => Set<ClientNumberSequence>();
@@ -133,6 +135,7 @@ public partial class RenaissanceDbContext : DbContext, IApplicationDbContext
 
         modelBuilder.Entity<Patient>(e =>
         {
+            e.Property(x => x.UpdatedDate).IsConcurrencyToken();
             e.ToTable("patient");
             e.HasKey(x => x.Id);
             e.Ignore(x => x.RegisteredByName);
@@ -142,6 +145,7 @@ public partial class RenaissanceDbContext : DbContext, IApplicationDbContext
             e.Property(x => x.AgeUnit).HasMaxLength(20);
             e.Property(x => x.Sex).HasMaxLength(20);
             e.Property(x => x.PhoneNumber).HasMaxLength(50);
+            e.Property(x => x.MonthlyIncome).HasPrecision(14, 0);
             e.HasOne(x => x.CareProgram)
                 .WithMany()
                 .HasForeignKey(x => x.CareProgramId)
@@ -260,6 +264,7 @@ public partial class RenaissanceDbContext : DbContext, IApplicationDbContext
 
         modelBuilder.Entity<Triage>(e =>
         {
+            e.Property(x => x.UpdatedDate).IsConcurrencyToken();
             e.ToTable("ren_triage");
             e.HasKey(x => x.Id);
             e.HasOne(x => x.Patient)
@@ -270,12 +275,15 @@ public partial class RenaissanceDbContext : DbContext, IApplicationDbContext
 
         modelBuilder.Entity<Consultation>(e =>
         {
+            e.Property(x => x.UpdatedDate).IsConcurrencyToken();
             e.ToTable("consultation");
             e.HasKey(x => x.Id);
             e.HasOne(x => x.Patient)
                 .WithMany()
                 .HasForeignKey(x => x.PatientId)
                 .OnDelete(DeleteBehavior.Restrict);
+            // Prescriptions are saved on their own by ConsultationService.
+            e.Ignore(x => x.Prescriptions);
             ConfigureList(e.Property(x => x.Diagnoses));
             ConfigureList(e.Property(x => x.Treatments));
             ConfigureList(e.Property(x => x.ServicesReferred));
@@ -285,6 +293,7 @@ public partial class RenaissanceDbContext : DbContext, IApplicationDbContext
 
         modelBuilder.Entity<DentalConsultation>(e =>
         {
+            e.Property(x => x.UpdatedDate).IsConcurrencyToken();
             e.ToTable("dental_consultation");
             e.HasKey(x => x.Id);
             e.HasOne(x => x.Patient)
@@ -301,6 +310,7 @@ public partial class RenaissanceDbContext : DbContext, IApplicationDbContext
 
         modelBuilder.Entity<Laboratory>(e =>
         {
+            e.Property(x => x.UpdatedDate).IsConcurrencyToken();
             e.ToTable("ren_laboratory");
             e.HasKey(x => x.Id);
             e.HasOne(x => x.Patient)
@@ -311,9 +321,15 @@ public partial class RenaissanceDbContext : DbContext, IApplicationDbContext
 
         modelBuilder.Entity<PharmacyPrescription>(e =>
         {
+            e.Property(x => x.UpdatedDate).IsConcurrencyToken();
             e.ToTable("ren_pharmacy_prescription");
             e.HasKey(x => x.Id);
             e.Property(x => x.DispensedBy).HasMaxLength(150);
+            e.Property(x => x.SubstituteDrug).HasMaxLength(200);
+            e.Property(x => x.SubstituteDose).HasMaxLength(320);
+            e.Property(x => x.SubstituteReason).HasMaxLength(200);
+            e.HasIndex(x => x.ConsultationId);
+            e.HasIndex(x => x.AncillaryId);
             e.HasOne(x => x.Patient)
                 .WithMany()
                 .HasForeignKey(x => x.PatientId)
@@ -327,6 +343,7 @@ public partial class RenaissanceDbContext : DbContext, IApplicationDbContext
 
         modelBuilder.Entity<Ancillary>(e =>
         {
+            e.Property(x => x.UpdatedDate).IsConcurrencyToken();
             e.ToTable("ancillary_service");
             e.HasKey(x => x.Id);
             e.HasOne(x => x.Patient)
@@ -338,6 +355,7 @@ public partial class RenaissanceDbContext : DbContext, IApplicationDbContext
 
         modelBuilder.Entity<Optometrist>(e =>
         {
+            e.Property(x => x.UpdatedDate).IsConcurrencyToken();
             e.ToTable("ren_optometrist");
             e.HasKey(x => x.Id);
             e.HasOne(x => x.Patient)
@@ -348,10 +366,48 @@ public partial class RenaissanceDbContext : DbContext, IApplicationDbContext
             ConfigureList(e.Property(x => x.Treatments));
             ConfigureList(e.Property(x => x.Services));
             ConfigureList(e.Property(x => x.Medications));
+            e.Property(x => x.TonometryRight).HasPrecision(5, 1);
+            e.Property(x => x.TonometryLeft).HasPrecision(5, 1);
+            e.Property(x => x.RecommendedSurgery).HasMaxLength(200);
+            e.Property(x => x.SurgeryRefusalReason).HasMaxLength(200);
+        });
+
+        modelBuilder.Entity<ServiceRecord>(e =>
+        {
+            e.ToTable("service_record");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.UpdatedDate).IsConcurrencyToken();
+            e.Property(x => x.Module).HasConversion<string>().HasMaxLength(50);
+            e.Property(x => x.Answers)
+                .HasConversion(
+                    v => System.Text.Json.JsonSerializer.Serialize(v, (System.Text.Json.JsonSerializerOptions?)null),
+                    v => System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(v, (System.Text.Json.JsonSerializerOptions?)null) ?? new(),
+                    new ValueComparer<Dictionary<string, string>>(
+                        (a, b) => a != null && b != null && a.Count == b.Count && !a.Except(b).Any(),
+                        v => v.Aggregate(0, (hash, x) => hash ^ HashCode.Combine(x.Key, x.Value)),
+                        v => new Dictionary<string, string>(v)))
+                .HasColumnType("nvarchar(max)");
+            e.HasIndex(x => new { x.PatientId, x.Module });
+            e.HasOne(x => x.Patient).WithMany().HasForeignKey(x => x.PatientId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ProgramDrug>(e =>
+        {
+            e.ToTable("program_drug");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Category).HasMaxLength(100).IsRequired();
+            e.Property(x => x.Name).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Dosage).HasMaxLength(100);
+            e.Property(x => x.Frequency).HasMaxLength(100);
+            e.Property(x => x.Duration).HasMaxLength(100);
+            ConfigureList(e.Property(x => x.PreviousNames));
+            e.HasIndex(x => new { x.CareProgramId, x.Name }).IsUnique();
+            e.HasOne(x => x.CareProgram).WithMany().HasForeignKey(x => x.CareProgramId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<Ophthalmologist>(e =>
         {
+            e.Property(x => x.UpdatedDate).IsConcurrencyToken();
             e.ToTable("ren_ophthalmologist");
             e.HasKey(x => x.Id);
             e.HasOne(x => x.Patient)

@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Renaissance.Api.Authorization;
+using Renaissance.Application.Common;
 using Renaissance.Application.DTOs;
 using Renaissance.Application.Services;
 using Renaissance.Domain.Entities;
@@ -19,6 +20,7 @@ public class PatientsController : ControllerBase
     }
 
     [HttpGet]
+    [RequirePatientAccess]
     public async Task<ActionResult<List<PatientListItemDto>>> GetAll([FromQuery] string? q, CancellationToken cancellationToken)
     {
         var patients = await _patients.GetAllAsync(q, cancellationToken);
@@ -26,6 +28,7 @@ public class PatientsController : ControllerBase
     }
 
     [HttpGet("{id:guid}")]
+    [RequirePatientAccess]
     public async Task<ActionResult<Patient>> GetById(Guid id, CancellationToken cancellationToken)
     {
         var patient = await _patients.GetByIdAsync(id, cancellationToken);
@@ -42,12 +45,19 @@ public class PatientsController : ControllerBase
 
     [HttpPost]
     [RequireModule(AppModule.Clients)]
-    public async Task<ActionResult<Patient>> Create([FromBody] Patient patient, CancellationToken cancellationToken)
+    public async Task<ActionResult<Patient>> Create(
+        [FromBody] Patient patient,
+        [FromQuery] Guid[] notSameAs,
+        CancellationToken cancellationToken)
     {
         try
         {
-            var created = await _patients.CreateAsync(patient, cancellationToken);
+            var created = await _patients.CreateAsync(patient, notSameAs, cancellationToken);
             return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
+        }
+        catch (PossibleDuplicateException ex)
+        {
+            return UnprocessableEntity(new PossibleDuplicateDto { Message = ex.Message, Matches = ex.Matches });
         }
         catch (InvalidOperationException ex)
         {

@@ -25,6 +25,12 @@ public interface ITenantContext
     /// <summary>Outreaches whose patients the restricted user may see.</summary>
     IReadOnlyList<Guid> VisibleProgramIds { get; }
 
+    /// <summary>
+    /// The other HIM and VF+ outreaches, while the user works on one of them.
+    /// Their patients and queues are left out. Empty when no programme was chosen.
+    /// </summary>
+    IReadOnlyList<Guid> OtherProgrammeIds { get; }
+
     /// <summary>Tenant id that data queries must use. Throws if platform admin has not selected a tenant.</summary>
     Guid RequireTenantId();
 }

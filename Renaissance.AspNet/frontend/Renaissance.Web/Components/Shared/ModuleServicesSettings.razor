@@ -177,6 +177,10 @@
         }
     }
 
+    /// <summary>Service points only some organizations have: shown when the server offers them.</summary>
+    private IEnumerable<AppModule> Added => new[] { AppModule.CancerCare, AppModule.PostEyeSurgery, AppModule.Ecg }
+        .Where(m => _config?.Services.Any(s => s.Module == m) == true);
+
     private void RebuildReferralLists()
     {
         _referralSources =
@@ -188,7 +192,8 @@
             AppModule.Dental,
             AppModule.Ancillary,
             AppModule.Optometrists,
-            AppModule.Ophthalmologists
+            AppModule.Ophthalmologists,
+            .. Added
         ];
 
         _referralTargets =
@@ -199,7 +204,8 @@
             AppModule.Dental,
             AppModule.Ancillary,
             AppModule.Optometrists,
-            AppModule.Ophthalmologists
+            AppModule.Ophthalmologists,
+            .. Added
         ];
 
         _referralModules = _referralSources
@@ -303,6 +309,9 @@
         AppModule.Ancillary => "home-accent-rose",
         AppModule.Optometrists => "home-accent-violet",
         AppModule.Ophthalmologists => "home-accent-emerald",
+        AppModule.CancerCare => "home-accent-rose",
+        AppModule.PostEyeSurgery => "home-accent-emerald",
+        AppModule.Ecg => "home-accent-coral",
         AppModule.Stakeholders => "home-accent-gold",
         _ => "home-accent-teal"
     };

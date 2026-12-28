@@ -1,6 +1,7 @@
 @page "/admin/outreach-stock"
 @page "/admin/outreach-stock/{ProgramId:guid}"
 @rendermode InteractiveServer
+@inject OutreachStateService Outreach
 @inject RenaissanceApiClient Api
 @inject AuthStateService Auth
 @inject StockStateService Stock
@@ -165,6 +166,9 @@
             .Concat(ClinicalCatalog.DentalDispensedItems.Select(n => (n, StockCategory.Other)))
             .Concat(ClinicalCatalog.EyeClinicMedications.Select(n => (n, StockCategory.Medicine)))
             .Append(("Glasses", StockCategory.Other))
+            .Append(("Condoms", StockCategory.Other))
+            .Append(("Deworming tablets", StockCategory.Other))
+            .Append((ServiceForms.Toothpaste, StockCategory.Other))
             .DistinctBy(x => x.Item1, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
@@ -204,7 +208,8 @@
     {
         var wanted = ProgramId ?? Stock.Alerts.OrderByDescending(a => a.IsOut).FirstOrDefault()?.CareProgramId;
         var match = _programs.FirstOrDefault(p => p.Id == wanted)
-            ?? _programs.FirstOrDefault(p => p.Status == CareProgramStatus.Active && p.ProgramType == CareProgramType.Primary)
+            ?? _programs.FirstOrDefault(p => p.Id == Outreach.Chosen?.Program.Id)
+            ?? _programs.FirstOrDefault(p => p.Status == CareProgramStatus.Active && p.ProgramType != CareProgramType.Secondary)
             ?? _programs.FirstOrDefault();
         return match?.Id ?? default;
     }

@@ -27,7 +27,7 @@
             @foreach (var a in _items)
             {
                 <ModuleMobileCard Patient="Patient(a.PatientId)"
-                                  Primary="@(a.Services.Count == 0 ? "No services recorded" : string.Join(", ", a.Services.Take(3)))"
+                                  Primary="@(a.Summary.Length == 0 ? "No services recorded" : a.Summary)"
                                   Date="a.CreatedDate"
                                   Href="@($"/ancillary/edit/{a.Id}")"
                                   Title="Edit ancillary record"
@@ -53,13 +53,13 @@
                         <tr>
                             <td><ClientIdentity Patient="Patient(a.PatientId)" /></td>
                             <td>
-                                @if (a.Services.Count == 0)
+                                @if (a.Summary.Length == 0)
                                 {
                                     <span class="record-empty-value">—</span>
                                 }
                                 else
                                 {
-                                    <span class="record-field"><i class="bi bi-bandaid"></i>@string.Join(", ", a.Services.Take(3))</span>
+                                    <span class="record-field"><i class="bi bi-bandaid"></i>@a.Summary</span>
                                 }
                             </td>
                             <ModuleRecordDate Value="a.CreatedDate" CssClass="d-none d-sm-table-cell" />

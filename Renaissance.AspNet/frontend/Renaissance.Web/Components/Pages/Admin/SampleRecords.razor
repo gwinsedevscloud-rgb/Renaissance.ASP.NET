@@ -1,0 +1,119 @@
+@page "/admin/sample-records"
+@rendermode InteractiveServer
+@inject RenaissanceApiClient Api
+
+<PageTitle>Made-up records - MedReach</PageTitle>
+
+<div class="module-page">
+    <PageHeader Title="Made-up records"
+                Subtitle="Patients and results an earlier version of the app added for demonstrations"
+                Icon="bi-clipboard-x"
+                IconBgClass="feature-icon-charcoal"
+                BackHref="/admin/settings"
+                BackLabel="Settings" />
+
+    @if (_error is not null)
+    {
+        <div class="alert alert-danger" role="alert">
+            <i class="bi bi-exclamation-octagon me-1"></i>@_error
+            <button type="button" class="btn btn-sm btn-outline-danger ms-2" @onclick="LoadAsync">Try again</button>
+        </div>
+    }
+    else if (_rows is null)
+    {
+        <LoadingState Message="Looking for made-up records..." />
+    }
+    else if (_rows.Count == 0)
+    {
+        <EmptyPanel Icon="bi-check-circle" Title="No made-up records" Message="Every patient and result here was entered by staff." />
+    }
+    else
+    {
+        <div class="alert alert-info" role="note">
+            <i class="bi bi-info-circle me-1"></i>
+            This page only lists them. Nothing has been removed, and the app no longer adds new ones.
+            They are counted in the dashboards and reports until they are removed.
+        </div>
+
+        @if (Mixed.Count > 0)
+        {
+            <section class="section-card mb-3">
+                <h2 class="h5">Patients registered by staff, with made-up results added (@Mixed.Count)</h2>
+                <p class="text-muted small">These patients are real. Only the results listed here are made up.</p>
+                @Table(Mixed)
+            </section>
+        }
+
+        @if (MadeUp.Count > 0)
+        {
+            <section class="section-card">
+                <h2 class="h5">Made-up patients (@MadeUp.Count)</h2>
+                <p class="text-muted small">
+                    These people do not exist.
+                    @if (MadeUp.Any(r => r.StaffRecords > 0))
+                    {
+                        <strong>Staff have entered records on some of them. Check those first.</strong>
+                    }
+                </p>
+                @Table(MadeUp)
+            </section>
+        }
+    }
+</div>
+
+@code {
+    private List<SampleRecordPatient>? _rows;
+    private string? _error;
+
+    private List<SampleRecordPatient> Mixed => _rows!.Where(r => !r.IsMadeUp).ToList();
+    private List<SampleRecordPatient> MadeUp => _rows!.Where(r => r.IsMadeUp).ToList();
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _error = null;
+        try
+        {
+            _rows = await Api.GetSampleRecordsAsync();
+        }
+        catch (Exception)
+        {
+            _error = "The list could not be loaded.";
+        }
+    }
+
+    private RenderFragment Table(List<SampleRecordPatient> rows) => @<div class="table-responsive">
+        <table class="table align-middle mb-0">
+            <thead>
+                <tr>
+                    <th scope="col">Patient</th>
+                    <th scope="col">Made-up results</th>
+                    <th scope="col" class="text-end">Total</th>
+                    <th scope="col" class="text-end">Entered by staff</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var row in rows)
+                {
+                    <tr @key="row.PatientId">
+                        <td>
+                            <strong>@row.PatientNumber</strong>
+                            @if (row.FullName is not null)
+                            {
+                                <div class="text-muted small">@row.FullName</div>
+                            }
+                            @if (row.Archived)
+                            {
+                                <span class="badge text-bg-secondary">Archived</span>
+                            }
+                        </td>
+                        <td class="small">@(row.Records.Count == 0 ? "None" : string.Join(", ", row.Records.Select(r => $"{r.Key} {r.Value}")))</td>
+                        <td class="text-end">@row.Records.Values.Sum()</td>
+                        <td class="text-end">@row.StaffRecords</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>;
+}

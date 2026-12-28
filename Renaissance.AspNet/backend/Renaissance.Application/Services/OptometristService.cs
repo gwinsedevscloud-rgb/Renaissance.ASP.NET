@@ -11,11 +11,13 @@ public class OptometristService : IOptometristService
 {
     private readonly IApplicationDbContext _db;
     private readonly IReferralService _referrals;
+    private readonly IDrugListService _drugs;
 
-    public OptometristService(IApplicationDbContext db, IReferralService referrals)
+    public OptometristService(IApplicationDbContext db, IReferralService referrals, IDrugListService drugs)
     {
         _db = db;
         _referrals = referrals;
+        _drugs = drugs;
     }
 
     public async Task<List<Optometrist>> GetAllAsync(CancellationToken cancellationToken = default)
@@ -52,6 +54,8 @@ public class OptometristService : IOptometristService
             optometrist.Id = Guid.NewGuid();
         }
 
+        await _drugs.RequireListedAsync(optometrist.PatientId, optometrist.Medications ?? [], cancellationToken);
+        CheckEyeFindings(optometrist);
         AuditHelper.SetCreated(optometrist);
         _db.Optometrists.Add(optometrist);
         await _db.SaveChangesAsync(cancellationToken);
@@ -68,6 +72,12 @@ public class OptometristService : IOptometristService
             return null;
         }
 
+        RecordChangedException.ThrowIfChanged(optometrist, incoming.UpdatedDate);
+
+        // Medicines already on the record stay, even if they have left the list since.
+        await _drugs.RequireListedAsync(incoming.PatientId,
+            (incoming.Medications ?? []).Except(optometrist.Medications, StringComparer.OrdinalIgnoreCase), cancellationToken);
+        CheckEyeFindings(incoming);
         optometrist.PatientId = incoming.PatientId;
         optometrist.VisualAcuityRight = incoming.VisualAcuityRight;
         optometrist.VisualAcuityLeft = incoming.VisualAcuityLeft;
@@ -77,10 +87,34 @@ public class OptometristService : IOptometristService
         optometrist.Medications = incoming.Medications ?? [];
         optometrist.GlassesDispensed = incoming.GlassesDispensed;
         optometrist.Referred = incoming.Referred;
+        optometrist.TonometryRight = incoming.TonometryRight;
+        optometrist.TonometryLeft = incoming.TonometryLeft;
+        optometrist.RecommendedSurgery = incoming.RecommendedSurgery;
+        optometrist.SurgeryAccepted = incoming.SurgeryAccepted;
+        optometrist.SurgeryRefusalReason = incoming.SurgeryRefusalReason;
         AuditHelper.SetUpdated(optometrist);
 
         await _db.SaveChangesAsync(cancellationToken);
         return optometrist;
+    }
+
+    private static void CheckEyeFindings(Optometrist eye)
+    {
+        if (eye.TonometryRight is < 0 or > 90 || eye.TonometryLeft is < 0 or > 90)
+        {
+            throw new InvalidOperationException("Eye pressure must be between 0 and 90 mmHg.");
+        }
+
+        // Answers to follow-up questions that no longer apply are dropped.
+        eye.RecommendedSurgery = string.IsNullOrWhiteSpace(eye.RecommendedSurgery) ? null : eye.RecommendedSurgery.Trim();
+        eye.SurgeryAccepted = eye.RecommendedSurgery is null ? null : eye.SurgeryAccepted;
+        eye.SurgeryRefusalReason = eye.SurgeryAccepted == false && !string.IsNullOrWhiteSpace(eye.SurgeryRefusalReason)
+            ? eye.SurgeryRefusalReason.Trim()
+            : null;
+        if (eye.RecommendedSurgery?.Length > 200 || eye.SurgeryRefusalReason?.Length > 200)
+        {
+            throw new InvalidOperationException("The surgery details are too long.");
+        }
     }
 
     public async Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken = default)

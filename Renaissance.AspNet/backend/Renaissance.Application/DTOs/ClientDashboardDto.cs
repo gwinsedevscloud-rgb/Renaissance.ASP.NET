@@ -13,5 +13,6 @@ public class ClientDashboardDto
     public List<Ancillary> Ancillaries { get; set; } = new List<Ancillary>();
     public List<Optometrist> Optometrists { get; set; } = new List<Optometrist>();
     public List<Ophthalmologist> Ophthalmologists { get; set; } = new List<Ophthalmologist>();
+    public List<ServiceRecord> ServiceRecords { get; set; } = new List<ServiceRecord>();
     public bool HasPendingPharmacy { get; set; }
 }

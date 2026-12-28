@@ -2,6 +2,7 @@
 @inject NavigationManager Nav
 @inject AuthStateService Auth
 @inject ReferralRealtimeService Realtime
+@inject HospitalModuleStateService ModuleState
 @implements IDisposable
 
 <div class="referral-queue-panel @(_items.Count > 0 ? "has-items" : "") @(_expanded ? "is-expanded" : "is-collapsed")">
@@ -109,7 +110,7 @@
                             {
                                 <div class="referral-reassign-box">
                                     <select class="form-select form-select-sm" @bind="_reassignTarget">
-                                        @foreach (var target in ModuleNav.ReferralTargets.Where(t => t.Module != Module))
+                                        @foreach (var target in ReassignTargets)
                                         {
                                             <option value="@target.Module">@target.Label</option>
                                         }
@@ -259,10 +260,13 @@
         finally { _busyId = null; }
     }
 
+    private IEnumerable<ModuleNavItem> ReassignTargets => ModuleNav.ReferralTargets
+        .Where(t => t.Module != Module && (!ModuleState.IsLoaded || ModuleState.IsEnabled(t.Module)));
+
     private void ShowReassign(ReferralQueueItem item)
     {
         _reassignId = item.Id;
-        _reassignTarget = ModuleNav.ReferralTargets.First(t => t.Module != Module).Module;
+        _reassignTarget = ReassignTargets.First().Module;
     }
 
     private async Task ReassignAsync(ReferralQueueItem item)

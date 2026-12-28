@@ -11,6 +11,7 @@
 <PageTitle>Laboratory - MedReach</PageTitle>
 
 <StationHeader Title="Laboratory" Subtitle="Select up to two tests and enter results" Icon="bi-eyedropper" />
+<DataCollector />
 <div class="field-hint"><i class="bi bi-clipboard-data"></i><span>Choose tests from the list, or Other to type a custom test.</span></div>
 
 @if (!Auth.IsAuthenticated)
@@ -52,7 +53,9 @@ else
                         </div>
                         <div class="col-md-6">
                             <label class="form-label">Result</label>
-                            <InputText class="form-control" @bind-Value="_lines[index].Result" placeholder="Enter result" />
+                            <InputText class="form-control" @bind-Value="_lines[index].Result" @bind-Value:event="oninput"
+                                       placeholder="@(ClinicalRanges.IsClassifiedLabTest(_lines[index].ResolvedName) ? "e.g. 150 mg/dL or 8.3 mmol/L" : "Enter result")" />
+                            <ClinicalFlag Category="ClinicalRanges.ReadLabResult(_lines[index].ResolvedName, _lines[index].Result)?.Category" />
                         </div>
                     </div>
                 </div>

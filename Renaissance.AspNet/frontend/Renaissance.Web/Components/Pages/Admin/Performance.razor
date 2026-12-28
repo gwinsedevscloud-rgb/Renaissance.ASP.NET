@@ -1,6 +1,7 @@
 @page "/admin/performance"
 @rendermode InteractiveServer
 @inject RenaissanceApiClient Api
+@inject OutreachStateService Outreach
 @inject AuthStateService Auth
 
 <PageTitle>Staff Performance - MedReach</PageTitle>
@@ -91,6 +92,12 @@
                                 <th class="text-center">Dental</th>
                                 <th class="text-center">Eye</th>
                                 <th class="text-center">Ancillary</th>
+                                @if (Outreach.ChoosesProgramme)
+                                {
+                                    <th class="text-center">Cancer Care</th>
+                                    <th class="text-center">Post Eye Surgery</th>
+                                    <th class="text-center">ECG</th>
+                                }
                                 <th class="text-center">Total</th>
                                 <th>Last activity</th>
                             </tr>
@@ -113,6 +120,12 @@
                                     <td class="text-center">@Count(s.Dental)</td>
                                     <td class="text-center">@Count(s.Eye)</td>
                                     <td class="text-center">@Count(s.Ancillary)</td>
+                                    @if (Outreach.ChoosesProgramme)
+                                    {
+                                        <td class="text-center">@Count(s.CancerCare)</td>
+                                        <td class="text-center">@Count(s.PostEyeSurgery)</td>
+                                        <td class="text-center">@Count(s.Ecg)</td>
+                                    }
                                     <td class="text-center fw-bold">@Count(s.Attended)</td>
                                     <td class="text-nowrap"><small class="text-muted">@(s.LastActivityUtc is { } at ? DateTime.SpecifyKind(at, DateTimeKind.Utc).ToLocalTime().ToString("g") : "—")</small></td>
                                 </tr>

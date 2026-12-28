@@ -21,6 +21,42 @@ public class HospitalModuleService : IHospitalModuleService
         _tenant = tenant;
     }
 
+    private static bool IsMedReach(Guid? tenantId) => tenantId == Tenant.DefaultTenantId;
+
+    /// <summary>Whether an organization has this service point at all.</summary>
+    private static bool Offers(Guid? tenantId, AppModule module)
+        => IsMedReach(tenantId) || !HospitalModuleCatalog.MedReachModules.Contains(module);
+
+    /// <summary>
+    /// MedReach's newer service points that its saved settings do not mention yet. They are on, with every
+    /// referral allowed, until an administrator saves the settings.
+    /// </summary>
+    private async Task<List<AppModule>> NotYetConfiguredAsync(Guid? tenantId, Guid scope, CancellationToken cancellationToken)
+    {
+        if (!IsMedReach(tenantId))
+        {
+            return [];
+        }
+
+        var known = await _db.HospitalModuleConfigs.AsNoTracking()
+            .Where(c => c.TenantId == scope)
+            .Select(c => c.Module)
+            .ToListAsync(cancellationToken);
+        return HospitalModuleCatalog.MedReachModules.Except(known).ToList();
+    }
+
+    private async Task<List<ModuleReferralLink>> LoadLinksAsync(Guid scope, CancellationToken cancellationToken)
+    {
+        var links = await _db.ModuleReferralLinks.AsNoTracking().Where(l => l.TenantId == scope).ToListAsync(cancellationToken);
+        var added = await NotYetConfiguredAsync(_tenant.TenantId, scope, cancellationToken);
+        links.AddRange(HospitalModuleCatalog.DefaultReferralLinks()
+            .Where(l => added.Contains(l.Source) || added.Contains(l.Target))
+            .Select(l => new ModuleReferralLink { TenantId = scope, SourceModule = l.Source, TargetModule = l.Target }));
+        return links.Where(l => Offers(_tenant.TenantId, l.SourceModule) && Offers(_tenant.TenantId, l.TargetModule))
+            .DistinctBy(l => (l.SourceModule, l.TargetModule))
+            .ToList();
+    }
+
     private async Task<Guid> ScopeForAsync(Guid? tenantId, CancellationToken cancellationToken)
     {
         await EnsureSeededAsync(cancellationToken);
@@ -36,7 +72,7 @@ public class HospitalModuleService : IHospitalModuleService
             .Where(c => c.TenantId == scope)
             .OrderBy(c => c.SortOrder)
             .ToListAsync(cancellationToken);
-        var links = await _db.ModuleReferralLinks.AsNoTracking().Where(l => l.TenantId == scope).ToListAsync(cancellationToken);
+        var links = await LoadLinksAsync(scope, cancellationToken);
         var latest = configs.MaxBy(c => c.UpdatedAtUtc);
 
         return new HospitalModulesConfigDto
@@ -53,7 +89,7 @@ public class HospitalModuleService : IHospitalModuleService
         var enabled = await GetEnabledModulesAsync(cancellationToken);
         var enabledSet = enabled.ToHashSet();
         var scope = await ScopeForAsync(_tenant.TenantId, cancellationToken);
-        var links = await _db.ModuleReferralLinks.AsNoTracking().Where(l => l.TenantId == scope).ToListAsync(cancellationToken);
+        var links = await LoadLinksAsync(scope, cancellationToken);
 
         return new HospitalModulesStateDto
         {
@@ -73,7 +109,7 @@ public class HospitalModuleService : IHospitalModuleService
         await EnsureSeededAsync(cancellationToken);
 
         var enabled = request.EnabledModules
-            .Where(HospitalModuleCatalog.IsConfigurable)
+            .Where(m => HospitalModuleCatalog.IsConfigurable(m) && Offers(_tenant.TenantId, m))
             .Distinct()
             .ToHashSet();
 
@@ -87,7 +123,7 @@ public class HospitalModuleService : IHospitalModuleService
         var target = _tenant.TenantId ?? Shared;
         var configs = await _db.HospitalModuleConfigs.Where(c => c.TenantId == target).ToListAsync(cancellationToken);
         var sort = 0;
-        foreach (var module in HospitalModuleCatalog.ConfigurableModules)
+        foreach (var module in HospitalModuleCatalog.ConfigurableModules.Where(m => Offers(_tenant.TenantId, m)))
         {
             var config = configs.FirstOrDefault(c => c.Module == module);
             if (config is null)
@@ -140,7 +176,8 @@ public class HospitalModuleService : IHospitalModuleService
             .ToListAsync(cancellationToken);
 
         return HospitalModuleCatalog.CoreModules
-            .Concat(enabledConfigurable)
+            .Concat(enabledConfigurable.Where(m => Offers(tenantId, m)))
+            .Concat(await NotYetConfiguredAsync(tenantId, scope, cancellationToken))
             .Distinct()
             .ToList();
     }
@@ -153,10 +190,15 @@ public class HospitalModuleService : IHospitalModuleService
             return true;
         }
 
+        if (!Offers(_tenant.TenantId, module))
+        {
+            return false;
+        }
+
         var scope = await ScopeForAsync(_tenant.TenantId, cancellationToken);
         var config = await _db.HospitalModuleConfigs.AsNoTracking()
             .FirstOrDefaultAsync(c => c.TenantId == scope && c.Module == module, cancellationToken);
-        return config?.IsEnabled ?? false;
+        return config?.IsEnabled ?? HospitalModuleCatalog.MedReachModules.Contains(module);
     }
 
     public async Task<bool> CanReferAsync(AppModule source, AppModule target, CancellationToken cancellationToken = default)
@@ -173,8 +215,7 @@ public class HospitalModuleService : IHospitalModuleService
         }
 
         var scope = await ScopeForAsync(_tenant.TenantId, cancellationToken);
-        return await _db.ModuleReferralLinks.AsNoTracking()
-            .AnyAsync(l => l.TenantId == scope && l.SourceModule == source && l.TargetModule == target, cancellationToken);
+        return (await LoadLinksAsync(scope, cancellationToken)).Any(l => l.SourceModule == source && l.TargetModule == target);
     }
 
     public async Task<IReadOnlyList<AppModule>> GetReferralTargetsAsync(
@@ -187,10 +228,9 @@ public class HospitalModuleService : IHospitalModuleService
         }
 
         var scope = await ScopeForAsync(_tenant.TenantId, cancellationToken);
-        var links = await _db.ModuleReferralLinks.AsNoTracking()
-            .Where(l => l.TenantId == scope && l.SourceModule == source)
-            .Select(l => l.TargetModule)
-            .ToListAsync(cancellationToken);
+        var links = (await LoadLinksAsync(scope, cancellationToken))
+            .Where(l => l.SourceModule == source)
+            .Select(l => l.TargetModule);
 
         var enabled = (await GetEnabledModulesAsync(cancellationToken)).ToHashSet();
         return links.Where(enabled.Contains).OrderBy(m => (int)m).ToList();
@@ -210,7 +250,7 @@ public class HospitalModuleService : IHospitalModuleService
         }
 
         var sort = 0;
-        foreach (var module in HospitalModuleCatalog.ConfigurableModules)
+        foreach (var module in HospitalModuleCatalog.ConfigurableModules.Except(HospitalModuleCatalog.MedReachModules))
         {
             _db.HospitalModuleConfigs.Add(new HospitalModuleConfig
             {
@@ -220,7 +260,8 @@ public class HospitalModuleService : IHospitalModuleService
             });
         }
 
-        foreach (var (source, target) in HospitalModuleCatalog.DefaultReferralLinks())
+        foreach (var (source, target) in HospitalModuleCatalog.DefaultReferralLinks()
+                     .Where(l => Offers(null, l.Source) && Offers(null, l.Target)))
         {
             _db.ModuleReferralLinks.Add(new ModuleReferralLink
             {
@@ -232,7 +273,7 @@ public class HospitalModuleService : IHospitalModuleService
         await _db.SaveChangesAsync(cancellationToken);
     }
 
-    private static List<ModuleServiceDescriptorDto> BuildServiceDescriptors(IReadOnlyList<HospitalModuleConfig> configs)
+    private List<ModuleServiceDescriptorDto> BuildServiceDescriptors(IReadOnlyList<HospitalModuleConfig> configs)
     {
         var configMap = configs.ToDictionary(c => c.Module);
         var list = new List<ModuleServiceDescriptorDto>();
@@ -253,7 +294,7 @@ public class HospitalModuleService : IHospitalModuleService
             });
         }
 
-        foreach (var module in HospitalModuleCatalog.ConfigurableModules)
+        foreach (var module in HospitalModuleCatalog.ConfigurableModules.Where(m => Offers(_tenant.TenantId, m)))
         {
             configMap.TryGetValue(module, out var config);
             list.Add(new ModuleServiceDescriptorDto

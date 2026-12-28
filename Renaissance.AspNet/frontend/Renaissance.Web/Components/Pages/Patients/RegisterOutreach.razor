@@ -23,7 +23,7 @@
             </a>
         </EmptyPanel>
     }
-    else if (Outreach.ActiveProgram is null)
+    else if (!Outreach.CanRegister)
     {
         <PageHeader Title="Outreach registration" BackHref="/patients" BackLabel="Patients" />
 
@@ -57,7 +57,7 @@
                         <div class="client-number-card-icon">
                             <i class="bi @(_overflowNoCard ? "bi-arrow-repeat" : _validated ? "bi-check-circle-fill" : "bi-upc-scan")"></i>
                         </div>
-                        <div class="client-number-label">@(_overflowNoCard ? "Overflow patient ID" : "Queue tag / patient ID")</div>
+                        <div class="client-number-label">@(_overflowNoCard ? Outreach.ChoosesProgramme ? "Patient ID" : "Overflow patient ID" : "Queue tag / patient ID")</div>
                         <div class="client-number-value">
                             @if (_overflowNoCard)
                             {
@@ -71,7 +71,7 @@
                         <p class="client-number-hint">
                             @if (_overflowNoCard)
                             {
-                                <span>No printed card — ID continues after the last tag</span>
+                                <span>@(Outreach.ChoosesProgramme ? "Given automatically when you save" : "No printed card — ID continues after the last tag")</span>
                             }
                             else if (_validated)
                             {
@@ -97,11 +97,10 @@
                 <div class="form-tips-card outreach-flow-card">
                     <h4><i class="bi bi-signpost-2 me-1"></i> Outreach flow</h4>
                     <ol class="outreach-flow-steps">
-                        <li class="is-current"><span>1</span> Registration</li>
-                        <li><span>2</span> Triage</li>
-                        <li><span>3</span> Laboratory</li>
-                        <li><span>4</span> Consultation</li>
-                        <li><span>5</span> Pharmacy</li>
+                        @for (var i = 0; i < FlowSteps.Count; i++)
+                        {
+                            <li class="@(i == 0 ? "is-current" : null)"><span>@(i + 1)</span> @FlowSteps[i]</li>
+                        }
                     </ol>
                 </div>
 
@@ -112,16 +111,17 @@
             </aside>
 
             <div class="client-form-main">
+                <DuplicatePatients Matches="_matches" Saving="_saving" OnDifferentPerson="RegisterAsNewAsync" />
                 <EditForm Model="_request" OnValidSubmit="SaveAsync" class="form-card form-card-create outreach-register-form">
                     <DataAnnotationsValidator />
 
                     @if (_requiresPreGeneratedId)
                     {
-                        <FormSection Title="Patient queue card" Subtitle="Enter the printed tag number, or register without a card after tags run out" Icon="bi-upc-scan">
+                        <FormSection Title="Patient queue card" Subtitle="@(Outreach.ChoosesProgramme ? "Only needed when the patient is holding a printed card" : "Enter the printed tag number, or register without a card after tags run out")" Icon="bi-upc-scan">
                             <div class="form-check mb-3">
                                 <input class="form-check-input" type="checkbox" id="overflowNoCard" checked="@_overflowNoCard" @onchange="OnOverflowChanged" />
                                 <label class="form-check-label" for="overflowNoCard">
-                                    Patient has no printed card (continue from last ID)
+                                    @(Outreach.ChoosesProgramme ? "Give the ID automatically (untick to use a printed card)" : "Patient has no printed card (continue from last ID)")
                                 </label>
                             </div>
 
@@ -167,8 +167,18 @@
                         </FormSection>
                     }
 
-                    <FormSection Title="Demographics" Subtitle="Sex, age, and phone" Icon="bi-person">
+                    <FormSection Title="Demographics" Subtitle="@(Outreach.ChoosesProgramme ? "Name, sex, age, and phone" : "Sex, age, and phone")" Icon="bi-person">
                         <div class="row g-3">
+                            @if (Outreach.ChoosesProgramme)
+                            {
+                                <div class="col-12">
+                                    <FormLabel Text="Full name" Icon="bi-person" Required="true" />
+                                    <div class="form-input-group">
+                                        <span class="form-input-icon"><i class="bi bi-person"></i></span>
+                                        <InputText class="form-control" @bind-Value="_request.FullName" maxlength="150" autocomplete="off" placeholder="Patient's full name" />
+                                    </div>
+                                </div>
+                            }
                             <div class="col-md-3">
                                 <FormLabel Text="Sex" Icon="bi-gender-ambiguous" Required="true" />
                                 <InputSelect class="form-select" @bind-Value="_request.Sex">
@@ -177,15 +187,15 @@
                                     <option value="Female">Female</option>
                                 </InputSelect>
                             </div>
-                            <div class="col-md-3">
+                            <div class="col-md-2">
                                 <FormLabel Text="Age" Icon="bi-calendar3" Required="true" />
                                 <InputNumber class="form-control" @bind-Value="_request.Age" min="0" />
                             </div>
-                            <div class="col-md-3">
+                            <div class="col-md-4">
                                 <FormLabel Text="Age unit" Required="true" />
                                 <InputSelect class="form-select" @bind-Value="_request.AgeUnit">
-                                    <option value="Years">Years</option>
-                                    <option value="Months">Months</option>
+                                    <option value="Years">@(Outreach.ChoosesProgramme ? "Years (5 and over)" : "Years")</option>
+                                    <option value="Months">@(Outreach.ChoosesProgramme ? "Months (under 5)" : "Months")</option>
                                 </InputSelect>
                             </div>
                             <div class="col-md-3">
@@ -208,6 +218,7 @@
                                     <option value="Married">Married</option>
                                     <option value="Cohabiting">Cohabiting</option>
                                     <option value="Divorced/Separated">Divorced/Separated</option>
+                                    <option value="Widowed">Widowed</option>
                                 </InputSelect>
                             </div>
                             <div class="col-md-6">
@@ -232,6 +243,26 @@
                                     <option value="Unemployed">Unemployed</option>
                                 </InputSelect>
                             </div>
+                            @if (Outreach.ChoosesProgramme)
+                            {
+                                <div class="col-md-6">
+                                    <FormLabel Text="Level of education" Icon="bi-mortarboard" />
+                                    <InputSelect class="form-select" @bind-Value="_request.Education">
+                                        <option value="">Select</option>
+                                        @foreach (var level in PatientRules.EducationLevels)
+                                        {
+                                            <option value="@level">@level</option>
+                                        }
+                                    </InputSelect>
+                                </div>
+                            }
+                            @if (Outreach.ChoosesProgramme && PatientRules.IsAdult(_request.Age, _request.AgeUnit))
+                            {
+                                <div class="col-md-6">
+                                    <FormLabel Text="Average monthly income (₦)" Icon="bi-cash" />
+                                    <InputNumber class="form-control" @bind-Value="_request.MonthlyIncome" min="0" step="1" placeholder="Adults only" />
+                                </div>
+                            }
                         </div>
                     </FormSection>
 
@@ -255,6 +286,7 @@
                         </div>
                     }
 
+                    <DataCollector />
                     <FormActions SaveLabel="Register patient" SaveIcon="bi-person-check" CancelHref="/patients" Saving="_saving" />
                 </EditForm>
             </div>
@@ -263,7 +295,7 @@
 </div>
 
 @code {
-    private RegisterOutreachPatientRequest _request = new() { AgeUnit = "Years", Age = 1 };
+    private RegisterOutreachPatientRequest _request = new() { AgeUnit = "Years" };
     private bool _requiresPreGeneratedId;
     private string? _programName;
     private string? _outreachCode;
@@ -274,6 +306,11 @@
     private bool _saving;
     private string? _idMessage;
     private string? _error;
+    private List<PatientMatch> _matches = [];
+
+    private List<string> FlowSteps => Outreach.Chosen is { } chosen
+        ? chosen.FlowModules.Select(ProgrammeNames.ServicePoint).ToList()
+        : ["Registration", "Triage", "Laboratory", "Consultation", "Pharmacy"];
 
     private string OutreachSubtitle
     {
@@ -287,11 +324,18 @@
     protected override void OnInitialized()
     {
         var program = Outreach.ActiveProgram;
+        _request.CareProgramId = program?.Id;
         _programName = program?.Name;
         _outreachCode = program?.OutreachCode;
         _requiresPreGeneratedId = program?.PatientIdMode == PatientIdMode.PreGenerated;
         _availableTags = program?.AvailableIdCount ?? 0;
-        _overflowNoCard = _requiresPreGeneratedId && _availableTags <= 0;
+        // MedReach numbers patients automatically; a printed card is only typed in when the patient has one.
+        _overflowNoCard = _requiresPreGeneratedId && (_availableTags <= 0 || Outreach.ChoosesProgramme);
+        if (!Outreach.ChoosesProgramme)
+        {
+            _request.Age = 1;
+        }
+
         _validated = !_requiresPreGeneratedId || _overflowNoCard;
         if (_overflowNoCard)
         {
@@ -321,14 +365,17 @@
         try
         {
             var result = await Api.ValidateProgramPatientIdAsync(_request.ProgramPatientIdCode ?? string.Empty);
+            if (result.IsValid && result.CareProgramId != _request.CareProgramId)
+            {
+                _validated = false;
+                _idMessage = $"This card is for {result.ProgramName}, not {_programName}. Use a {_programName} card, or change the programme first.";
+                return;
+            }
+
             _validated = result.IsValid;
             _idMessage = result.IsValid
                 ? $"Card maps to patient ID {result.PatientIdCode ?? _request.ProgramPatientIdCode} ({result.ProgramName})"
                 : result.Message;
-            if (result.CareProgramId.HasValue)
-            {
-                _request.CareProgramId = result.CareProgramId;
-            }
         }
         catch (Exception ex)
         {
@@ -345,11 +392,21 @@
     {
         if (_requiresPreGeneratedId && !_overflowNoCard && !_validated)
         {
-            _error = "Verify the queue card before registering, or tick “no printed card” for overflow patients.";
+            _error = "Verify the queue card before registering, or tick the box above it.";
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(_request.Sex) || _request.Age <= 0)
+        if (Outreach.ChoosesProgramme)
+        {
+            _error = !PatientRules.IsRealName(_request.FullName) ? "Enter the patient's name."
+                : string.IsNullOrWhiteSpace(_request.Sex) ? "Choose the patient's sex."
+                : PatientRules.AgeProblem(_request.Age, _request.AgeUnit);
+            if (_error is not null)
+            {
+                return;
+            }
+        }
+        else if (string.IsNullOrWhiteSpace(_request.Sex) || _request.Age is null or <= 0)
         {
             _error = "Sex and age are required.";
             return;
@@ -357,6 +414,7 @@
 
         _saving = true;
         _error = null;
+        _matches = [];
         try
         {
             if (_overflowNoCard)
@@ -364,16 +422,25 @@
                 _request.ProgramPatientIdCode = null;
             }
 
-            // Name is assigned server-side as "Patient {Patient ID}".
-            _request.FullName = string.Empty;
             var patient = await Api.RegisterOutreachPatientAsync(_request);
             Notifications.ShowSuccess($"{patient.FullName} registered · ID {patient.ClientNumber}.");
             Nav.NavigateTo("/patients");
+        }
+        catch (PossibleDuplicateException ex)
+        {
+            _matches = ex.Matches;
+            _saving = false;
         }
         catch (Exception ex)
         {
             _error = ex.Message;
             _saving = false;
         }
+    }
+
+    private Task RegisterAsNewAsync()
+    {
+        _request.NotSameAs.AddRange(_matches.Select(m => m.Id));
+        return SaveAsync();
     }
 }

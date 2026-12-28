@@ -10,6 +10,7 @@
 
 <div class="module-page module-triage">
     <StationHeader Title="Field triage" Subtitle="Vitals and risk flags · offline queue" Icon="bi-activity" />
+    <DataCollector />
 
     <div class="field-hint">
         <i class="bi bi-arrow-right-circle"></i>
@@ -40,11 +41,11 @@
                 <div class="row g-3">
                     <div class="col-6 col-md-3">
                         <label class="form-label">Weight (kg)</label>
-                        <InputNumber class="form-control" @bind-Value="_form.Weight" />
+                        <InputNumber class="form-control" @bind-Value="_form.Weight" @bind-Value:after="Refresh" />
                     </div>
                     <div class="col-6 col-md-3">
                         <label class="form-label">Height (cm)</label>
-                        <InputNumber class="form-control" @bind-Value="_form.Height" />
+                        <InputNumber class="form-control" @bind-Value="_form.Height" @bind-Value:after="Refresh" />
                     </div>
                     <div class="col-6 col-md-3">
                         <label class="form-label">Temp (°C)</label>
@@ -56,15 +57,49 @@
                     </div>
                     <div class="col-6 col-md-3">
                         <label class="form-label">BP systolic</label>
-                        <InputNumber class="form-control" @bind-Value="_form.SystolicBp" />
+                        <InputNumber class="form-control" @bind-Value="_form.SystolicBp" @bind-Value:after="Refresh" />
                     </div>
                     <div class="col-6 col-md-3">
                         <label class="form-label">BP diastolic</label>
-                        <InputNumber class="form-control" @bind-Value="_form.DiastolicBp" />
+                        <InputNumber class="form-control" @bind-Value="_form.DiastolicBp" @bind-Value:after="Refresh" />
                     </div>
                     <div class="col-6 col-md-3">
                         <label class="form-label">Resp. rate</label>
                         <InputNumber class="form-control" @bind-Value="_form.RespiratoryRate" />
+                    </div>
+                </div>
+
+                <div class="clinical-readout" aria-live="polite">
+                    <div class="clinical-readout-row">
+                        <span class="clinical-readout-name">BMI</span>
+                        @if (Bmi is { } bmi)
+                        {
+                            <strong>@bmi.ToString("0.0")</strong>
+                            @if (BmiCategory is { } bmiCategory)
+                            {
+                                <ClinicalFlag Category="bmiCategory" />
+                            }
+                            else if (AgeYears is < ClinicalRanges.AdultAgeYears)
+                            {
+                                <span class="clinical-readout-note">Under 18: adult BMI ranges are not applied</span>
+                            }
+                        }
+                        else
+                        {
+                            <span class="clinical-readout-note">Enter weight and height</span>
+                        }
+                    </div>
+                    <div class="clinical-readout-row">
+                        <span class="clinical-readout-name">Blood pressure</span>
+                        @if (ClinicalRanges.ClassifyBloodPressure(_form.SystolicBp, _form.DiastolicBp) is { } bp)
+                        {
+                            <strong>@_form.SystolicBp/@_form.DiastolicBp</strong>
+                            <ClinicalFlag Category="bp" />
+                        }
+                        else
+                        {
+                            <span class="clinical-readout-note">Enter systolic and diastolic</span>
+                        }
                     </div>
                 </div>
             </div>
@@ -94,6 +129,13 @@
     private string _displayName = "Triage";
     private bool _diabetes, _asthma, _sickle, _smoking;
     private bool _busy;
+    private int? _ageYears;
+
+    private double? Bmi => ClinicalRanges.Bmi((double?)_form.Weight, (double?)_form.Height);
+    private int? AgeYears => _ageYears;
+    private ClinicalCategory? BmiCategory => ClinicalRanges.ClassifyBmi(Bmi, AgeYears);
+
+    private void Refresh() => StateHasChanged();
 
     protected override async Task OnInitializedAsync()
     {
@@ -113,6 +155,8 @@
         _form.ClientPatientRecordId = args.ClientId;
         _form.ServerPatientId = args.ServerId;
         _displayName = string.IsNullOrWhiteSpace(args.DisplayName) ? "Triage" : args.DisplayName;
+        var patient = _patients.FirstOrDefault(p => (args.ClientId is { } c && p.ClientRecordId == c) || (args.ServerId is { } s && p.ServerId == s))?.Patient;
+        _ageYears = ClinicalRanges.AgeInYears(patient?.Age, patient?.AgeUnit);
     }
 
     private async Task SaveAsync()
@@ -132,6 +176,7 @@
             _form.SystolicBp = _form.DiastolicBp = _form.PulseRate = _form.RespiratoryRate = null;
             _diabetes = _asthma = _sickle = _smoking = false;
             _patientKey = string.Empty;
+            _ageYears = null;
             _form.ClientPatientRecordId = null;
             _form.ServerPatientId = null;
         }

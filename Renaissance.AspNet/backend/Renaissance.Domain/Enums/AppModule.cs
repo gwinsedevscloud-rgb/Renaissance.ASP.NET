@@ -17,7 +17,10 @@ public enum AppModule
     CarePrograms = 13,
     SecondaryOutreach = 14,
     /// <summary>Platform-only: create and manage organizations (tenants).</summary>
-    Tenants = 15
+    Tenants = 15,
+    CancerCare = 16,
+    PostEyeSurgery = 17,
+    Ecg = 18
 }
 
 public static class AppModuleCatalog
@@ -41,6 +44,9 @@ public static class AppModuleCatalog
         AppModule.CarePrograms => "Care Programs",
         AppModule.SecondaryOutreach => "Secondary Outreach",
         AppModule.Tenants => "Organizations",
+        AppModule.CancerCare => "Cancer Care",
+        AppModule.PostEyeSurgery => "Post Eye Surgery",
+        AppModule.Ecg => "ECG Screening",
         _ => module.ToString()
     };
 
@@ -60,6 +66,9 @@ public static class AppModuleCatalog
         AppModule.Administration => "Manage users, roles, and module access.",
         AppModule.CarePrograms => "Configure outreach care programs and patient ID batches.",
         AppModule.SecondaryOutreach => "Registration-only secondary outreach programs such as deworming.",
+        AppModule.CancerCare => "Breast and cervical screening findings and referral.",
+        AppModule.PostEyeSurgery => "Eye surgery performed and referral.",
+        AppModule.Ecg => "Heart tracing results and referral.",
         AppModule.Tenants => "Create organizations and their Tenant Admins (platform only).",
         _ => string.Empty
     };

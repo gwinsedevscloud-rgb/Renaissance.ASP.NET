@@ -1,6 +1,7 @@
 @using Renaissance.Web.Models
 @using Renaissance.Web.Helpers
 @inject StockStateService Stock
+@inject OutreachStateService Outreach
 
 @if (DualTests)
 {
@@ -16,7 +17,7 @@
                             <FormLabel Text="Test name" Icon="bi-flask" Required="@(index == 0)" />
                             <InputSelect class="form-select" @bind-Value="_lines[index].SelectedKey" @bind-Value:after="() => OnLineTestChanged(index)">
                                 <option value="">Select a test…</option>
-                                @foreach (var name in LaboratoryTestCatalog.TestNames)
+                                @foreach (var name in TestNames)
                                 {
                                     <option value="@name" disabled="@(IsTakenByOtherLine(index, name) || Stock.IsOut(name))">@name@(StockNote(name))</option>
                                 }
@@ -29,7 +30,8 @@
                         </div>
                         <div class="col-md-6">
                             <FormLabel Text="Result" Icon="bi-check2-square" Required="@(index == 0)" />
-                            <InputText class="form-control" @bind-Value="_lines[index].Result" placeholder="Enter result" />
+                            <InputText class="form-control" @bind-Value="_lines[index].Result" @bind-Value:event="oninput" placeholder="@ResultHint(_lines[index].ResolvedName)" />
+                            <ClinicalFlag Category="ClinicalRanges.ReadLabResult(_lines[index].ResolvedName, _lines[index].Result)?.Category" />
                         </div>
                     </div>
                 </div>
@@ -57,7 +59,7 @@ else
                 <FormLabel Text="Test name" Icon="bi-flask" Required="true" />
                 <InputSelect class="form-select" @bind-Value="_selectedTestName" @bind-Value:after="OnSingleTestChanged">
                     <option value="">Select a test…</option>
-                    @foreach (var name in LaboratoryTestCatalog.TestNames)
+                    @foreach (var name in TestNames)
                     {
                         <option value="@name" disabled="@(Stock.IsOut(name))">@name@(StockNote(name))</option>
                     }
@@ -70,7 +72,8 @@ else
             </div>
             <div class="col-md-6">
                 <FormLabel Text="Result" Icon="bi-check2-square" Required="true" />
-                <InputText class="form-control" @bind-Value="Model!.Result" placeholder="Enter result" />
+                <InputText class="form-control" @bind-Value="Model!.Result" @bind-Value:event="oninput" placeholder="@ResultHint(Model!.TestName)" />
+                <ClinicalFlag Category="ClinicalRanges.ReadLabResult(Model!.TestName, Model!.Result)?.Category" />
             </div>
             <div class="col-12">
                 <FormLabel Text="Note" Icon="bi-journal-text" />
@@ -96,12 +99,20 @@ else
     [Parameter] public Laboratory? Model { get; set; }
     [Parameter] public bool DualTests { get; set; }
 
+    private IEnumerable<string> TestNames => Outreach.ChoosesProgramme
+        ? LaboratoryTestCatalog.TestNames.Append(ServiceForms.Haemoglobin)
+        : LaboratoryTestCatalog.TestNames;
+
     private readonly LabTestLine[] _lines = [new(), new()];
     private string? SharedNote { get; set; }
     private string _selectedTestName = string.Empty;
     private string? _error;
 
     protected override async Task OnInitializedAsync() => await Stock.RefreshAsync();
+
+    private static string ResultHint(string? testName) => ClinicalRanges.IsClassifiedLabTest(testName)
+        ? "e.g. 150 mg/dL or 8.3 mmol/L"
+        : "Enter result";
 
     private string StockNote(string testName) => Stock.Find(testName) switch
     {
@@ -123,7 +134,7 @@ else
             return;
         }
 
-        _selectedTestName = LaboratoryTestCatalog.IsKnownTest(Model.TestName)
+        _selectedTestName = TestNames.Contains(Model.TestName, StringComparer.OrdinalIgnoreCase)
             ? Model.TestName!
             : LaboratoryTestCatalog.OtherKey;
     }

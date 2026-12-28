@@ -40,6 +40,29 @@ public class StakeholdersDashboardController : ControllerBase
         });
     }
 
+    [HttpGet("consolidated")]
+    public async Task<ActionResult<ConsolidatedReportDto>> GetConsolidated(
+        [FromQuery] CareProgramType? programType,
+        [FromQuery] string? location,
+        CancellationToken cancellationToken)
+    {
+        var dto = await _dashboard.GetConsolidatedAsync(programType, location, cancellationToken);
+        return dto is null ? NotFound() : Ok(dto);
+    }
+
+    /// <summary>MedReach's Health-in-Motion report, worked out from the records as they are now.</summary>
+    [HttpGet("him-report")]
+    public async Task<ActionResult<HimReportDto>> GetHimReport(
+        [FromServices] IHimReportService report,
+        [FromQuery] Guid? careProgramId,
+        [FromQuery] DateTime? from,
+        [FromQuery] DateTime? to,
+        CancellationToken cancellationToken)
+    {
+        var dto = await report.GetAsync(careProgramId, from, to, cancellationToken);
+        return dto is null ? NotFound() : Ok(dto);
+    }
+
     [HttpGet("outreach/{programId:guid}")]
     public async Task<ActionResult<OutreachStakeholdersDashboardDto>> GetOutreachDashboard(
         Guid programId,

@@ -130,7 +130,9 @@ public class ReferralService : IReferralService
             throw new InvalidOperationException("No valid target modules were selected.");
         }
 
-        var patient = await _db.Patients.AsNoTracking()
+        // Tracked on purpose: it is attached to the new referrals below, and a second copy of a patient that is
+        // already loaded (a tablet record that finishes one referral and opens the next) makes the next save fail.
+        var patient = await _db.Patients
             .FirstOrDefaultAsync(p => p.Id == request.PatientId && !p.Archived, cancellationToken);
 
         if (patient is null)
@@ -189,6 +191,7 @@ public class ReferralService : IReferralService
             {
                 ReferralId = referral.Id,
                 PatientId = patient.Id,
+                CareProgramId = patient.CareProgramId,
                 PatientFullName = patient.FullName,
                 ClientNumber = patient.ClientNumber,
                 SourceModule = referral.SourceModule,
@@ -336,6 +339,7 @@ public class ReferralService : IReferralService
         {
             ReferralId = replacement.Id,
             PatientId = replacement.PatientId,
+            CareProgramId = replacement.Patient?.CareProgramId,
             PatientFullName = replacement.Patient?.FullName ?? string.Empty,
             ClientNumber = replacement.Patient?.ClientNumber ?? string.Empty,
             SourceModule = replacement.SourceModule,
@@ -617,7 +621,7 @@ public class ReferralService : IReferralService
         await _db.SaveChangesAsync(cancellationToken);
 
         var patientIds = created.Select(r => r.PatientId).Distinct().ToList();
-        var patients = await _db.Patients.AsNoTracking()
+        var patients = await _db.Patients
             .Where(p => patientIds.Contains(p.Id))
             .ToDictionaryAsync(p => p.Id, cancellationToken);
 
@@ -629,6 +633,7 @@ public class ReferralService : IReferralService
             {
                 ReferralId = referral.Id,
                 PatientId = referral.PatientId,
+                CareProgramId = patient?.CareProgramId,
                 PatientFullName = patient?.FullName ?? string.Empty,
                 ClientNumber = patient?.ClientNumber ?? string.Empty,
                 SourceModule = referral.SourceModule,

@@ -1,6 +1,7 @@
 @inject ReferralRealtimeService Realtime
 @inject NavigationManager Nav
 @inject AuthStateService Auth
+@inject OutreachStateService Outreach
 @implements IDisposable
 
 <div class="referral-toast-host">
@@ -36,7 +37,7 @@
 
     private void OnReferralReceived(ReferralNotification notification)
     {
-        if (!Auth.HasModule(notification.TargetModule)) return;
+        if (!Auth.HasModule(notification.TargetModule) || Outreach.IsOtherProgramme(notification.CareProgramId)) return;
 
         InvokeAsync(async () =>
         {

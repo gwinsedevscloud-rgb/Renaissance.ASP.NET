@@ -1,0 +1,47 @@
+namespace Renaissance.Application.Common;
+
+/// <summary>A medicine on a programme's drug list. Shared by the server, the web app and the tablet.</summary>
+public class ListedDrug
+{
+    public string Category { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string Dosage { get; set; } = string.Empty;
+    public string Frequency { get; set; } = string.Empty;
+    public string Duration { get; set; } = string.Empty;
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string Instructions => Medicines.Instructions(Dosage, Frequency, Duration);
+}
+
+/// <summary>A medicine a clinician prescribed in a consultation. The id follows it to the pharmacy.</summary>
+public class PrescribedDrug
+{
+    public Guid Id { get; set; }
+    public string? DrugCategory { get; set; }
+    public string DrugName { get; set; } = string.Empty;
+    public string? Dosage { get; set; }
+    public string? Frequency { get; set; }
+    public string? Duration { get; set; }
+    public int Quantity { get; set; } = 1;
+
+    /// <summary>Already given or declined at the pharmacy, so it can no longer be taken off the consultation.</summary>
+    public bool Handled { get; set; }
+}
+
+public static class Medicines
+{
+    /// <summary>Medicines the eye clinic hands out itself are listed under this category.</summary>
+    public const string EyeCare = "Eye care";
+    public const string Net = "ITN";
+    public const string NetName = "Insecticide-Treated Net (ITN)";
+
+    public const string GivenAtAncillary = "Given at Ancillary";
+
+    public static readonly string[] SubstituteReasons =
+        ["Out of stock", "Expired", "Not supplied to this programme", "Patient reacts to it", "Patient already takes it"];
+
+    public static string Instructions(params string?[] parts)
+        => string.Join(" · ", parts.Where(p => !string.IsNullOrWhiteSpace(p)));
+
+    public static bool Same(string? a, string? b) => string.Equals(a?.Trim(), b?.Trim(), StringComparison.OrdinalIgnoreCase);
+}

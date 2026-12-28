@@ -5,10 +5,11 @@ namespace Renaissance.Api.Authorization;
 
 public sealed class ModuleRequirement : IAuthorizationRequirement
 {
-    public ModuleRequirement(AppModule module)
+    public ModuleRequirement(params AppModule[] anyOf)
     {
-        Module = module;
+        AnyOf = anyOf;
     }
 
-    public AppModule Module { get; }
+    /// <summary>One of these is enough.</summary>
+    public IReadOnlyList<AppModule> AnyOf { get; }
 }

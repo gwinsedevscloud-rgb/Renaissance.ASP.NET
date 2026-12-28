@@ -22,8 +22,16 @@ public class RefreshTokenRequest
     public string Token { get; set; } = string.Empty;
 }
 
+public class ChangePasswordRequest
+{
+    public string CurrentPassword { get; set; } = string.Empty;
+    public string NewPassword { get; set; } = string.Empty;
+}
+
 public class CurrentUserDto
 {
+    /// <summary>Until the password is changed, every other request is refused.</summary>
+    public bool MustChangePassword { get; set; }
     public Guid Id { get; set; }
     public Guid? TenantId { get; set; }
     public string? TenantName { get; set; }

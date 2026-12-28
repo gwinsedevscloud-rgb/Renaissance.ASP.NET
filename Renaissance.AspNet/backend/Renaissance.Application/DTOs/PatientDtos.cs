@@ -20,6 +20,7 @@ public class PatientListItemDto
     public string? Religion { get; set; }
     public string? Occupation { get; set; }
     public string? Education { get; set; }
+    public decimal? MonthlyIncome { get; set; }
     public string? Address { get; set; }
     public string? PhoneNumber { get; set; }
     public string? CreatedBy { get; set; }

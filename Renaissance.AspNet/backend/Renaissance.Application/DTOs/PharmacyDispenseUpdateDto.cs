@@ -9,4 +9,8 @@ public class PharmacyDispenseUpdateDto
     public int? QuantityDispensed { get; set; }
     public string? DispensationNote { get; set; }
     public bool Dispensed { get; set; }
+    public bool Substituted { get; set; }
+    public string? SubstituteDrug { get; set; }
+    public string? SubstituteDose { get; set; }
+    public string? SubstituteReason { get; set; }
 }

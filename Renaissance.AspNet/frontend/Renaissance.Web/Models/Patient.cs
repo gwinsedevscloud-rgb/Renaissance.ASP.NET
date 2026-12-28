@@ -43,6 +43,9 @@ public class Patient : AuditEntity
     [MaxLength(100)]
     public string? Education { get; set; }
 
+    /// <summary>Average monthly income in naira, for adults only.</summary>
+    public decimal? MonthlyIncome { get; set; }
+
     [MaxLength(500)]
     public string? Address { get; set; }
 

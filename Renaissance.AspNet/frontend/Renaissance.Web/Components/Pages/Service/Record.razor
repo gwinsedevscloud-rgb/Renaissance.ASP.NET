@@ -1,0 +1,146 @@
+@page "/service/{Slug}/create/{PatientId:guid}"
+@page "/service/{Slug}/edit/{Id:guid}"
+@rendermode InteractiveServer
+@inject RenaissanceApiClient Api
+@inject NavigationManager Nav
+@inject NotificationService Notifications
+
+<PageTitle>@(_form?.Title ?? "Not found") - MedReach</PageTitle>
+
+@if (_loading)
+{
+    <LoadingState />
+}
+else if (_form is null || _patient is null)
+{
+    <EmptyPanel Icon="bi-exclamation-circle" Title="Record not found" Message="It may have been archived, or the link is wrong." />
+}
+else
+{
+    <PageHeader Title="@_form.Title" Subtitle="@($"{ClientDisplayHelper.DisplayName(_patient)} · {_patient.ClientNumber}")" Icon="@_form.Icon" />
+    <SaveError Error="_saveError" />
+    <EditForm Model="_record" OnValidSubmit="() => SaveAsync(false)" class="form-card">
+        <FormSection Title="@_form.Title" Subtitle="@_form.Intro" Icon="@_form.Icon">
+            <ServiceFormFields Form="_form" Answers="_record.Answers" Sex="@_patient.Sex" />
+        </FormSection>
+        <DataCollector Record="@(Id is null ? null : _record)" />
+        <FormActions SaveLabel="@(Id is null ? "Save record" : "Update")"
+                     CancelHref="@DoneHref"
+                     Saving="_saving"
+                     ShowReferAfterSave="@(Id is null)"
+                     OnReferAfterSave="() => SaveAsync(true)" />
+    </EditForm>
+    @if (Id is not null)
+    {
+        <button type="button" class="btn btn-outline-danger mt-2" disabled="@_saving" @onclick="ArchiveAsync"><i class="bi bi-archive me-1"></i> Archive</button>
+    }
+
+    <ReferralPromptModal Visible="_showReferral" PatientId="_patient.Id" PatientName="@ClientDisplayHelper.DisplayName(_patient)"
+                         SourceModule="_record.Module" SourceRecordId="_record.Id" OnSkipped="Finish" OnCompleted="Finish" />
+}
+
+@code {
+    [Parameter] public string Slug { get; set; } = string.Empty;
+    [Parameter] public Guid? PatientId { get; set; }
+    [Parameter] public Guid? Id { get; set; }
+
+    private ServiceForm? _form;
+    private ServiceRecord _record = new();
+    private Patient? _patient;
+    private Exception? _saveError;
+    private bool _loading = true;
+    private bool _saving;
+    private bool _showReferral;
+
+    private string DoneHref => $"/patient-dashboard/{_patient!.Id}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _form = ServiceForms.All.FirstOrDefault(f => string.Equals(f.Slug, Slug, StringComparison.OrdinalIgnoreCase));
+        if (_form is not null)
+        {
+            var module = Enum.Parse<AppModule>(_form.Module);
+            var record = Id is { } id
+                ? await Api.GetServiceRecordAsync(module, id)
+                : new ServiceRecord { Id = Guid.NewGuid(), PatientId = PatientId ?? default, Module = module };
+            if (record is not null)
+            {
+                _record = record;
+                _patient = await Api.GetPatientAsync(record.PatientId);
+            }
+        }
+
+        _loading = false;
+    }
+
+    private async Task SaveAsync(bool refer)
+    {
+        if (_saving)
+        {
+            return;
+        }
+
+        _saveError = null;
+        ServiceForms.Clean(_form!, _record.Answers, _patient!.Sex, DateTime.Today, out var problem);
+        if (problem is not null)
+        {
+            _saveError = new InvalidOperationException(problem);
+            return;
+        }
+
+        _saving = true;
+        try
+        {
+            if (Id is null)
+            {
+                await Api.CreateServiceRecordAsync(_record);
+            }
+            else
+            {
+                await Api.UpdateServiceRecordAsync(_record);
+            }
+
+            Notifications.ShowSuccess(refer ? "Saved. Select where to refer the patient to." : $"{_form!.Title} saved.");
+            if (refer)
+            {
+                _showReferral = true;
+            }
+            else
+            {
+                Finish();
+            }
+        }
+        catch (InvalidOperationException ex)
+        {
+            _saveError = ex;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private async Task ArchiveAsync()
+    {
+        _saving = true;
+        try
+        {
+            await Api.DeleteServiceRecordAsync(_record.Module, _record.Id);
+            Finish();
+        }
+        catch (InvalidOperationException ex)
+        {
+            _saveError = ex;
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private void Finish()
+    {
+        _showReferral = false;
+        Nav.NavigateTo(DoneHref);
+    }
+}

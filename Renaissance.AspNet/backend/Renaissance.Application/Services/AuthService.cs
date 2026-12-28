@@ -78,14 +78,23 @@ public class AuthService : IAuthService
                     cancellationToken);
         }
 
-        if (user is null || !_passwordHasher.Verify(request.Password, user.PasswordHash))
+        if (user is null)
         {
             throw new InvalidOperationException("Invalid organization, username, or password.");
         }
 
+        await CheckPasswordAsync(user, request.Password, "Invalid organization, username, or password.", cancellationToken);
+
         if (!user.IsActive)
         {
             throw new InvalidOperationException("This account is disabled. Contact an administrator.");
+        }
+
+        // Only here is the password itself known, so this is where old weak and starting passwords are caught.
+        if (!user.MustChangePassword && PasswordRules.Problem(request.Password, user.UserName) is not null)
+        {
+            user.MustChangePassword = true;
+            await _db.SaveChangesAsync(cancellationToken);
         }
 
         var profile = await ToCurrentUserAsync(user, tenant, cancellationToken);
@@ -137,6 +146,76 @@ public class AuthService : IAuthService
         };
     }
 
+    public async Task<LoginResponse> ChangePasswordAsync(Guid userId, ChangePasswordRequest request, CancellationToken cancellationToken = default)
+    {
+        var user = await _db.Users
+            .Include(u => u.Role)
+            .ThenInclude(r => r!.ModuleAccess)
+            .Include(u => u.ModuleAccess)
+            .Include(u => u.Tenant)
+            .FirstOrDefaultAsync(u => u.Id == userId && !u.Archived && u.IsActive, cancellationToken)
+            ?? throw new InvalidOperationException("This account is disabled. Contact an administrator.");
+
+        await CheckPasswordAsync(user, request.CurrentPassword, "The current password is not correct.", cancellationToken);
+        PasswordRules.Validate(request.NewPassword, user.UserName);
+        if (request.NewPassword == request.CurrentPassword)
+        {
+            throw new InvalidOperationException("The new password must be different from the current one.");
+        }
+
+        user.PasswordHash = _passwordHasher.Hash(request.NewPassword);
+        user.MustChangePassword = false;
+        AuditHelper.SetUpdated(user, user.UserName);
+        await _db.SaveChangesAsync(cancellationToken);
+
+        var profile = await ToCurrentUserAsync(user, user.Tenant, cancellationToken);
+        var token = _jwt.CreateToken(user.Id, user.UserName, user.FullName, profile.RoleName, user.TenantId);
+        return new LoginResponse
+        {
+            Token = token,
+            ExpiresAtUtc = _jwt.ReadTokenExpiryUtc(token),
+            User = profile
+        };
+    }
+
+    /// <summary>Checks the password, counting wrong tries and locking the account for a while after too many.</summary>
+    private async Task CheckPasswordAsync(AppUser user, string? password, string wrongMessage, CancellationToken cancellationToken)
+    {
+        var now = DateTime.UtcNow;
+        if (user.LockoutEndUtc is { } until && until > now)
+        {
+            var minutes = Math.Max(1, (int)Math.Ceiling((until - now).TotalMinutes));
+            throw new InvalidOperationException(
+                $"This account is locked after too many wrong passwords. Try again in {minutes} minute{(minutes == 1 ? "" : "s")}, "
+                + "or ask an administrator to set a new password.");
+        }
+
+        if (!string.IsNullOrEmpty(password) && _passwordHasher.Verify(password, user.PasswordHash))
+        {
+            if (user.FailedLoginCount != 0 || user.LockoutEndUtc is not null)
+            {
+                user.FailedLoginCount = 0;
+                user.LockoutEndUtc = null;
+                await _db.SaveChangesAsync(cancellationToken);
+            }
+
+            return;
+        }
+
+        user.FailedLoginCount++;
+        var locked = user.FailedLoginCount >= PasswordRules.WrongTriesAllowed;
+        if (locked)
+        {
+            user.FailedLoginCount = 0;
+            user.LockoutEndUtc = now + PasswordRules.LockDuration;
+        }
+
+        await _db.SaveChangesAsync(cancellationToken);
+        throw new InvalidOperationException(locked
+            ? $"Too many wrong passwords. This account is locked for {PasswordRules.LockDuration.TotalMinutes:0} minutes."
+            : wrongMessage);
+    }
+
     public async Task<CurrentUserDto?> GetCurrentUserAsync(Guid userId, CancellationToken cancellationToken = default)
     {
         var user = await _db.Users
@@ -183,6 +262,7 @@ public class AuthService : IAuthService
                 FullName = user.FullName,
                 RoleId = user.RoleId,
                 RoleName = user.Role?.Name ?? string.Empty,
+                MustChangePassword = user.MustChangePassword,
                 IsAdministrator = true,
                 IsPlatformAdmin = true,
                 IsTenantAdmin = false,
@@ -207,6 +287,7 @@ public class AuthService : IAuthService
             FullName = user.FullName,
             RoleId = user.RoleId,
             RoleName = user.Role?.Name ?? string.Empty,
+            MustChangePassword = user.MustChangePassword,
             IsAdministrator = isAdmin,
             IsPlatformAdmin = false,
             IsTenantAdmin = isTenantAdmin,

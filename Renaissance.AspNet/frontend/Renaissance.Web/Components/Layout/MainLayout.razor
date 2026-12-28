@@ -9,6 +9,13 @@
 @inject IJSRuntime JS
 @implements IDisposable
 
+@if (Auth.User?.MustChangePassword == true)
+{
+    @* On the way to the change-password page: the API refuses everything the menu and page would load. *@
+    <LoadingState />
+    return;
+}
+
 <div class="ren-app-shell ren-shell-with-sidebar @(_sidebarOpen ? "sidebar-open" : null) @(_sidebarCollapsed ? "sidebar-collapsed" : null)">
     <aside class="ren-sidebar" id="mainNav" aria-label="Main navigation">
         <div class="ren-sidebar-glow" aria-hidden="true"></div>
@@ -47,6 +54,14 @@
                 <span class="ren-side-ico"><i class="bi bi-house-door"></i></span>
                 <span>Home</span>
             </a>
+
+            @if (Outreach.Programmes.Count > 0)
+            {
+                <a class="ren-side-link @(IsPathActive("programme") ? "active" : null)" href="/programme" @onclick="CloseSidebar" title="@(Outreach.ChosenLabel is { } label ? $"Programme: {label}. Click to change it." : "Choose a programme")">
+                    <span class="ren-side-ico"><i class="bi bi-signpost-split"></i></span>
+                    <span class="text-truncate">Programme@(Outreach.ChosenLabel is { } name ? $": {name}" : null)</span>
+                </a>
+            }
 
             @if (Auth.HasModule(AppModule.Clients))
             {
@@ -118,6 +133,13 @@
                     <span class="ren-side-ico"><i class="bi bi-graph-up-arrow"></i></span>
                     <span>Stakeholders</span>
                 </a>
+                @if (Outreach.ChoosesProgramme)
+                {
+                    <a class="ren-side-link @(IsPathActive("him-report") ? "active" : null)" href="/him-report" @onclick="CloseSidebar" title="HIM report">
+                        <span class="ren-side-ico"><i class="bi bi-file-earmark-bar-graph"></i></span>
+                        <span>HIM report</span>
+                    </a>
+                }
             }
 
             @if (Auth.HasModule(AppModule.Tenants))
@@ -168,6 +190,12 @@
                         <a class="ren-side-sublink" href="/admin/outreach-stock" @onclick="CloseSidebar" title="Outreach stock">
                             <span class="ren-side-sublink-label"><i class="bi bi-box-seam"></i>Outreach stock</span>
                         </a>
+                        @if (Outreach.ChoosesProgramme)
+                        {
+                            <a class="ren-side-sublink" href="/admin/drug-list" @onclick="CloseSidebar" title="Drug list">
+                                <span class="ren-side-sublink-label"><i class="bi bi-capsule-pill"></i>Drug list</span>
+                            </a>
+                        }
                         <a class="ren-side-sublink" href="/admin/settings" @onclick="CloseSidebar" title="Settings">
                             <span class="ren-side-sublink-label"><i class="bi bi-gear"></i>Settings</span>
                         </a>
@@ -206,6 +234,11 @@
                     <ul class="dropdown-menu ren-sidebar-user-menu">
                         <li class="dropdown-item-text text-muted small">Signed in</li>
                         <li><hr class="dropdown-divider" /></li>
+                        <li>
+                            <a class="dropdown-item" href="/change-password">
+                                <i class="bi bi-key me-2"></i>Change password
+                            </a>
+                        </li>
                         <li>
                             <button class="dropdown-item" type="button" @onclick="LogoutAsync">
                                 <i class="bi bi-box-arrow-right me-2"></i>Sign out
@@ -372,7 +405,11 @@
 
     private void OnBrandChanged() => InvokeAsync(StateHasChanged);
 
-    private void OnOutreachChanged() => InvokeAsync(ApplyRouteState);
+    private void OnOutreachChanged() => InvokeAsync(() =>
+    {
+        ApplyRouteState();
+        StateHasChanged();
+    });
 
     private async void OnLocationChanged(object? sender, LocationChangedEventArgs e)
     {
@@ -404,8 +441,20 @@
             return;
         }
 
+        if (Auth.User!.MustChangePassword)
+        {
+            Nav.NavigateTo("/change-password");
+            return;
+        }
+
+        if (Outreach.NeedsChoice && NeedsProgramme(path))
+        {
+            Nav.NavigateTo("/programme");
+            return;
+        }
+
         _outreachNav = SecondaryOutreachNav.Items
-            .Where(i => i.IsVisible(Auth.User))
+            .Where(i => Outreach.ShowsSecondary && i.IsVisible(Auth.User))
             .Select(i => i with { Href = SecondaryOutreachNav.EnrolledHref(i.ProgramId) })
             .ToList();
 
@@ -455,6 +504,10 @@
             _adminOpen = true;
         }
     }
+
+    // Running the organization and reading reports do not belong to one programme.
+    private static bool NeedsProgramme(string path)
+        => path.Split('/', '?')[0].ToLowerInvariant() is not ("programme" or "admin" or "stakeholders" or "him-report" or "login" or "access-denied" or "not-found" or "error");
 
     private static bool TryParseOutreachEnrolled(string path, out Guid programId)
     {

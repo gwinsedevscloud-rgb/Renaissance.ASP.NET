@@ -36,4 +36,27 @@ public class PharmacyPrescription : AuditEntity
 
     [Display(Name = "Quantity Dispensed")]
     public int? QuantityDispensed { get; set; }
+
+    public Guid? ConsultationId { get; set; }
+    public Guid? AncillaryId { get; set; }
+    public int? QuantityPrescribed { get; set; }
+    public bool Substituted { get; set; }
+    public string? SubstituteDrug { get; set; }
+    public string? SubstituteDose { get; set; }
+    public string? SubstituteReason { get; set; }
+    public string? DispensedBy { get; set; }
+    public DateTime? DispensedDate { get; set; }
+
+    /// <summary>"Paracetamol × 10", or "Paracetamol → gave Ibuprofen × 10 (Out of stock)".</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string Outcome
+    {
+        get
+        {
+            var quantity = QuantityDispensed is > 0 ? $" × {QuantityDispensed}" : string.Empty;
+            return Substituted
+                ? $"{DrugName} → gave {SubstituteDrug}{quantity} ({SubstituteReason})"
+                : $"{DrugName}{quantity}{(AncillaryId is null ? null : " · given at Ancillary")}";
+        }
+    }
 }

@@ -22,6 +22,10 @@ public enum ProgramPatientIdStatus
 
 public enum CareProgramType
 {
+    /// <summary>A full programme with its own registration and patient flow. MedReach calls it Health-in-Motion (HIM).</summary>
     Primary = 0,
-    Secondary = 1
+    /// <summary>An activity that runs beside a full programme.</summary>
+    Secondary = 1,
+    /// <summary>MedReach's second full programme, Vision First Plus (VF+). Several HIM and VF+ outreaches can run at the same time.</summary>
+    VisionFirstPlus = 2
 }

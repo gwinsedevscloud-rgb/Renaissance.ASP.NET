@@ -77,7 +77,24 @@
                                 <i class="bi bi-heart-pulse"></i>
                                 <span class="triage-metric-name">BP</span>
                                 <strong>@(t.SystolicBp is not null && t.DiastolicBp is not null ? $"{t.SystolicBp}/{t.DiastolicBp}" : "—")</strong>
+                                @if (TriageVitalsHelper.BpLabel(t.SystolicBp, t.DiastolicBp) is { } bpLabel)
+                                {
+                                    <span class="triage-metric-flag">@bpLabel</span>
+                                }
                             </div>
+                            @if (ClinicalRanges.Bmi(t.Weight, t.Height) is { } bmi)
+                            {
+                                var bmiCategory = ClinicalRanges.ClassifyBmi(bmi, ClinicalRanges.AgeInYears(patient?.Age, patient?.AgeUnit));
+                                <div class="triage-metric @(bmiCategory?.CssSuffix ?? "is-empty")">
+                                    <i class="bi bi-speedometer"></i>
+                                    <span class="triage-metric-name">BMI</span>
+                                    <strong>@bmi.ToString("0.0")</strong>
+                                    @if (bmiCategory is not null)
+                                    {
+                                        <span class="triage-metric-flag">@bmiCategory.Label</span>
+                                    }
+                                </div>
+                            }
                             <div class="triage-metric @TriageVitalsHelper.TempCssClass(t.Temperature)">
                                 <i class="bi bi-thermometer-half"></i>
                                 <span class="triage-metric-name">Temp</span>

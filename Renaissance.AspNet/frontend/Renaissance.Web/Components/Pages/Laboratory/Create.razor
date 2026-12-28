@@ -17,6 +17,7 @@ else
     }
     <EditForm Model="_formAnchor" OnValidSubmit="SaveAsync" class="form-card">
         <LabForm @ref="_labForm" DualTests="true" />
+        <DataCollector />
         <FormActions SaveLabel="Save record"
                      SaveIcon="bi-droplet"
                      CancelHref="@($"/patient-dashboard/{PatientId}")"

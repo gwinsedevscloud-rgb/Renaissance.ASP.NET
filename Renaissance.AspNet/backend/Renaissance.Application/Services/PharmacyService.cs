@@ -11,11 +11,13 @@ public class PharmacyService : IPharmacyService
 {
     private readonly IApplicationDbContext _db;
     private readonly IReferralService _referrals;
+    private readonly IDrugListService _drugs;
 
-    public PharmacyService(IApplicationDbContext db, IReferralService referrals)
+    public PharmacyService(IApplicationDbContext db, IReferralService referrals, IDrugListService drugs)
     {
         _db = db;
         _referrals = referrals;
+        _drugs = drugs;
     }
 
     public async Task<List<PharmacyPrescription>> GetAllAsync(CancellationToken cancellationToken = default)
@@ -58,6 +60,9 @@ public class PharmacyService : IPharmacyService
             prescription.Id = Guid.NewGuid();
         }
 
+        prescription.AncillaryId = null;
+        await PrepareNewAsync([prescription], cancellationToken);
+        await CheckSubstituteAsync(prescription, cancellationToken);
         AuditHelper.SetCreated(prescription);
         _db.PharmacyPrescriptions.Add(prescription);
         await _db.SaveChangesAsync(cancellationToken);
@@ -70,6 +75,7 @@ public class PharmacyService : IPharmacyService
 
     public async Task CreateBulkAsync(List<PharmacyPrescription> prescriptions, CancellationToken cancellationToken = default)
     {
+        await PrepareNewAsync(prescriptions, cancellationToken);
         foreach (var prescription in prescriptions)
         {
             if (!await _db.Patients.AnyAsync(p => p.Id == prescription.PatientId && !p.Archived, cancellationToken))
@@ -83,6 +89,8 @@ public class PharmacyService : IPharmacyService
             }
 
             prescription.Status = DispensationStatus.PENDING;
+            prescription.AncillaryId = null;
+            await CheckSubstituteAsync(prescription, cancellationToken);
             AuditHelper.SetCreated(prescription);
             _db.PharmacyPrescriptions.Add(prescription);
         }
@@ -104,16 +112,33 @@ public class PharmacyService : IPharmacyService
             return null;
         }
 
-        prescription.PatientId = incoming.PatientId;
-        prescription.DrugCategory = incoming.DrugCategory;
-        prescription.DrugName = incoming.DrugName;
-        prescription.Dosage = incoming.Dosage;
-        prescription.Frequency = incoming.Frequency;
-        prescription.Duration = incoming.Duration;
+        RecordChangedException.ThrowIfChanged(prescription, incoming.UpdatedDate);
+
+        // At MedReach what was prescribed is kept for audit; the pharmacy records only what it gave.
+        if (!_drugs.Applies)
+        {
+            prescription.PatientId = incoming.PatientId;
+            prescription.DrugCategory = incoming.DrugCategory;
+            prescription.DrugName = incoming.DrugName;
+            prescription.Dosage = incoming.Dosage;
+            prescription.Frequency = incoming.Frequency;
+            prescription.Duration = incoming.Duration;
+        }
+
         prescription.Dispensed = incoming.Dispensed;
         prescription.DispensationNote = incoming.DispensationNote;
         prescription.Status = incoming.Status;
+        if (prescription.Status != DispensationStatus.DISPENSED)
+        {
+            prescription.AncillaryId = null;
+        }
+
         prescription.QuantityDispensed = incoming.QuantityDispensed;
+        prescription.Substituted = incoming.Substituted;
+        prescription.SubstituteDrug = incoming.SubstituteDrug;
+        prescription.SubstituteDose = incoming.SubstituteDose;
+        prescription.SubstituteReason = incoming.SubstituteReason;
+        await CheckSubstituteAsync(prescription, cancellationToken);
         AuditHelper.SetUpdated(prescription);
 
         await _db.SaveChangesAsync(cancellationToken);
@@ -136,10 +161,26 @@ public class PharmacyService : IPharmacyService
                 throw new InvalidOperationException($"Prescription not found: {update.Id}");
             }
 
+            // Two people can have the same waiting list open; the medicine is given, and stock taken, only once.
+            if (prescription.Status != DispensationStatus.PENDING)
+            {
+                var by = prescription.UpdatedBy?.Split('|')[0];
+                var done = prescription.Status == DispensationStatus.DISPENSED ? "given" : "declined";
+                var where = prescription.AncillaryId is null ? string.Empty : " at Ancillary";
+                throw new RecordChangedException(
+                    $"{prescription.DrugName ?? "This medicine"} was already {done}{where}"
+                    + (string.IsNullOrWhiteSpace(by) || by == "system" ? "." : $" by {by}."));
+            }
+
             prescription.Status = update.Status;
             prescription.QuantityDispensed = update.QuantityDispensed;
             prescription.DispensationNote = update.DispensationNote;
             prescription.Dispensed = update.Dispensed || update.Status == DispensationStatus.DISPENSED;
+            prescription.Substituted = update.Substituted;
+            prescription.SubstituteDrug = update.SubstituteDrug;
+            prescription.SubstituteDose = update.SubstituteDose;
+            prescription.SubstituteReason = update.SubstituteReason;
+            await CheckSubstituteAsync(prescription, cancellationToken);
             AuditHelper.SetUpdated(prescription);
 
             if (prescription.Status == DispensationStatus.DISPENSED)
@@ -174,6 +215,91 @@ public class PharmacyService : IPharmacyService
         {
             await CompleteReferralWhenNothingWaitsAsync(patientId, actor, cancellationToken);
         }
+    }
+
+    public async Task<List<PharmacyConsultationDto>> GetConsultationsAsync(Guid patientId, CancellationToken cancellationToken = default)
+    {
+        var consultations = await _db.Consultations.AsNoTracking()
+            .Where(c => c.PatientId == patientId && !c.Archived)
+            .OrderByDescending(c => c.CreatedDate)
+            .Take(10)
+            .ToListAsync(cancellationToken);
+        if (consultations.Count == 0)
+        {
+            return [];
+        }
+
+        var tenantId = await _db.Patients.Where(p => p.Id == patientId).Select(p => p.TenantId).FirstAsync(cancellationToken);
+        var staff = await StaffNames.LoadAsync(_db, tenantId, cancellationToken);
+        return consultations.Select(c => new PharmacyConsultationDto
+        {
+            Id = c.Id,
+            Date = c.CreatedDate,
+            Clinician = StaffNames.Display(staff, c.CreatedBy),
+            Diagnoses = [.. c.Diagnoses, .. c.OthersDiagnosis],
+            Treatments = [.. c.Treatments, .. c.OthersTreatment]
+        }).ToList();
+    }
+
+    /// <summary>MedReach: only listed medicines, tied to the patient's latest consultation when none is named.</summary>
+    private async Task PrepareNewAsync(List<PharmacyPrescription> prescriptions, CancellationToken cancellationToken)
+    {
+        if (!_drugs.Applies)
+        {
+            return;
+        }
+
+        foreach (var patient in prescriptions.GroupBy(p => p.PatientId))
+        {
+            if (patient.Any(p => string.IsNullOrWhiteSpace(p.DrugName)))
+            {
+                throw new InvalidOperationException("Choose a medicine from the list.");
+            }
+
+            await _drugs.RequireListedAsync(patient.Key, patient.Select(p => p.DrugName), cancellationToken);
+            var latest = await _db.Consultations.AsNoTracking()
+                .Where(c => c.PatientId == patient.Key && !c.Archived)
+                .OrderByDescending(c => c.CreatedDate)
+                .Select(c => (Guid?)c.Id)
+                .FirstOrDefaultAsync(cancellationToken);
+            foreach (var prescription in patient)
+            {
+                prescription.ConsultationId ??= latest;
+            }
+        }
+    }
+
+    /// <summary>Checks the medicine given instead of the one prescribed, and clears it when there was none.</summary>
+    private async Task CheckSubstituteAsync(PharmacyPrescription prescription, CancellationToken cancellationToken)
+    {
+        if (!_drugs.Applies || !prescription.Substituted || prescription.Status != DispensationStatus.DISPENSED)
+        {
+            prescription.Substituted = false;
+            prescription.SubstituteDrug = prescription.SubstituteDose = prescription.SubstituteReason = null;
+            return;
+        }
+
+        var prescribed = prescription.DrugName ?? "this medicine";
+        prescription.SubstituteDrug = prescription.SubstituteDrug?.Trim();
+        prescription.SubstituteDose = prescription.SubstituteDose?.Trim();
+        prescription.SubstituteReason = prescription.SubstituteReason?.Trim();
+        var problem = prescription switch
+        {
+            _ when string.IsNullOrEmpty(prescription.SubstituteDrug) => $"Choose the medicine given instead of {prescribed}.",
+            _ when Medicines.Same(prescription.SubstituteDrug, prescription.DrugName) => $"The substitute for {prescribed} must be a different medicine.",
+            _ when prescription.DrugCategory == Medicines.Net || Medicines.Same(prescription.SubstituteDrug, Medicines.NetName)
+                => "A net cannot be a substitute for a medicine, or be substituted by one.",
+            _ when string.IsNullOrEmpty(prescription.SubstituteReason) => $"Say why {prescribed} was substituted.",
+            _ when prescription.QuantityDispensed is null or < 1 => $"Enter how many of {prescription.SubstituteDrug} were given.",
+            _ when prescription.SubstituteReason.Length > 200 || prescription.SubstituteDose?.Length > 320 => "The reason for the substitution is too long.",
+            _ => null
+        };
+        if (problem is not null)
+        {
+            throw new InvalidOperationException(problem);
+        }
+
+        await _drugs.RequireListedAsync(prescription.PatientId, [prescription.SubstituteDrug], cancellationToken);
     }
 
     private async Task CompleteReferralWhenNothingWaitsAsync(Guid patientId, string actor, CancellationToken cancellationToken)

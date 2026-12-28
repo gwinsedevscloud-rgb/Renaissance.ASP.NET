@@ -99,6 +99,10 @@ else
                 @if (Auth.HasModule(AppModule.Ancillary)) { <ActionChip Href="@($"/ancillary/create/{patientId}")" Icon="bi-bandaid" Label="Ancillary" CssClass="pd-chip pd-chip-ancillary" /> }
                 @if (Auth.HasModule(AppModule.Optometrists)) { <ActionChip Href="@($"/optometrists/create/{patientId}")" Icon="bi-eye" Label="Optometrist" CssClass="pd-chip pd-chip-optometry" /> }
                 @if (Auth.HasModule(AppModule.Ophthalmologists)) { <ActionChip Href="@($"/ophthalmologists/create/{patientId}")" Icon="bi-eye-fill" Label="Ophthalmologist" CssClass="pd-chip pd-chip-ophthalmology" /> }
+                @foreach (var form in ServiceForms.All.Where(f => Auth.HasModule(ModuleOf(f))))
+                {
+                    <ActionChip Href="@($"/service/{form.Slug}/create/{patientId}")" Icon="@form.Icon" Label="@form.Title" CssClass="pd-chip pd-chip-ancillary" />
+                }
             </div>
         </section>
 
@@ -118,7 +122,15 @@ else
                         <div class="pd-record-row">
                             <div class="pd-record-body">
                                 <span class="pd-record-title"><i class="bi bi-heart-pulse"></i> BP @t.SystolicBp/@t.DiastolicBp · @t.Temperature°C</span>
-                                <span class="pd-record-meta">@(t.CreatedDate?.ToLocalTime().ToString("MMM d, yyyy · h:mm tt") ?? "—")</span>
+                                <span class="pd-record-flags">
+                                    <ClinicalFlag Compact="true" Category="ClinicalRanges.ClassifyBloodPressure(t.SystolicBp, t.DiastolicBp)" />
+                                    @if (ClinicalRanges.Bmi(t.Weight, t.Height) is { } bmi)
+                                    {
+                                        <span class="pd-record-bmi">BMI @bmi.ToString("0.0")</span>
+                                        <ClinicalFlag Compact="true" Category="ClinicalRanges.ClassifyBmi(bmi, ClinicalRanges.AgeInYears(patient.Age, patient.AgeUnit))" />
+                                    }
+                                </span>
+                                <DataCollector Record="t" Compact="true" />
                             </div>
                             @if (Auth.HasModule(AppModule.Triage))
                             {
@@ -135,6 +147,7 @@ else
                             <div class="pd-record-body">
                                 <span class="pd-record-title">@(string.IsNullOrWhiteSpace(string.Join(", ", c.Diagnoses)) ? "No diagnosis recorded" : string.Join(", ", c.Diagnoses.Take(3)))</span>
                                 <span class="pd-record-meta">ITN: @(c.ItnOrder == true ? "ordered" : "—") / @(c.ItnDispense == true ? "dispensed" : "not dispensed")</span>
+                                <DataCollector Record="c" Compact="true" />
                             </div>
                             @if (Auth.HasModule(AppModule.Consultations))
                             {
@@ -149,8 +162,8 @@ else
                     {
                         <div class="pd-record-row">
                             <div class="pd-record-body">
-                                <span class="pd-record-title"><i class="bi bi-prescription"></i> @p.DrugName <StatusBadge Status="p.Status" /></span>
-                                <span class="pd-record-meta">@(p.CreatedDate?.ToLocalTime().ToString("MMM d, yyyy · h:mm tt") ?? "—")</span>
+                                <span class="pd-record-title"><i class="bi bi-prescription"></i> @p.Outcome <StatusBadge Status="p.Status" /></span>
+                                <DataCollector Record="p" Compact="true" />
                             </div>
                         </div>
                     }
@@ -162,7 +175,11 @@ else
                         <div class="pd-record-row">
                             <div class="pd-record-body">
                                 <span class="pd-record-title">@l.TestName</span>
-                                <span class="pd-record-meta">Result: <strong>@(l.Result ?? "pending")</strong></span>
+                                <span class="pd-record-meta">
+                                    Result: <strong>@(l.Result ?? "pending")</strong>
+                                    <ClinicalFlag Compact="true" Category="ClinicalRanges.ReadLabResult(l.TestName, l.Result)?.Category" />
+                                </span>
+                                <DataCollector Record="l" Compact="true" />
                             </div>
                             @if (Auth.HasModule(AppModule.Laboratory))
                             {
@@ -178,6 +195,7 @@ else
                         <div class="pd-record-row">
                             <div class="pd-record-body">
                                 <span class="pd-record-title">@(string.Join(", ", d.Diagnoses.Take(3)))</span>
+                                <DataCollector Record="d" Compact="true" />
                             </div>
                             @if (Auth.HasModule(AppModule.Dental))
                             {
@@ -192,7 +210,8 @@ else
                     {
                         <div class="pd-record-row">
                             <div class="pd-record-body">
-                                <span class="pd-record-title">@string.Join(", ", a.Services)</span>
+                                <span class="pd-record-title">@a.Summary</span>
+                                <DataCollector Record="a" Compact="true" />
                             </div>
                             @if (Auth.HasModule(AppModule.Ancillary))
                             {
@@ -207,7 +226,8 @@ else
                     {
                         <div class="pd-record-row">
                             <div class="pd-record-body">
-                                <span class="pd-record-title">VA R: @o.VisualAcuityRight · L: @o.VisualAcuityLeft</span>
+                                <span class="pd-record-title">VA R: @(o.VisualAcuityRight ?? "—") · L: @(o.VisualAcuityLeft ?? "—")</span>
+                                <DataCollector Record="o" Compact="true" />
                             </div>
                             @if (Auth.HasModule(AppModule.Optometrists))
                             {
@@ -223,6 +243,7 @@ else
                         <div class="pd-record-row">
                             <div class="pd-record-body">
                                 <span class="pd-record-title">@(string.Join(", ", o.Diagnoses.Take(3)))</span>
+                                <DataCollector Record="o" Compact="true" />
                             </div>
                             @if (Auth.HasModule(AppModule.Ophthalmologists))
                             {
@@ -231,6 +252,30 @@ else
                         </div>
                     }
                 </SectionList>
+
+                @foreach (var form in ServiceForms.All)
+                {
+                    var records = _dashboard.ServiceRecords.Where(r => r.Module == ModuleOf(form)).ToList();
+                    if (records.Count == 0 && !Auth.HasModule(ModuleOf(form)))
+                    {
+                        continue;
+                    }
+                    <SectionList Title="@form.Title" Icon="@form.Icon" Count="records.Count" CssClass="pd-record-card section-card-stretch">
+                        @foreach (var r in records)
+                        {
+                            <div class="pd-record-row">
+                                <div class="pd-record-body">
+                                    <span class="pd-record-title">@ServiceForms.Summary(form, r.Answers)</span>
+                                    <DataCollector Record="r" Compact="true" />
+                                </div>
+                                @if (Auth.HasModule(ModuleOf(form)))
+                                {
+                                    <a class="pd-record-edit" href="/service/@form.Slug/edit/@r.Id" aria-label="Open record"><i class="bi bi-pencil"></i></a>
+                                }
+                            </div>
+                        }
+                    </SectionList>
+                }
             </div>
         </section>
     </div>
@@ -252,7 +297,10 @@ else
           + _dashboard.DentalConsultations.Count
           + _dashboard.Ancillaries.Count
           + _dashboard.Optometrists.Count
-          + _dashboard.Ophthalmologists.Count;
+          + _dashboard.Ophthalmologists.Count
+          + _dashboard.ServiceRecords.Count;
+
+    private static AppModule ModuleOf(ServiceForm form) => Enum.Parse<AppModule>(form.Module);
 
     protected override async Task OnInitializedAsync()
     {

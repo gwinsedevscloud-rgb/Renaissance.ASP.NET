@@ -22,11 +22,6 @@ public sealed class ModuleAuthorizationHandler : AuthorizationHandler<ModuleRequ
         AuthorizationHandlerContext context,
         ModuleRequirement requirement)
     {
-        if (!await _hospitalModules.IsModuleEnabledAsync(requirement.Module))
-        {
-            return;
-        }
-
         var userIdValue = context.User.FindFirstValue(ClaimTypes.NameIdentifier)
                           ?? context.User.FindFirstValue("sub");
         if (!Guid.TryParse(userIdValue, out var userId))
@@ -66,15 +61,20 @@ public sealed class ModuleAuthorizationHandler : AuthorizationHandler<ModuleRequ
             modules = user.UserModules.Any() ? user.UserModules : user.RoleModules;
         }
 
-        // Organization management is platform-only, whatever a role or user record says.
-        if (user.TenantId is not null && requirement.Module == AppModule.Tenants)
+        var held = modules.ToHashSet();
+        foreach (var module in requirement.AnyOf)
         {
-            return;
-        }
+            // Organization management is platform-only, whatever a role or user record says.
+            if (!held.Contains(module) || (user.TenantId is not null && module == AppModule.Tenants))
+            {
+                continue;
+            }
 
-        if (modules.Contains(requirement.Module))
-        {
-            context.Succeed(requirement);
+            if (await _hospitalModules.IsModuleEnabledAsync(module))
+            {
+                context.Succeed(requirement);
+                return;
+            }
         }
     }
 }

@@ -1,5 +1,6 @@
 @page "/stakeholders"
 @rendermode InteractiveServer
+@inject OutreachStateService Outreach
 @inject RenaissanceApiClient Api
 @inject IJSRuntime JS
 @implements IAsyncDisposable
@@ -17,6 +18,54 @@
         </button>
     </Actions>
 </PageHeader>
+
+@if (_error is not null)
+{
+    <div class="alert alert-danger" role="alert">@_error</div>
+}
+
+@if (_report is not null)
+{
+    <div class="report-filters" role="group" aria-label="Report filters">
+        <div>
+            <label class="form-label" for="reportProgramme">Programme</label>
+            <select id="reportProgramme" class="form-select" value="@_programme?.ToString()" @onchange="OnProgrammeChangedAsync">
+                <option value="">All programmes</option>
+                <option value="@CareProgramType.Primary">@ProgrammeNames.Full(CareProgramType.Primary)</option>
+                <option value="@CareProgramType.VisionFirstPlus">@ProgrammeNames.Full(CareProgramType.VisionFirstPlus)</option>
+            </select>
+        </div>
+        <div>
+            <label class="form-label" for="reportLocation">Location</label>
+            <select id="reportLocation" class="form-select" value="@_location" @onchange="e => SelectLocationAsync(e.Value?.ToString())">
+                <option value="">All locations</option>
+                @foreach (var place in _report.Outreaches.Select(o => o.Location).OfType<string>().Distinct().Order())
+                {
+                    <option value="@place">@place</option>
+                }
+            </select>
+        </div>
+        <div>
+            <label class="form-label" for="reportOutreach">Outreach</label>
+            <select id="reportOutreach" class="form-select" value="@_picked?.ProgramId.ToString()" @onchange="OnOutreachChangedAsync">
+                <option value="">All outreaches</option>
+                @foreach (var item in OutreachChoices)
+                {
+                    <option @key="item.Id" value="@item.Id">@item.Name (@(item.Status == CareProgramStatus.Active ? "running" : item.Status == CareProgramStatus.Ended ? "ended" : "not started"))</option>
+                }
+            </select>
+        </div>
+        @if (_programme is not null || _location is not null || _picked is not null)
+        {
+            <button type="button" class="btn btn-outline-secondary" @onclick="ClearFiltersAsync">Clear</button>
+        }
+    </div>
+
+    @if (_picked is null && !_loading)
+    {
+        <LocationComparison Rows="_report.Locations" Selected="@_location" OnSelect="SelectLocationAsync" />
+    }
+}
 
 @if (!_loading && _outreachOverview?.OutreachDashboards.Count > 0)
 {
@@ -55,12 +104,17 @@
         <div class="so-banner">
             <div class="so-banner-icon" aria-hidden="true"><i class="bi bi-megaphone-fill"></i></div>
             <div class="so-banner-copy">
-                <div class="so-banner-label">@o.ProgramType outreach</div>
+                <div class="so-banner-label">@Outreach.TypeName(o.ProgramType) outreach</div>
                 <h2 class="so-banner-title">@o.ProgramName</h2>
                 <p class="so-banner-meta mb-0">
                     <span><i class="bi bi-calendar3" aria-hidden="true"></i> @o.StartDate.ToString("d MMM yyyy") – @o.EndDate.ToString("d MMM yyyy")</span>
                     <span class="so-banner-dot" aria-hidden="true"></span>
-                    <span><i class="bi bi-hourglass-split" aria-hidden="true"></i> @daysLeft day@(daysLeft == 1 ? "" : "s") left</span>
+                    <span><i class="bi bi-hourglass-split" aria-hidden="true"></i> @(o.Status == nameof(CareProgramStatus.Ended) ? "Ended" : $"{daysLeft} day{(daysLeft == 1 ? "" : "s")} left")</span>
+                    @if (_report is not null && !string.IsNullOrWhiteSpace(o.Location))
+                    {
+                        <span class="so-banner-dot" aria-hidden="true"></span>
+                        <span><i class="bi bi-geo-alt" aria-hidden="true"></i> @o.Location</span>
+                    }
                 </p>
             </div>
             <div class="so-banner-stat">
@@ -595,7 +649,18 @@ else
     private bool _loading = true;
     private bool _chartsRendered;
 
-    private OutreachStakeholdersDashboardDto? _selectedOutreach =>
+    // MedReach only: everything together, narrowed by programme, location or one outreach.
+    private ConsolidatedReportDto? _report;
+    private OutreachStakeholdersDashboardDto? _picked;
+    private CareProgramType? _programme;
+    private string? _location;
+    private string? _error;
+    private int _request;
+
+    private IEnumerable<ReportOutreachDto> OutreachChoices => _report!.Outreaches.Where(o =>
+        (_programme is null || o.ProgramType == _programme) && (_location is null || o.Location == _location));
+
+    private OutreachStakeholdersDashboardDto? _selectedOutreach => _picked ??
         _outreachOverview?.OutreachDashboards.FirstOrDefault(o => o.ProgramId.ToString() == _tab);
 
     protected override async Task OnInitializedAsync()
@@ -605,7 +670,7 @@ else
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!_loading && _data is not null && !_chartsRendered)
+        if (!_loading && _data is not null && _tab == "facility" && !_chartsRendered)
         {
             _chartsRendered = true;
             await JS.InvokeVoidAsync("renaissanceCharts.renderAll", BuildChartPayload(_data));
@@ -616,15 +681,119 @@ else
     {
         _loading = true;
         _chartsRendered = false;
+        if (Outreach.ChoosesProgramme)
+        {
+            await LoadReportAsync();
+            return;
+        }
+
         _data = await Api.GetStakeholdersDashboardAsync();
         _outreachOverview = await Api.GetStakeholdersOutreachOverviewAsync();
         _loading = false;
+    }
+
+    private async Task LoadReportAsync()
+    {
+        var request = ++_request;
+        _loading = true;
+        _chartsRendered = false;
+        _error = null;
+        try
+        {
+            var report = await Api.GetConsolidatedReportAsync(_programme, _location);
+            var picked = _picked is null ? null : await Api.GetOutreachReportAsync(_picked.ProgramId);
+            if (request != _request)
+            {
+                return;
+            }
+
+            _report = report;
+            _data = report.Overview;
+            _picked = picked;
+        }
+        catch (Exception) when (request == _request)
+        {
+            _data = null;
+            _error = "The report could not be loaded. Check the connection, then press Refresh.";
+        }
+        catch (Exception)
+        {
+            return;
+        }
+
+        _loading = false;
+    }
+
+    private Task OnProgrammeChangedAsync(ChangeEventArgs e)
+    {
+        _programme = Enum.TryParse<CareProgramType>(e.Value?.ToString(), out var type) ? type : null;
+        return ApplyFiltersAsync();
+    }
+
+    private Task SelectLocationAsync(string? location)
+    {
+        _location = string.IsNullOrEmpty(location) ? null : location;
+        return ApplyFiltersAsync();
+    }
+
+    private Task ClearFiltersAsync()
+    {
+        _programme = null;
+        _location = null;
+        return ApplyFiltersAsync();
+    }
+
+    private async Task ApplyFiltersAsync()
+    {
+        ShowAll();
+        await JS.InvokeVoidAsync("renaissanceCharts.destroyAll");
+        await LoadReportAsync();
+    }
+
+    private async Task OnOutreachChangedAsync(ChangeEventArgs e)
+    {
+        if (!Guid.TryParse(e.Value?.ToString(), out var id))
+        {
+            ShowAll();
+            return;
+        }
+
+        var request = ++_request;
+        _error = null;
+        try
+        {
+            var picked = await Api.GetOutreachReportAsync(id);
+            if (request == _request)
+            {
+                _picked = picked;
+                _tab = id.ToString();
+                _loading = false;
+            }
+        }
+        catch (Exception)
+        {
+            _error = "That outreach could not be loaded. Try again.";
+            _loading = false;
+        }
+    }
+
+    /// <summary>The charts leave the page while one outreach is open, so they are drawn again.</summary>
+    private void ShowAll()
+    {
+        _picked = null;
+        _tab = "facility";
+        _chartsRendered = false;
     }
 
     private async Task RefreshAsync()
     {
         await JS.InvokeVoidAsync("renaissanceCharts.destroyAll");
         await LoadAsync();
+        if (_report is not null)
+        {
+            return;
+        }
+
         if (_data is not null)
         {
             _chartsRendered = true;

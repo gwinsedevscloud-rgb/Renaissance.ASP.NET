@@ -16,6 +16,7 @@ else
     }
     <EditForm Model="_model" OnValidSubmit="SaveAsync" class="form-card">
         <OptometristForm Model="_model" />
+        <DataCollector />
         <FormActions SaveLabel="Save optometry record"
                      SaveIcon="bi-eye"
                      CancelHref="@($"/patient-dashboard/{PatientId}")"

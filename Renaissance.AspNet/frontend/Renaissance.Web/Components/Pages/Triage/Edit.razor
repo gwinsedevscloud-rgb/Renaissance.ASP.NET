@@ -38,8 +38,10 @@
             </div>
         }
 
+        <SaveError Error="_saveError" />
         <EditForm Model="_model" OnValidSubmit="SaveAsync" class="triage-form-shell">
-            <TriageForm Model="_model" />
+            <TriageForm Model="_model" AgeYears="ClinicalRanges.AgeInYears(_patient?.Age, _patient?.AgeUnit)" />
+            <DataCollector Record="_model" />
             <FormActions SaveLabel="Update triage" SaveIcon="bi-check-lg" CancelHref="@($"/patient-dashboard/{_model.PatientId}")" />
         </EditForm>
 
@@ -55,6 +57,7 @@
     [Parameter] public Guid Id { get; set; }
     private Triage? _model;
     private Patient? _patient;
+    private Exception? _saveError;
     private bool _loading = true;
 
     protected override async Task OnInitializedAsync()
@@ -70,9 +73,14 @@
     private async Task SaveAsync()
     {
         if (_model is null) return;
-        await Api.UpdateTriageAsync(Id, _model);
-        Notifications.ShowSuccess("Triage updated.");
-        Nav.NavigateTo($"/patient-dashboard/{_model.PatientId}");
+        _saveError = null;
+        try
+        {
+            await Api.UpdateTriageAsync(Id, _model);
+            Notifications.ShowSuccess("Triage updated.");
+            Nav.NavigateTo($"/patient-dashboard/{_model.PatientId}");
+        }
+        catch (InvalidOperationException ex) { _saveError = ex; }
     }
 
     private async Task ArchiveAsync()

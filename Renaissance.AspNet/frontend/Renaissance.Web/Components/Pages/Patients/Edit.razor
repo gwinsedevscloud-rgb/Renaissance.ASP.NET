@@ -21,10 +21,12 @@ else
 {
     <PageHeader Title="@($"Edit — {_patient.ClientNumber}")" Subtitle="Update patient demographics" Icon="bi-pencil-square" />
 
+    <SaveError Error="_saveError" />
     <EditForm Model="_patient" OnValidSubmit="SaveAsync" class="form-card">
         <DataAnnotationsValidator />
         <ValidationSummary class="text-danger mb-3" />
         <PatientForm Model="_patient" ClientNumberReadOnly="true" />
+        <DataCollector Record="_patient" />
         <FormActions SaveLabel="Update Patient" CancelHref="/patients" Saving="_saving" />
     </EditForm>
 
@@ -38,6 +40,7 @@ else
     public Guid Id { get; set; }
 
     private Patient? _patient;
+    private Exception? _saveError;
     private bool _loading = true;
     private bool _saving;
 
@@ -51,9 +54,15 @@ else
     {
         if (_patient is null) return;
         _saving = true;
-        await Api.UpdatePatientAsync(Id, _patient);
-        Notifications.ShowSuccess("Patient updated.");
-        Nav.NavigateTo("/patients");
+        _saveError = null;
+        try
+        {
+            await Api.UpdatePatientAsync(Id, _patient);
+            Notifications.ShowSuccess("Patient updated.");
+            Nav.NavigateTo("/patients");
+        }
+        catch (InvalidOperationException ex) { _saveError = ex; }
+        finally { _saving = false; }
     }
 
     private async Task ArchiveAsync()

@@ -1,0 +1,46 @@
+@inject NavigationManager Nav
+
+@if (Error is not null)
+{
+    <div class="alert @(Error is RecordChangedException ? "alert-warning" : "alert-danger") d-flex flex-wrap align-items-center gap-2" role="alert" tabindex="-1" @ref="_box">
+        <span class="flex-grow-1">
+            <i class="bi @(Error is RecordChangedException ? "bi-people" : "bi-exclamation-octagon") me-1" aria-hidden="true"></i>@Error.Message
+        </span>
+        @if (Error is RecordChangedException)
+        {
+            <button type="button" class="btn btn-sm btn-outline-dark" @onclick="() => Nav.NavigateTo(Nav.Uri, forceLoad: true)">
+                <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Open the latest
+            </button>
+        }
+    </div>
+}
+
+@code {
+    /// <summary>Why the last save failed. When someone else changed the record, a button opens the latest version.</summary>
+    [Parameter] public Exception? Error { get; set; }
+
+    private ElementReference _box;
+    private Exception? _shown;
+
+    // Save buttons sit at the bottom of long forms: moving to the message brings it into view.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (ReferenceEquals(Error, _shown))
+        {
+            return;
+        }
+
+        _shown = Error;
+        if (Error is not null)
+        {
+            try
+            {
+                await _box.FocusAsync();
+            }
+            catch (JSException)
+            {
+                // The message is still on the page.
+            }
+        }
+    }
+}

@@ -1,0 +1,227 @@
+@page "/admin/drug-list"
+@page "/admin/drug-list/{ProgramId:guid}"
+@rendermode InteractiveServer
+@inject OutreachStateService Outreach
+@inject RenaissanceApiClient Api
+@inject AuthStateService Auth
+
+<PageTitle>Drug List - MedReach</PageTitle>
+
+<div class="module-page">
+    <PageHeader Title="Drug list" Subtitle="The medicines staff can prescribe and give on each programme"
+                Icon="bi-capsule-pill" IconBgClass="feature-icon-violet" />
+
+    @if (!Auth.HasModule(AppModule.Administration))
+    {
+        <div class="alert alert-warning">Only an administrator can change the drug list.</div>
+    }
+    else if (_loading)
+    {
+        <LoadingState Message="Loading programmes..." />
+    }
+    else if (_programs.Count == 0)
+    {
+        <EmptyPanel Icon="bi-megaphone" Title="No programme yet" Message="Create a HIM or VF+ under Care programs, then choose its medicines here." />
+    }
+    else
+    {
+        <div class="section-card p-3 mb-3">
+            <label class="form-label" for="drug-program">Programme</label>
+            <select id="drug-program" class="form-select" value="@_programId" @onchange="OnProgramChanged">
+                @foreach (var program in _programs)
+                {
+                    <option value="@program.Id">@program.Name · @ProgrammeNames.Short(program.ProgramType) (@program.Status)</option>
+                }
+            </select>
+            <div class="form-hint">Each programme has its own list. A new HIM or VF+ starts with the list of the last one.</div>
+        </div>
+
+        @if (_error is not null)
+        {
+            <div class="alert alert-danger" role="alert">@_error</div>
+        }
+        @if (_message is not null)
+        {
+            <div class="alert alert-success" role="status">@_message</div>
+        }
+
+        <form class="section-card p-3 mb-3" @onsubmit="SaveAsync" @onsubmit:preventDefault="true">
+            <h2 class="h6 mb-3">@(_form.Id == Guid.Empty ? "Add a medicine" : $"Edit {_editingName}")</h2>
+            <div class="row g-2 align-items-end">
+                <div class="col-md-4">
+                    <label class="form-label" for="drug-name">Medicine</label>
+                    <input id="drug-name" class="form-control" maxlength="200" autocomplete="off" @bind="_form.Name" placeholder="e.g. Amoxicillin 500 mg" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="drug-category">Group</label>
+                    <input id="drug-category" class="form-control" maxlength="100" list="drug-groups" autocomplete="off" @bind="_form.Category" placeholder="Pick or type" />
+                    <datalist id="drug-groups">
+                        @foreach (var category in _drugs.Select(d => d.Category).Distinct())
+                        {
+                            <option value="@category"></option>
+                        }
+                    </datalist>
+                </div>
+                <div class="col-md-5">
+                    <label class="form-label" for="drug-dosage">Dose</label>
+                    <input id="drug-dosage" class="form-control" maxlength="100" @bind="_form.Dosage" placeholder="e.g. 1 capsule" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="drug-frequency">How often</label>
+                    <input id="drug-frequency" class="form-control" maxlength="100" @bind="_form.Frequency" placeholder="e.g. Three times daily" />
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label" for="drug-duration">For how long</label>
+                    <input id="drug-duration" class="form-control" maxlength="100" @bind="_form.Duration" placeholder="e.g. 7 days" />
+                </div>
+                <div class="col-md-5 text-md-end">
+                    @if (_form.Id != Guid.Empty)
+                    {
+                        <button type="button" class="btn btn-outline-secondary me-2" @onclick="ResetForm">Cancel</button>
+                    }
+                    <button type="submit" class="btn btn-primary" disabled="@_busy">
+                        <i class="bi bi-check2 me-1"></i>@(_form.Id == Guid.Empty ? "Add medicine" : "Save changes")
+                    </button>
+                </div>
+            </div>
+            <div class="form-hint mt-2">Medicines in the group “@Medicines.EyeCare” appear on the Eyecare form.</div>
+        </form>
+
+        <div class="section-card p-3">
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                <h2 class="h6 mb-0">@_drugs.Count(d => d.IsActive) medicines in use</h2>
+                <input class="form-control ms-md-auto drug-search" placeholder="Find a medicine…" aria-label="Find a medicine" @bind="_search" @bind:event="oninput" />
+            </div>
+            @foreach (var group in Shown.GroupBy(d => d.Category))
+            {
+                <h3 class="h6 text-muted mt-3 mb-1">@group.Key</h3>
+                @foreach (var drug in group)
+                {
+                    <div class="drug-row @(drug.IsActive ? null : "is-off")" @key="drug.Id">
+                        <div class="drug-row-text">
+                            <strong>@drug.Name</strong>
+                            <span class="text-muted small d-block">@drug.Instructions</span>
+                        </div>
+                        @if (!drug.IsActive)
+                        {
+                            <span class="stock-pill is-out">Switched off</span>
+                        }
+                        <button type="button" class="btn btn-sm btn-outline-primary" disabled="@_busy" aria-label="@($"Edit {drug.Name}")" @onclick="() => Edit(drug)">Edit</button>
+                        <button type="button" class="btn btn-sm @(drug.IsActive ? "btn-outline-danger" : "btn-outline-success")" disabled="@_busy"
+                                aria-label="@($"Switch {(drug.IsActive ? "off" : "on")} {drug.Name}")" @onclick="() => SwitchAsync(drug)">
+                            @(drug.IsActive ? "Switch off" : "Switch on")
+                        </button>
+                    </div>
+                }
+            }
+            @if (!Shown.Any())
+            {
+                <p class="text-muted mb-0">No medicine matches.</p>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public Guid? ProgramId { get; set; }
+
+    private bool _loading = true;
+    private bool _busy;
+    private List<CareProgramDto> _programs = [];
+    private Guid _programId;
+    private List<ProgramDrug> _drugs = [];
+    private ProgramDrug _form = new();
+    private string? _editingName;
+    private string _search = string.Empty;
+    private string? _error;
+    private string? _message;
+
+    private IEnumerable<ProgramDrug> Shown => _drugs.Where(d =>
+        d.Name.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase) || d.Category.Contains(_search.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Auth.HasModule(AppModule.Administration) && Outreach.ChoosesProgramme)
+        {
+            _programs = (await Api.GetCareProgramsAsync())
+                .Where(p => p.ProgramType != CareProgramType.Secondary)
+                .OrderByDescending(p => p.Status == CareProgramStatus.Active)
+                .ThenByDescending(p => p.StartDate)
+                .ToList();
+            var wanted = ProgramId ?? Outreach.Chosen?.Program.Id;
+            _programId = (_programs.FirstOrDefault(p => p.Id == wanted) ?? _programs.FirstOrDefault())?.Id ?? default;
+            await RunAsync(() => Task.CompletedTask);
+        }
+
+        _loading = false;
+    }
+
+    private async Task OnProgramChanged(ChangeEventArgs e)
+    {
+        if (Guid.TryParse(e.Value?.ToString(), out var id))
+        {
+            _programId = id;
+            _drugs = [];
+            ResetForm();
+            await RunAsync(() => Task.CompletedTask);
+        }
+    }
+
+    private void Edit(ProgramDrug drug)
+    {
+        _form = Copy(drug);
+        _editingName = drug.Name;
+        _message = _error = null;
+    }
+
+    private void ResetForm() => _form = new();
+
+    private Task SaveAsync() => RunAsync(async () =>
+    {
+        await Api.SaveProgramDrugAsync(_programId, _form);
+        _message = $"{_form.Name.Trim()} saved.";
+        ResetForm();
+    });
+
+    private Task SwitchAsync(ProgramDrug drug) => RunAsync(async () =>
+    {
+        var changed = Copy(drug);
+        changed.IsActive = !drug.IsActive;
+        await Api.SaveProgramDrugAsync(_programId, changed);
+        _message = changed.IsActive
+            ? $"{drug.Name} can be chosen again."
+            : $"{drug.Name} can no longer be chosen. Earlier records keep it.";
+        if (_form.Id == drug.Id)
+        {
+            ResetForm();
+        }
+    });
+
+    private static ProgramDrug Copy(ProgramDrug d) => new()
+    {
+        Id = d.Id, Category = d.Category, Name = d.Name, Dosage = d.Dosage, Frequency = d.Frequency, Duration = d.Duration, IsActive = d.IsActive
+    };
+
+    /// <summary>Does the work, then shows the list as the server has it.</summary>
+    private async Task RunAsync(Func<Task> action)
+    {
+        _busy = true;
+        _message = _error = null;
+        try
+        {
+            await action();
+            if (_programId != default)
+            {
+                _drugs = await Api.GetProgramDrugsAsync(_programId);
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

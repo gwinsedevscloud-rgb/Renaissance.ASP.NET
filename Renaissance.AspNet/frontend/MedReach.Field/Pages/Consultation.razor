@@ -6,10 +6,12 @@
 @inject OutreachCacheService Cache
 @inject FieldQueueService Queue
 @inject NotificationService Notifications
+@inject FieldStockService Stock
 
 <PageTitle>Consultation - MedReach</PageTitle>
 
 <StationHeader Title="Consultation" Subtitle="Diagnoses and treatments · offline" Icon="bi-clipboard2-pulse" />
+<DataCollector />
 <div class="field-hint"><i class="bi bi-journal-medical"></i><span>Tap chips to select diagnoses and treatments from the cached catalog.</span></div>
 
 @if (!Auth.IsAuthenticated)
@@ -32,7 +34,7 @@ else
                     @foreach (var d in Cache.Catalog.ConsultationDiagnoses)
                     {
                         <label class="badge rounded-pill @(_selectedDx.Contains(d) ? "text-bg-primary" : "text-bg-light border")" style="cursor:pointer">
-                            <InputCheckbox class="form-check-input me-1" checked="@_selectedDx.Contains(d)" @onchange="e => Toggle(_selectedDx, d, e.Value)" /> @d
+                            <input type="checkbox" class="form-check-input me-1" checked="@_selectedDx.Contains(d)" @onchange="e => Toggle(_selectedDx, d, e.Value)" /> @d
                         </label>
                     }
                 </div>
@@ -40,10 +42,10 @@ else
             <div class="mb-3">
                 <label class="form-label">Treatments</label>
                 <div class="module-chip-row">
-                    @foreach (var t in Cache.Catalog.ConsultationTreatments)
+                    @foreach (var t in Treatments)
                     {
                         <label class="badge rounded-pill @(_selectedTx.Contains(t) ? "text-bg-primary" : "text-bg-light border")" style="cursor:pointer">
-                            <InputCheckbox class="form-check-input me-1" checked="@_selectedTx.Contains(t)" @onchange="e => Toggle(_selectedTx, t, e.Value)" /> @t
+                            <input type="checkbox" class="form-check-input me-1" checked="@_selectedTx.Contains(t)" @onchange="e => Toggle(_selectedTx, t, e.Value)" /> @t
                         </label>
                     }
                 </div>
@@ -54,6 +56,11 @@ else
             </div>
         </div>
 
+        @if (Cache.UsesDrugList)
+        {
+            <PrescriptionPicker Items="_prescribed" Drugs="Cache.Drugs" />
+        }
+
         <FormActions SaveLabel="Save offline" SaveIcon="bi-clipboard2-pulse" Saving="_busy" CancelHref="" />
     </EditForm>
 }
@@ -62,7 +69,11 @@ else
     private readonly FieldPendingConsultationDto _form = new();
     private readonly HashSet<string> _selectedDx = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _selectedTx = new(StringComparer.OrdinalIgnoreCase);
+    private List<PrescribedDrug> _prescribed = [];
     private List<LocalPatientOption> _patients = [];
+
+    // Where medicines are prescribed from the drug list, the treatment list offers only advice and care.
+    private IEnumerable<string> Treatments => Cache.UsesDrugList ? ServiceForms.CareTreatments : Cache.Catalog.ConsultationTreatments;
     private string _patientKey = string.Empty;
     private string _displayName = "Consultation";
     private bool _referred;
@@ -76,6 +87,7 @@ else
         }
 
         if (Auth.IsAuthenticated) _patients = await Queue.GetLocalPatientsAsync();
+        if (Cache.UsesDrugList) await Stock.LoadAsync();
     }
 
     private void OnPatient((Guid? ClientId, Guid? ServerId, string DisplayName) args)
@@ -99,6 +111,12 @@ else
             return;
         }
 
+        if (_prescribed.FirstOrDefault(p => p.Quantity is < 1 or > 1000) is { } wrong)
+        {
+            Notifications.ShowError($"{wrong.DrugName}: enter a quantity from 1 to 1000.");
+            return;
+        }
+
         _busy = true;
         try
         {
@@ -107,11 +125,20 @@ else
             _form.Diagnoses = _selectedDx.ToList();
             _form.Treatments = _selectedTx.ToList();
             _form.Referred = _referred;
+            _form.Prescriptions = Cache.UsesDrugList ? _prescribed : null;
             await Queue.EnqueueConsultationAsync(_form, _displayName);
             Notifications.ShowSuccess("Consultation queued.");
             _selectedDx.Clear();
             _selectedTx.Clear();
             _referred = false;
+            if (Cache.UsesDrugList)
+            {
+                // Medicines must never be saved twice for one patient or for the next one by mistake.
+                _prescribed = [];
+                _patientKey = string.Empty;
+                _form.ClientPatientRecordId = _form.ServerPatientId = null;
+                _displayName = "Consultation";
+            }
         }
         catch (Exception ex) { Notifications.ShowError(ex.Message); }
         finally { _busy = false; }

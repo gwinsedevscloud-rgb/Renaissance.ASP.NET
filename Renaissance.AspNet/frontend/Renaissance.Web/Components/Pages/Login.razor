@@ -172,15 +172,20 @@
         {
             var result = await Api.LoginAsync(_model.OrganizationCode, _model.UserName, _model.Password);
             await Auth.SignInAsync(result.Token, result.User);
-            if (result.User.IsPlatformAdmin)
+            if (result.User.MustChangePassword)
+            {
+                Nav.NavigateTo("/change-password");
+            }
+            else if (result.User.IsPlatformAdmin)
             {
                 Nav.NavigateTo("/admin/tenants");
             }
             else
             {
                 await ModuleState.LoadAsync(Api);
+                await Outreach.ForgetChoiceAsync();
                 await Outreach.LoadAsync(Api);
-                Nav.NavigateTo("/");
+                Nav.NavigateTo(Outreach.NeedsChoice ? "/programme" : "/");
             }
         }
         catch (Exception ex)

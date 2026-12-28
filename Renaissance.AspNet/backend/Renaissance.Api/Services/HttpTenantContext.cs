@@ -44,6 +44,12 @@ public class HttpTenantContext : ITenantContext
 
     public IReadOnlyList<Guid> VisibleProgramIds => Outreach.Visible;
 
+    /// <summary>Key in <c>HttpContext.Items</c>, set by <c>OutreachAccessMiddleware</c>.</summary>
+    public const string OtherProgrammesKey = "OtherProgrammeIds";
+
+    public IReadOnlyList<Guid> OtherProgrammeIds
+        => _http.HttpContext?.Items[OtherProgrammesKey] as IReadOnlyList<Guid> ?? [];
+
     public Guid RequireTenantId()
         => TenantId ?? throw new InvalidOperationException(
             "This action requires an organization context. Sign in with an organization code (not platform).");

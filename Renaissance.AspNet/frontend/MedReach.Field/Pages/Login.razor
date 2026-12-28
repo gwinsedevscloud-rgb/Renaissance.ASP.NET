@@ -216,7 +216,14 @@
                 return;
             }
 
+            await Cache.ForgetChoiceAsync();
             await Auth.SetAsync(result);
+            if (result.User.MustChangePassword)
+            {
+                Nav.NavigateTo("password");
+                return;
+            }
+
             var (ok, pullMessage) = await SyncOrch.PullConfigAsync();
             await Cache.LoadAsync();
             _facilityName = Cache.Cached?.FacilityName;
@@ -228,7 +235,7 @@
             {
                 Notifications.ToastSuccess("Welcome", Auth.User?.FullName ?? "Signed in");
             }
-            Nav.NavigateTo("");
+            Nav.NavigateTo(Cache.NeedsChoice ? "programme" : "");
         }
         catch (Exception ex)
         {

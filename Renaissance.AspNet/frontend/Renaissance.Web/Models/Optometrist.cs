@@ -25,4 +25,11 @@ public class Optometrist : AuditEntity
     public bool? GlassesDispensed { get; set; }
 
     public bool? Referred { get; set; }
+
+    /// <summary>Eye pressure in mmHg.</summary>
+    public decimal? TonometryRight { get; set; }
+    public decimal? TonometryLeft { get; set; }
+    public string? RecommendedSurgery { get; set; }
+    public bool? SurgeryAccepted { get; set; }
+    public string? SurgeryRefusalReason { get; set; }
 }

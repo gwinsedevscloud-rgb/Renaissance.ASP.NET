@@ -1,6 +1,8 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Renaissance.Api.Authorization;
+using Renaissance.Application.Common;
 using Renaissance.Application.DTOs;
 using Renaissance.Application.Services;
 using Renaissance.Domain.Enums;
@@ -66,6 +68,7 @@ public class ReferralsController : ControllerBase
     }
 
     [HttpGet("journey/{patientId:guid}")]
+    [RequirePatientAccess]
     public async Task<ActionResult<List<PatientJourneyStepDto>>> GetPatientJourney(Guid patientId, CancellationToken cancellationToken)
     {
         return Ok(await _referrals.GetPatientJourneyAsync(patientId, cancellationToken));
@@ -216,8 +219,7 @@ public class ReferralsController : ControllerBase
     {
         var modules = await GetAccessibleModulesAsync(cancellationToken);
         return modules
-            .Where(m => m is AppModule.Consultations or AppModule.Pharmacy or AppModule.Laboratory
-                or AppModule.Dental or AppModule.Ancillary or AppModule.Optometrists or AppModule.Ophthalmologists)
+            .Where(HospitalModuleCatalog.ReferralTargetModules.Contains)
             .ToList();
     }
 }

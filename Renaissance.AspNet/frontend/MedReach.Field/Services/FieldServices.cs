@@ -4,6 +4,8 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.JSInterop;
 using MedReach.Field.Models;
+using Renaissance.Application.Common;
+using PatientRules = Renaissance.Application.Common.PatientRules;
 
 namespace MedReach.Field.Services;
 
@@ -188,10 +190,33 @@ public sealed class FieldApiClient
         var response = await _http.PostAsJsonAsync("api/auth/login", request, JsonOptions.Default, ct);
         if (!response.IsSuccessStatusCode)
         {
-            return null;
+            // The server says why: wrong password, locked account, or too many tries.
+            var body = (await response.Content.ReadAsStringAsync(ct)).Trim().Trim('"');
+            return response.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.TooManyRequests
+                && body.Length is > 0 and < 300
+                    ? throw new InvalidOperationException(body)
+                    : null;
         }
 
         return await response.Content.ReadFromJsonAsync<LoginResponse>(JsonOptions.Default, ct);
+    }
+
+    public async Task<LoginResponse> ChangePasswordAsync(string currentPassword, string newPassword, CancellationToken ct = default)
+    {
+        await EnsureFreshTokenAsync(ct);
+        ApplyAuth();
+        var response = await _http.PostAsJsonAsync("api/auth/change-password", new { currentPassword, newPassword }, JsonOptions.Default, ct);
+        if (!response.IsSuccessStatusCode)
+        {
+            var body = (await response.Content.ReadAsStringAsync(ct)).Trim().Trim('"');
+            throw new InvalidOperationException(body.Length is > 0 and < 300
+                ? body
+                : response.StatusCode == System.Net.HttpStatusCode.Unauthorized
+                    ? "Your session has ended. Sign in again."
+                    : "The password could not be saved. Try again.");
+        }
+
+        return (await response.Content.ReadFromJsonAsync<LoginResponse>(JsonOptions.Default, ct))!;
     }
 
     public async Task<LoginResponse?> RefreshAsync(string token, CancellationToken ct = default)
@@ -294,13 +319,24 @@ public sealed class FieldApiClient
             : $"data:{response.Content.Headers.ContentType?.MediaType};base64,{Convert.ToBase64String(content)}";
     }
 
-    public async Task<List<FieldStockDto>?> GetStockLevelsAsync(CancellationToken ct = default)
+    public async Task<List<FieldStockDto>?> GetStockLevelsAsync(Guid? programId = null, CancellationToken ct = default)
     {
         await EnsureFreshTokenAsync(ct);
         ApplyAuth();
-        var response = await _http.GetAsync("api/stock/levels", ct);
+        var response = await _http.GetAsync(programId is null ? "api/stock/levels" : $"api/stock/levels?programId={programId}", ct);
         return response.IsSuccessStatusCode
             ? await response.Content.ReadFromJsonAsync<List<FieldStockDto>>(JsonOptions.Default, ct)
+            : null;
+    }
+
+    /// <summary>The patient's prescriptions on the server, or null when they could not be fetched.</summary>
+    public async Task<List<FieldPrescriptionDto>?> GetPrescriptionsAsync(Guid patientId, CancellationToken ct = default)
+    {
+        await EnsureFreshTokenAsync(ct);
+        ApplyAuth();
+        var response = await _http.GetAsync($"api/pharmacy/by-patient/{patientId}", ct);
+        return response.IsSuccessStatusCode
+            ? await response.Content.ReadFromJsonAsync<List<FieldPrescriptionDto>>(JsonOptions.Default, ct)
             : null;
     }
 
@@ -362,36 +398,133 @@ public sealed class FieldApiClient
 public sealed class OutreachCacheService
 {
     private const string CacheKey = "mr.field.pull";
+    private const string ChoiceKey = "mr.field.programme";
     private readonly IJSRuntime _js;
+    private FieldSyncPullDto? _pull;
+    private Guid? _chosenId;
 
     public OutreachCacheService(IJSRuntime js) => _js = js;
 
+    /// <summary>The last download, narrowed to the programme chosen on this tablet.</summary>
     public FieldSyncPullDto? Cached { get; private set; }
+
+    /// <summary>The running programmes this person may work on (HIM, VF+). Empty for other organizations.</summary>
+    public IReadOnlyList<ProgrammeOptionDto> Programmes => _pull?.Programmes ?? [];
+
+    /// <summary>The programme chosen on this tablet, while it is still running.</summary>
+    public ProgrammeOptionDto? Chosen => Programmes.FirstOrDefault(p => p.Program.Id == _chosenId);
+
+    /// <summary>MedReach: medicines come from the programme's drug list only.</summary>
+    public bool UsesDrugList => _pull?.ChoosesProgramme == true;
+
+    /// <summary>The medicines that may be chosen on the programme in use.</summary>
+    public IReadOnlyList<ListedDrug> Drugs => Chosen?.Drugs ?? [];
+
+    /// <summary>Service points that share one form screen and belong to the chosen programme.</summary>
+    public IEnumerable<ServiceForm> Forms => Chosen is not { } chosen
+        ? []
+        : ServiceForms.All.Prepend(ServiceForms.Ancillary).Where(f => chosen.FlowModules.Any(m => m.ToString() == f.Module));
+
+    public bool NeedsChoice => Programmes.Count > 0 && Chosen is null;
+
+    /// <summary>False for staff who treat the outreach's patients but were not added to it.</summary>
+    public bool CanRegister => Cached?.ActivePrimaryProgram is not null && Chosen?.CanRegister != false;
+
+    /// <summary>Whether a station belongs to the chosen programme.</summary>
+    public bool HasStation(params FieldAppModule[] modules)
+        => Programmes.Count == 0 || Chosen?.FlowModules.Any(modules.Contains) == true;
+
+    /// <summary>A station's name: the programme's own wording where there is one.</summary>
+    public string StationName(FieldAppModule module, string usual)
+        => Chosen is null ? usual : ProgrammeNames.ServicePoint(module);
+
+    public bool IsOtherProgramme(Guid? programId)
+        => Chosen is { } chosen && programId != chosen.Program.Id && Programmes.Any(p => p.Program.Id == programId);
+
+    /// <summary>The other running programme a printed card belongs to, or null when it fits the chosen one.</summary>
+    public CareProgramSummaryDto? OtherProgrammeOfCard(string? card)
+    {
+        var owner = Programmes
+            .OrderByDescending(p => p.Program.OutreachCode.Length)
+            .FirstOrDefault(p => card?.Trim().StartsWith($"{p.Program.OutreachCode}-", StringComparison.OrdinalIgnoreCase) == true);
+        return owner is not null && IsOtherProgramme(owner.Program.Id) ? owner.Program : null;
+    }
+
+    public async Task ChooseAsync(Guid programId)
+    {
+        _chosenId = programId;
+        Show();
+        await _js.InvokeVoidAsync("localStorage.setItem", ChoiceKey, programId.ToString());
+    }
+
+    /// <summary>Each sign-in starts by choosing again.</summary>
+    public async Task ForgetChoiceAsync()
+    {
+        _chosenId = null;
+        Show();
+        await _js.InvokeVoidAsync("localStorage.removeItem", ChoiceKey);
+    }
+
+    private void Show()
+    {
+        if (_pull is null || _pull.Programmes.Count == 0)
+        {
+            Cached = _pull;
+            return;
+        }
+
+        Cached = new FieldSyncPullDto
+        {
+            ServerTimeUtc = _pull.ServerTimeUtc,
+            OutreachModuleEnabled = _pull.OutreachModuleEnabled,
+            IsOutreachMode = _pull.IsOutreachMode,
+            ActivePrimaryProgram = Chosen?.Program,
+            // Side activities (deworming, nets, clinics) belong to VF+.
+            ActiveSecondaryPrograms = Chosen?.Program.ProgramType == FieldCareProgramType.VisionFirstPlus ? _pull.ActiveSecondaryPrograms : [],
+            ChoosesProgramme = _pull.ChoosesProgramme,
+            Programmes = _pull.Programmes,
+            FacilityName = _pull.FacilityName,
+            Catalog = _pull.Catalog,
+            StockLevels = Chosen?.StockLevels ?? []
+        };
+    }
 
     public FieldCatalogDto Catalog => Cached?.Catalog ?? new FieldCatalogDto();
 
     public async Task LoadAsync()
     {
         var json = await _js.InvokeAsync<string?>("localStorage.getItem", CacheKey);
-        Cached = string.IsNullOrWhiteSpace(json)
+        _pull = string.IsNullOrWhiteSpace(json)
             ? null
             : JsonSerializer.Deserialize<FieldSyncPullDto>(json, JsonOptions.Default);
+        _chosenId = Guid.TryParse(await _js.InvokeAsync<string?>("localStorage.getItem", ChoiceKey), out var id) ? id : null;
+        Show();
     }
 
     public async Task SaveStockAsync(List<FieldStockDto> levels)
     {
-        if (Cached is null)
+        if (_pull is null)
         {
             return;
         }
 
-        Cached.StockLevels = levels;
-        await SaveAsync(Cached);
+        // Each HIM or VF+ outreach has its own stock.
+        if (Chosen is { } chosen)
+        {
+            chosen.StockLevels = levels;
+        }
+        else
+        {
+            _pull.StockLevels = levels;
+        }
+
+        await SaveAsync(_pull);
     }
 
     public async Task SaveAsync(FieldSyncPullDto pull)
     {
-        Cached = pull;
+        _pull = pull;
+        Show();
         await _js.InvokeVoidAsync("localStorage.setItem", CacheKey,
             JsonSerializer.Serialize(pull, JsonOptions.Default));
     }
@@ -401,11 +534,13 @@ public sealed class FieldQueueService
 {
     private readonly IJSRuntime _js;
     private readonly AuthSessionService _auth;
+    private readonly OutreachCacheService _cache;
 
-    public FieldQueueService(IJSRuntime js, AuthSessionService auth)
+    public FieldQueueService(IJSRuntime js, AuthSessionService auth, OutreachCacheService cache)
     {
         _js = js;
         _auth = auth;
+        _cache = cache;
     }
 
     private string? SignedInUser => _auth.User?.UserName;
@@ -525,6 +660,20 @@ public sealed class FieldQueueService
         });
     }
 
+    public Task EnqueueServiceAsync(FieldPendingServiceDto service, string displayName)
+    {
+        service.CapturedBy ??= SignedInUser;
+        return EnqueueAsync(new QueueItem
+        {
+            ClientRecordId = service.ClientRecordId,
+            Type = "service",
+            Status = "pending",
+            CapturedAtUtc = service.CapturedAtUtc,
+            DisplayName = displayName,
+            Service = service
+        });
+    }
+
     public async Task<List<QueueItem>> GetAllAsync()
         => await _js.InvokeAsync<List<QueueItem>>("medreachFieldStore.getAll") ?? [];
 
@@ -532,7 +681,7 @@ public sealed class FieldQueueService
     {
         var all = await GetAllAsync();
         return all
-            .Where(x => x.Type == "patient")
+            .Where(x => x.Type == "patient" && !_cache.IsOtherProgramme(x.Patient?.CareProgramId))
             .OrderByDescending(x => x.CapturedAtUtc)
             .Select(x => new LocalPatientOption
             {
@@ -545,6 +694,16 @@ public sealed class FieldQueueService
                 Patient = x.Patient
             })
             .ToList();
+    }
+
+    /// <summary>Everything on the tablet except records of the other programme's patients.</summary>
+    public async Task<List<QueueItem>> GetProgrammeItemsAsync()
+    {
+        var all = await GetAllAsync();
+        var others = all.Where(x => x.Type == "patient" && _cache.IsOtherProgramme(x.Patient?.CareProgramId)).ToList();
+        return others.Count == 0
+            ? all
+            : all.Where(x => !others.Contains(x) && !others.Any(p => LinksToPatient(x, p.ClientRecordId, p.ServerId))).ToList();
     }
 
     public async Task<List<QueueItem>> GetPatientEncountersAsync(Guid clientPatientRecordId, Guid? serverPatientId = null)
@@ -566,6 +725,7 @@ public sealed class FieldQueueService
             "pharmacy" => item.Pharmacy?.ClientPatientRecordId,
             "dental" => item.Dental?.ClientPatientRecordId,
             "eye" => item.Eye?.ClientPatientRecordId,
+            "service" => item.Service?.ClientPatientRecordId,
             _ => null
         };
         Guid? serverLink = item.Type switch
@@ -576,6 +736,7 @@ public sealed class FieldQueueService
             "pharmacy" => item.Pharmacy?.ServerPatientId,
             "dental" => item.Dental?.ServerPatientId,
             "eye" => item.Eye?.ServerPatientId,
+            "service" => item.Service?.ServerPatientId,
             _ => null
         };
 
@@ -595,6 +756,57 @@ public sealed class FieldQueueService
 
     public async Task MarkFailedAsync(Guid clientRecordId, string error)
         => await _js.InvokeVoidAsync("medreachFieldStore.markFailed", clientRecordId.ToString(), error);
+
+    /// <summary>A patient of the chosen programme on this tablet who looks like the one being registered.</summary>
+    public async Task<List<LocalPatientOption>> FindSimilarPatientsAsync(FieldPendingPatientDto patient)
+        => (await GetLocalPatientsAsync())
+            .Where(x => x.Patient is { } p
+                && !patient.NotSameAs.Contains(x.ClientRecordId)
+                && p.CareProgramId == patient.CareProgramId
+                && PatientRules.LooksLikeSamePerson(
+                    patient.FullName, patient.Sex, patient.Age, patient.AgeUnit, patient.PhoneNumber,
+                    p.FullName, p.Sex, p.Age, p.AgeUnit, p.PhoneNumber))
+            .ToList();
+
+    /// <summary>Keeps the server's possible matches with the held patient, so staff can answer later.</summary>
+    public async Task SetPossibleMatchesAsync(Guid clientRecordId, List<FieldPatientMatchDto> matches)
+    {
+        if ((await GetAllAsync()).FirstOrDefault(x => x.ClientRecordId == clientRecordId) is { } item)
+        {
+            item.PossibleMatches = matches;
+            await EnqueueAsync(item);
+        }
+    }
+
+    /// <summary>
+    /// Records the answer for a held patient and sends it again, with the records that were waiting for it.
+    /// <paramref name="same"/> is the registered patient, or null when this is a different person.
+    /// </summary>
+    public async Task AnswerPossibleMatchAsync(QueueItem item, FieldPatientMatchDto? same)
+    {
+        if (item.Patient is null)
+        {
+            return;
+        }
+
+        if (same is null)
+        {
+            item.Patient.NotSameAs.AddRange((item.PossibleMatches ?? []).Select(m => m.Id));
+        }
+
+        item.Patient.SamePatientNumber = same?.ClientNumber;
+        item.PossibleMatches = null;
+
+        // Save the answer first: the waiting records are only useful once the patient goes through.
+        var waiting = (await GetAllAsync())
+            .Where(x => x.Type != "patient" && x.Status == "failed" && LinksToPatient(x, item.ClientRecordId, item.ServerId));
+        foreach (var record in waiting.Prepend(item))
+        {
+            record.Status = "pending";
+            record.LastError = null;
+            await EnqueueAsync(record);
+        }
+    }
 
     public async Task RetryFailedAsync()
         => await _js.InvokeVoidAsync("medreachFieldStore.retryFailed");
@@ -777,6 +989,10 @@ public sealed class SyncOrchestrator
         {
             // Reload role modules so new stations (e.g. Optometry) appear without signing out.
             await _api.RefreshSessionAsync(ct);
+            if (_auth.User?.MustChangePassword == true)
+            {
+                return (false, "Change your password first. Saved records stay on this tablet until then.");
+            }
 
             // Announce this tablet so hospital admins can authorize or kick it out.
             var registration = await _api.RegisterDeviceAsync(ct);
@@ -837,7 +1053,8 @@ public sealed class SyncOrchestrator
             Pharmacies = pending.Where(x => x.Type == "pharmacy" && x.Pharmacy is not null).Select(x => x.Pharmacy!).ToList(),
             Dentals = pending.Where(x => x.Type == "dental" && x.Dental is not null).Select(x => x.Dental!).ToList(),
             Eyes = pending.Where(x => x.Type == "eye" && x.Eye is not null).Select(x => x.Eye!).ToList(),
-            Secondaries = pending.Where(x => x.Type == "secondary" && x.Secondary is not null).Select(x => x.Secondary!).ToList()
+            Secondaries = pending.Where(x => x.Type == "secondary" && x.Secondary is not null).Select(x => x.Secondary!).ToList(),
+            Services = pending.Where(x => x.Type == "service" && x.Service is not null).Select(x => x.Service!).ToList()
         };
 
         try
@@ -860,7 +1077,8 @@ public sealed class SyncOrchestrator
                          .Concat(result.Pharmacies)
                          .Concat(result.Dentals)
                          .Concat(result.Eyes)
-                         .Concat(result.Secondaries))
+                         .Concat(result.Secondaries)
+                         .Concat(result.Services))
             {
                 await ApplyResultAsync(item);
             }
@@ -868,7 +1086,7 @@ public sealed class SyncOrchestrator
             // The sent records are no longer counted from the queue, so take the server's new figures.
             try
             {
-                if (await _api.GetStockLevelsAsync(ct) is { } levels)
+                if (await _api.GetStockLevelsAsync(_cache.Chosen?.Program.Id, ct) is { } levels)
                 {
                     await _cache.SaveStockAsync(levels);
                 }
@@ -898,6 +1116,10 @@ public sealed class SyncOrchestrator
         else
         {
             await _queue.MarkFailedAsync(item.ClientRecordId, item.Error ?? "Rejected");
+            if (item.PossibleMatches.Count > 0)
+            {
+                await _queue.SetPossibleMatchesAsync(item.ClientRecordId, item.PossibleMatches);
+            }
         }
     }
 }

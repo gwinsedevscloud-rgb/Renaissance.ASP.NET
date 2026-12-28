@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Renaissance.Application.Common;
 using Renaissance.Application.Services;
 using Renaissance.Domain.Entities;
 using Renaissance.Domain.Enums;
@@ -27,6 +28,8 @@ public partial class RenaissanceDbContext
 
     /// <summary>Stands for "an insecticide-treated net", whatever the outreach calls its net item.</summary>
     private const string AnyNet = "\u0001net";
+    private const string AnyCondom = "\u0001condom";
+    private const string AnyDewormer = "\u0001dewormer";
 
     private sealed record StockUse(
         Guid SourceId,
@@ -65,6 +68,7 @@ public partial class RenaissanceDbContext
 
                     return Names(given);
                 }),
+                Ancillary a => Use(entry, a.Id, a.PatientId, "Ancillary", AncillaryItems),
                 Patient { CareProgramId: not null } p when entry.State == EntityState.Added
                     => new StockUse(p.Id, null, p.CareProgramId, "Registration", [], [], IsRegistration: true),
                 SecondaryOutreachRegistration r when entry.State == EntityState.Added
@@ -96,18 +100,43 @@ public partial class RenaissanceDbContext
     private static Dictionary<string, int> PrescriptionItems(PropertyValues values)
     {
         var result = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        if (values.GetValue<DispensationStatus>(nameof(PharmacyPrescription.Status)) != DispensationStatus.DISPENSED)
+        if (values.GetValue<DispensationStatus>(nameof(PharmacyPrescription.Status)) != DispensationStatus.DISPENSED
+            || values.GetValue<Guid?>(nameof(PharmacyPrescription.AncillaryId)) is not null) // Ancillary already took this net from stock.
         {
             return result;
         }
 
         var quantity = values.GetValue<int?>(nameof(PharmacyPrescription.QuantityDispensed)) ?? 1;
+        var given = values.GetValue<bool>(nameof(PharmacyPrescription.Substituted))
+            ? values.GetValue<string?>(nameof(PharmacyPrescription.SubstituteDrug))
+            : values.GetValue<string?>(nameof(PharmacyPrescription.DrugName));
         var isNet = string.Equals(values.GetValue<string?>(nameof(PharmacyPrescription.DrugCategory)),
             ConsultationService.ItnDrugCategory, StringComparison.OrdinalIgnoreCase);
-        var name = isNet ? AnyNet : values.GetValue<string?>(nameof(PharmacyPrescription.DrugName))?.Trim();
+        var name = isNet ? AnyNet : given?.Trim();
         if (quantity > 0 && !string.IsNullOrEmpty(name))
         {
             result[name] = quantity;
+        }
+
+        return result;
+    }
+
+    private static Dictionary<string, int> AncillaryItems(PropertyValues values)
+    {
+        var result = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        if (values.GetValue<int?>(nameof(Ancillary.CondomsDispensed)) is > 0 and var condoms)
+        {
+            result[AnyCondom] = condoms;
+        }
+
+        if (values.GetValue<bool?>(nameof(Ancillary.DewormingGiven)) == true)
+        {
+            result[AnyDewormer] = 1;
+        }
+
+        if (values.GetValue<bool?>(nameof(Ancillary.NetDispensed)) == true)
+        {
+            result[AnyNet] = 1;
         }
 
         return result;
@@ -152,9 +181,16 @@ public partial class RenaissanceDbContext
             else
             {
                 var takenIds = taken.Keys.ToList();
+
+                // Another HIM or VF+ outreach keeps its own stock; only side activities share theirs.
+                var ownIsRunning = await CarePrograms.AsNoTracking().AnyAsync(p => p.Id == programId
+                    && p.Status == CareProgramStatus.Active
+                    && p.ProgramType != CareProgramType.Secondary, cancellationToken);
                 var candidates = await OutreachStockItems.AsNoTracking()
                     .Where(i => takenIds.Contains(i.Id)
-                        || (!i.Archived && (i.CareProgramId == programId || i.CareProgram!.Status == CareProgramStatus.Active)))
+                        || (!i.Archived && (i.CareProgramId == programId
+                            || (i.CareProgram!.Status == CareProgramStatus.Active
+                                && (!ownIsRunning || i.CareProgram.ProgramType == CareProgramType.Secondary)))))
                     .ToListAsync(cancellationToken);
 
                 // Prefer the item this record already used, then the patient's own outreach.
@@ -199,9 +235,13 @@ public partial class RenaissanceDbContext
     }
 
     private static OutreachStockItem? Match(List<OutreachStockItem> items, string name)
-        => name == AnyNet
-            ? items.FirstOrDefault(i => !i.Archived && i.Category == StockCategory.Net)
-            : items.FirstOrDefault(i => string.Equals(i.Name.Trim(), name, StringComparison.OrdinalIgnoreCase));
+        => name switch
+        {
+            AnyNet => items.FirstOrDefault(i => !i.Archived && i.Category == StockCategory.Net),
+            AnyCondom => items.FirstOrDefault(i => !i.Archived && ServiceForms.IsCondom(i.Name)),
+            AnyDewormer => items.FirstOrDefault(i => !i.Archived && ServiceForms.IsDewormer(i.Name)),
+            _ => items.FirstOrDefault(i => string.Equals(i.Name.Trim(), name, StringComparison.OrdinalIgnoreCase))
+        };
 
     private async Task<Guid?> PatientProgramAsync(Guid patientId, CancellationToken cancellationToken)
     {

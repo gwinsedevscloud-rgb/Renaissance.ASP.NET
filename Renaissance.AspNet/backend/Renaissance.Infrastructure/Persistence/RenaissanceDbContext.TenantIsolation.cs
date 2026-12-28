@@ -26,11 +26,15 @@ public partial class RenaissanceDbContext
 
     private List<Guid> AssignedPrograms => _tenant?.AssignedProgramIds.ToList() ?? [];
 
+    /// <summary>While someone works on HIM, the VF+ patients are left out, and the other way round.</summary>
+    private List<Guid> OtherProgrammes => _tenant?.OtherProgrammeIds.ToList() ?? [];
+
     private void ApplyTenantFilters(ModelBuilder modelBuilder)
     {
         // Patients registered outside any outreach stay visible to everyone in the organization.
         modelBuilder.Entity<Patient>().HasQueryFilter(x => !Isolated || (x.TenantId == CurrentTenantId
-            && (!OutreachLimited || x.CareProgramId == null || VisiblePrograms.Contains(x.CareProgramId.Value))));
+            && (!OutreachLimited || x.CareProgramId == null || VisiblePrograms.Contains(x.CareProgramId.Value))
+            && (x.CareProgramId == null || !OtherProgrammes.Contains(x.CareProgramId.Value))));
         modelBuilder.Entity<CareProgram>().HasQueryFilter(x => !Isolated || x.TenantId == CurrentTenantId);
         modelBuilder.Entity<FieldDevice>().HasQueryFilter(x => !Isolated || x.TenantId == CurrentTenantId);
 
@@ -44,23 +48,36 @@ public partial class RenaissanceDbContext
             && (!OutreachLimited || AssignedPrograms.Contains(x.CareProgramId))));
 
         modelBuilder.Entity<Triage>().HasQueryFilter(x => !Isolated || (x.Patient!.TenantId == CurrentTenantId
-            && (!OutreachLimited || x.Patient.CareProgramId == null || VisiblePrograms.Contains(x.Patient.CareProgramId.Value))));
+            && (!OutreachLimited || x.Patient.CareProgramId == null || VisiblePrograms.Contains(x.Patient.CareProgramId.Value))
+            && (x.Patient.CareProgramId == null || !OtherProgrammes.Contains(x.Patient.CareProgramId.Value))));
         modelBuilder.Entity<Consultation>().HasQueryFilter(x => !Isolated || (x.Patient!.TenantId == CurrentTenantId
-            && (!OutreachLimited || x.Patient.CareProgramId == null || VisiblePrograms.Contains(x.Patient.CareProgramId.Value))));
+            && (!OutreachLimited || x.Patient.CareProgramId == null || VisiblePrograms.Contains(x.Patient.CareProgramId.Value))
+            && (x.Patient.CareProgramId == null || !OtherProgrammes.Contains(x.Patient.CareProgramId.Value))));
         modelBuilder.Entity<DentalConsultation>().HasQueryFilter(x => !Isolated || (x.Patient!.TenantId == CurrentTenantId
-            && (!OutreachLimited || x.Patient.CareProgramId == null || VisiblePrograms.Contains(x.Patient.CareProgramId.Value))));
+            && (!OutreachLimited || x.Patient.CareProgramId == null || VisiblePrograms.Contains(x.Patient.CareProgramId.Value))
+            && (x.Patient.CareProgramId == null || !OtherProgrammes.Contains(x.Patient.CareProgramId.Value))));
         modelBuilder.Entity<Laboratory>().HasQueryFilter(x => !Isolated || (x.Patient!.TenantId == CurrentTenantId
-            && (!OutreachLimited || x.Patient.CareProgramId == null || VisiblePrograms.Contains(x.Patient.CareProgramId.Value))));
+            && (!OutreachLimited || x.Patient.CareProgramId == null || VisiblePrograms.Contains(x.Patient.CareProgramId.Value))
+            && (x.Patient.CareProgramId == null || !OtherProgrammes.Contains(x.Patient.CareProgramId.Value))));
         modelBuilder.Entity<PharmacyPrescription>().HasQueryFilter(x => !Isolated || (x.Patient!.TenantId == CurrentTenantId
-            && (!OutreachLimited || x.Patient.CareProgramId == null || VisiblePrograms.Contains(x.Patient.CareProgramId.Value))));
+            && (!OutreachLimited || x.Patient.CareProgramId == null || VisiblePrograms.Contains(x.Patient.CareProgramId.Value))
+            && (x.Patient.CareProgramId == null || !OtherProgrammes.Contains(x.Patient.CareProgramId.Value))));
         modelBuilder.Entity<Ancillary>().HasQueryFilter(x => !Isolated || (x.Patient!.TenantId == CurrentTenantId
-            && (!OutreachLimited || x.Patient.CareProgramId == null || VisiblePrograms.Contains(x.Patient.CareProgramId.Value))));
+            && (!OutreachLimited || x.Patient.CareProgramId == null || VisiblePrograms.Contains(x.Patient.CareProgramId.Value))
+            && (x.Patient.CareProgramId == null || !OtherProgrammes.Contains(x.Patient.CareProgramId.Value))));
         modelBuilder.Entity<Optometrist>().HasQueryFilter(x => !Isolated || (x.Patient!.TenantId == CurrentTenantId
-            && (!OutreachLimited || x.Patient.CareProgramId == null || VisiblePrograms.Contains(x.Patient.CareProgramId.Value))));
+            && (!OutreachLimited || x.Patient.CareProgramId == null || VisiblePrograms.Contains(x.Patient.CareProgramId.Value))
+            && (x.Patient.CareProgramId == null || !OtherProgrammes.Contains(x.Patient.CareProgramId.Value))));
         modelBuilder.Entity<Ophthalmologist>().HasQueryFilter(x => !Isolated || (x.Patient!.TenantId == CurrentTenantId
-            && (!OutreachLimited || x.Patient.CareProgramId == null || VisiblePrograms.Contains(x.Patient.CareProgramId.Value))));
+            && (!OutreachLimited || x.Patient.CareProgramId == null || VisiblePrograms.Contains(x.Patient.CareProgramId.Value))
+            && (x.Patient.CareProgramId == null || !OtherProgrammes.Contains(x.Patient.CareProgramId.Value))));
+        modelBuilder.Entity<ServiceRecord>().HasQueryFilter(x => !Isolated || (x.Patient!.TenantId == CurrentTenantId
+            && (!OutreachLimited || x.Patient.CareProgramId == null || VisiblePrograms.Contains(x.Patient.CareProgramId.Value))
+            && (x.Patient.CareProgramId == null || !OtherProgrammes.Contains(x.Patient.CareProgramId.Value))));
+        modelBuilder.Entity<ProgramDrug>().HasQueryFilter(x => !Isolated || x.CareProgram!.TenantId == CurrentTenantId);
         modelBuilder.Entity<Referral>().HasQueryFilter(x => !Isolated || (x.Patient!.TenantId == CurrentTenantId
-            && (!OutreachLimited || x.Patient.CareProgramId == null || VisiblePrograms.Contains(x.Patient.CareProgramId.Value))));
+            && (!OutreachLimited || x.Patient.CareProgramId == null || VisiblePrograms.Contains(x.Patient.CareProgramId.Value))
+            && (x.Patient.CareProgramId == null || !OtherProgrammes.Contains(x.Patient.CareProgramId.Value))));
 
         // Tablet sync rows carry no organization of their own; they belong to whoever can see the record they point at.
         // The sets used below are themselves filtered.
@@ -72,6 +89,8 @@ public partial class RenaissanceDbContext
             || PharmacyPrescriptions.Any(r => r.Id == x.ServerId)
             || DentalConsultations.Any(r => r.Id == x.ServerId)
             || Optometrists.Any(r => r.Id == x.ServerId)
+            || Ancillaries.Any(r => r.Id == x.ServerId)
+            || ServiceRecords.Any(r => r.Id == x.ServerId)
             || SecondaryOutreachRegistrations.Any(r => r.Id == x.ServerId));
         modelBuilder.Entity<FieldForwardOutbox>().HasQueryFilter(x => !Isolated
             || Patients.Any(r => r.Id == x.LanServerId)
@@ -81,6 +100,8 @@ public partial class RenaissanceDbContext
             || PharmacyPrescriptions.Any(r => r.Id == x.LanServerId)
             || DentalConsultations.Any(r => r.Id == x.LanServerId)
             || Optometrists.Any(r => r.Id == x.LanServerId)
+            || Ancillaries.Any(r => r.Id == x.LanServerId)
+            || ServiceRecords.Any(r => r.Id == x.LanServerId)
             || SecondaryOutreachRegistrations.Any(r => r.Id == x.LanServerId));
     }
 

@@ -1,0 +1,25 @@
+@* A colour-coded category next to a triage or laboratory value. Renders nothing without a category. *@
+@if (Category is { } c)
+{
+    <span class="clinical-flag @c.CssSuffix @(Compact ? "is-compact" : null)" title="@Title(c)">
+        @if (c.OutOfRange)
+        {
+            <i class="bi bi-flag-fill" aria-hidden="true"></i>
+        }
+        <span>@(c.HasLabel ? c.Label : "Check range")</span>
+        @if (!Compact && c.HasLabel && !string.IsNullOrEmpty(c.RangeText))
+        {
+            <small>@c.RangeText</small>
+        }
+    </span>
+}
+
+@code {
+    [Parameter] public ClinicalCategory? Category { get; set; }
+
+    /// <summary>Only the label, for lists and tables.</summary>
+    [Parameter] public bool Compact { get; set; }
+
+    private static string Title(ClinicalCategory c) =>
+        c.Note ?? (string.IsNullOrEmpty(c.RangeText) ? c.Label : $"{c.Label}: {c.RangeText}");
+}

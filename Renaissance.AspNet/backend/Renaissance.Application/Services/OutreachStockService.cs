@@ -16,7 +16,7 @@ public interface IOutreachStockService
     Task RemoveAsync(Guid itemId, string actor, CancellationToken cancellationToken = default);
 
     /// <summary>What can be given out now: one entry per item, taking the patient's own outreach first.</summary>
-    Task<List<StockItemDto>> GetLevelsAsync(Guid? patientId = null, CancellationToken cancellationToken = default);
+    Task<List<StockItemDto>> GetLevelsAsync(Guid? patientId = null, Guid? programId = null, CancellationToken cancellationToken = default);
 
     /// <summary>Items of running outreaches that are low or finished.</summary>
     Task<List<StockItemDto>> GetAlertsAsync(CancellationToken cancellationToken = default);
@@ -43,22 +43,29 @@ public class OutreachStockService : IOutreachStockService
             cancellationToken);
     }
 
-    public async Task<List<StockItemDto>> GetLevelsAsync(Guid? patientId = null, CancellationToken cancellationToken = default)
+    public async Task<List<StockItemDto>> GetLevelsAsync(Guid? patientId = null, Guid? programId = null, CancellationToken cancellationToken = default)
     {
-        Guid? patientProgram = patientId is null
-            ? null
+        var ownProgram = patientId is null
+            ? programId
             : await _db.Patients.AsNoTracking().Where(p => p.Id == patientId)
                 .Select(p => p.CareProgramId)
                 .FirstOrDefaultAsync(cancellationToken);
 
+        // Another HIM or VF+ outreach keeps its own stock; only side activities share theirs.
+        var ownIsRunning = await _db.CarePrograms.AsNoTracking().AnyAsync(p => p.Id == ownProgram
+            && p.Status == CareProgramStatus.Active
+            && p.ProgramType != CareProgramType.Secondary, cancellationToken);
+
         var items = await ProjectAsync(
             _db.OutreachStockItems.AsNoTracking().Where(i => !i.Archived
-                && (i.CareProgram!.Status == CareProgramStatus.Active || i.CareProgramId == patientProgram)),
+                && (i.CareProgramId == ownProgram
+                    || (i.CareProgram!.Status == CareProgramStatus.Active
+                        && (!ownIsRunning || i.CareProgram.ProgramType == CareProgramType.Secondary)))),
             cancellationToken);
 
         return items
             .GroupBy(i => i.Name.Trim(), StringComparer.OrdinalIgnoreCase)
-            .Select(g => g.OrderByDescending(i => i.CareProgramId == patientProgram).ThenByDescending(i => i.QuantityOnHand).First())
+            .Select(g => g.OrderByDescending(i => i.CareProgramId == ownProgram).ThenByDescending(i => i.QuantityOnHand).First())
             .OrderBy(i => i.Category)
             .ThenBy(i => i.Name)
             .ToList();
@@ -97,8 +104,24 @@ public class OutreachStockService : IOutreachStockService
         AuditHelper.SetCreated(item, actor);
         _db.OutreachStockItems.Add(item);
         AddMovement(item.Id, quantity, "Received", actor);
+        await ListMedicineAsync(item, actor, cancellationToken);
         await _db.SaveChangesAsync(cancellationToken);
         return await GetAsync(item.Id, cancellationToken);
+    }
+
+    /// <summary>A medicine taken into stock can be given, so it joins the outreach's drug list if that list was already edited.</summary>
+    private async Task ListMedicineAsync(OutreachStockItem item, string actor, CancellationToken cancellationToken)
+    {
+        if (_tenant.TenantId != Tenant.DefaultTenantId || item.Category != StockCategory.Medicine
+            || !await _db.ProgramDrugs.AnyAsync(d => d.CareProgramId == item.CareProgramId, cancellationToken)
+            || await _db.ProgramDrugs.AnyAsync(d => d.CareProgramId == item.CareProgramId && d.Name == item.Name, cancellationToken))
+        {
+            return;
+        }
+
+        var drug = new ProgramDrug { Id = Guid.NewGuid(), CareProgramId = item.CareProgramId, Category = "Other", Name = item.Name };
+        AuditHelper.SetCreated(drug, actor);
+        _db.ProgramDrugs.Add(drug);
     }
 
     public async Task<StockItemDto> UpdateAsync(Guid itemId, SaveStockItemRequest request, string actor,

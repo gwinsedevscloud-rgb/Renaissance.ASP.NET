@@ -21,6 +21,7 @@
         step('.field-module[href="pharmacy"]', 'Pharmacy', 'Prescribe and dispense medicines.'),
         step('.field-module[href="dental"]', 'Dental', 'Dental visits.'),
         step('.field-module[href="eye"]', 'Optometry', 'Eye checks, findings and treatment.'),
+        step('.field-module[href^="service/"]', 'Other service points', 'Ancillary, Cancer Care, Post Eye Surgery and ECG each have their own form.'),
         step('.field-dock a[href=""]', 'Home', 'The bottom bar works on every screen. Home brings you back here.'),
         step('.field-dock a[href="register"]', 'Register', 'Register a new patient.'),
         step('.field-dock a[href="patients"]', 'Patients', 'Find people already on this tablet.'),
@@ -94,6 +95,7 @@
         station('laboratory', 'Record tests', 'Choose each test and enter its result.'),
         station('consultation', 'Record findings', 'Tick the diagnoses and treatments, and mark a referral if needed.'),
         station('pharmacy', 'Record medicines', 'Choose the medicine, dose and quantity, and mark it dispensed.'),
+        station('service\\/[^/]+', 'Fill in the form', 'Choose the patient, answer the questions, then Save.'),
         station('dental', 'Record the visit', 'Tick services, diagnoses and treatment, then any referral.'),
         station('eye', 'Record the eye check', 'Work down the four parts: patient, visual acuity, findings, then services and plan.'),
         {

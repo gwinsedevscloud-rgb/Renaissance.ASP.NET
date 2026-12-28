@@ -233,6 +233,15 @@ public class FieldForwardService : IFieldForwardService
             throw new InvalidOperationException("Cloud login did not return a token.");
         }
 
+        if (doc.RootElement.TryGetProperty("user", out var user)
+            && user.ValueKind == JsonValueKind.Object
+            && user.TryGetProperty("mustChangePassword", out var mustChange)
+            && mustChange.ValueKind == JsonValueKind.True)
+        {
+            throw new InvalidOperationException(
+                "This online account must change its password first. Sign in to the online website, choose a new password, then upload again.");
+        }
+
         return tokenElement.GetString()!;
     }
 
@@ -275,6 +284,9 @@ public class FieldForwardService : IFieldForwardService
                     break;
                 case "Eye":
                     push.Eyes.Add(ClearLanPatientId(Deserialize<FieldPendingEyeDto>(item.PayloadJson)));
+                    break;
+                case "Service":
+                    push.Services.Add(ClearLanPatientId(Deserialize<FieldPendingServiceDto>(item.PayloadJson)));
                     break;
                 case "Secondary":
                     var secondary = Deserialize<FieldPendingSecondaryDto>(item.PayloadJson);
@@ -325,6 +337,7 @@ public class FieldForwardService : IFieldForwardService
             .Concat(result.Pharmacies)
             .Concat(result.Dentals)
             .Concat(result.Eyes)
+            .Concat(result.Services)
             .Concat(result.Secondaries)
             .ToDictionary(x => x.ClientRecordId);
 

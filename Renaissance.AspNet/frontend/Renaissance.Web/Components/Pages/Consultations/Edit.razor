@@ -11,12 +11,10 @@ else if (_vm is null) { <div class="empty-state"><i class="bi bi-exclamation-cir
 else
 {
     <PageHeader Title="Edit Consultation" Icon="bi-clipboard2-pulse" IconBgClass="feature-icon-blue" />
-    @if (_saveError is not null)
-    {
-        <div class="alert alert-danger" role="alert"><i class="bi bi-exclamation-octagon me-1"></i>@_saveError</div>
-    }
+    <SaveError Error="_saveError" />
     <EditForm Model="_vm" OnValidSubmit="SaveAsync" class="form-card">
         <ConsultationForm Model="_vm" />
+        <DataCollector Record="_record" />
         <FormActions SaveLabel="Update consultation"
                      SaveIcon="bi-check-lg"
                      CancelHref="@($"/patient-dashboard/{_vm.PatientId}")"
@@ -37,7 +35,8 @@ else
 
 @code {
     [Parameter] public Guid Id { get; set; }
-    private string? _saveError;
+    private Consultation? _record;
+    private Exception? _saveError;
     private ConsultationFormViewModel? _vm;
     private string? _patientName;
     private bool _loading = true;
@@ -47,6 +46,7 @@ else
     protected override async Task OnInitializedAsync()
     {
         var e = await Api.GetConsultationAsync(Id);
+        _record = e;
         if (e is not null)
         {
             _vm = ToVm(e);
@@ -65,11 +65,11 @@ else
         entity.Id = Id;
         try
         {
-            await Api.UpdateConsultationAsync(Id, entity);
-            Notifications.ShowSuccess(BuildSaveMessage());
+            var saved = await Api.UpdateConsultationAsync(Id, entity);
+            Notifications.ShowSuccess(BuildSaveMessage(saved.ItnDispense == true && !_vm.ItnDispense));
             Nav.NavigateTo($"/patient-dashboard/{_vm.PatientId}");
         }
-        catch (InvalidOperationException ex) { _saveError = ex.Message; }
+        catch (InvalidOperationException ex) { _saveError = ex; }
         finally { _saving = false; }
     }
 
@@ -79,11 +79,12 @@ else
         return Task.CompletedTask;
     }
 
-    private string BuildSaveMessage()
+    private string BuildSaveMessage(bool netAlreadyGiven)
     {
         if (_vm is null) return "Consultation updated.";
         var parts = new List<string> { "Consultation updated." };
-        if (_vm.ItnOrder) parts.Add("ITN pharmacy task synced.");
+        if (netAlreadyGiven) parts.Add("The net was already given at Ancillary.");
+        else if (_vm.ItnOrder) parts.Add("ITN pharmacy task synced.");
         if (_vm.ItnDispense) parts.Add("ITN marked dispensed.");
         return string.Join(" ", parts);
     }
@@ -108,23 +109,31 @@ else
 
     private static ConsultationFormViewModel ToVm(Consultation e) => new()
     {
-        Id = e.Id, PatientId = e.PatientId,
+        Id = e.Id, PatientId = e.PatientId, UpdatedDate = e.UpdatedDate,
         DiagnosesText = ListTextHelper.ToMultiline(e.Diagnoses),
         TreatmentsText = ListTextHelper.ToMultiline(e.Treatments),
         ServicesReferredText = ListTextHelper.ToMultiline(e.ServicesReferred),
         Referred = e.Referred == true, ItnOrder = e.ItnOrder == true, ItnDispense = e.ItnDispense == true,
         OthersDiagnosisText = ListTextHelper.ToMultiline(e.OthersDiagnosis),
-        OthersTreatmentText = ListTextHelper.ToMultiline(e.OthersTreatment)
+        OthersTreatmentText = ListTextHelper.ToMultiline(e.OthersTreatment),
+        Prescribed = e.Prescriptions?.Select(p => new PrescribedDrug
+        {
+            Id = p.Id, DrugCategory = p.DrugCategory, DrugName = p.DrugName ?? string.Empty,
+            Dosage = p.Dosage, Frequency = p.Frequency, Duration = p.Duration,
+            Quantity = p.QuantityPrescribed ?? 1,
+            Handled = p.Status != DispensationStatus.PENDING
+        }).ToList()
     };
 
     private static Consultation Map(ConsultationFormViewModel vm) => new()
     {
-        PatientId = vm.PatientId,
+        PatientId = vm.PatientId, UpdatedDate = vm.UpdatedDate,
         Diagnoses = ListTextHelper.FromMultiline(vm.DiagnosesText),
         Treatments = ListTextHelper.FromMultiline(vm.TreatmentsText),
         ServicesReferred = ListTextHelper.FromMultiline(vm.ServicesReferredText),
         Referred = false, ItnOrder = vm.ItnOrder, ItnDispense = vm.ItnDispense,
         OthersDiagnosis = ListTextHelper.FromMultiline(vm.OthersDiagnosisText),
-        OthersTreatment = ListTextHelper.FromMultiline(vm.OthersTreatmentText)
+        OthersTreatment = ListTextHelper.FromMultiline(vm.OthersTreatmentText),
+        Prescriptions = vm.ToPrescriptions()
     };
 }

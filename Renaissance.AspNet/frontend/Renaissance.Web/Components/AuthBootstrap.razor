@@ -45,8 +45,12 @@ else
                 else
                 {
                     Auth.SetSession(token, me);
-                    await ModuleState.LoadAsync(Api, cts.Token);
-                    await Outreach.LoadAsync(Api, cts.Token);
+                    if (!me.MustChangePassword)
+                    {
+                        await ModuleState.LoadAsync(Api, cts.Token);
+                        await Outreach.RestoreChoiceAsync(me.Id);
+                        await Outreach.LoadAsync(Api, cts.Token);
+                    }
                 }
             }
             catch

@@ -101,6 +101,8 @@ public class TriageService : ITriageService
             return null;
         }
 
+        RecordChangedException.ThrowIfChanged(triage, incoming.UpdatedDate);
+
         triage.PatientId = incoming.PatientId;
         triage.Diabetes = incoming.Diabetes;
         triage.Asthma = incoming.Asthma;

@@ -3897,8 +3897,13 @@ h2:focus-visible,
 
 .triage-feed-metrics {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
   gap: 0.45rem;
+}
+
+.triage-metric-flag {
+  font-size: var(--fs-xs);
+  font-weight: 700;
 }
 
 .triage-metric {
@@ -3936,6 +3941,8 @@ h2:focus-visible,
 .triage-metric.is-high { background: #fef2f2; border-color: #fecaca; color: #b91c1c; }
 .triage-metric.is-low { background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8; }
 .triage-metric.is-empty { background: #f8fafc; border-color: #e2e8f0; color: var(--ren-text-muted); }
+.triage-metric.is-watch { background: #fffbeb; border-color: #fde68a; color: #b45309; }
+.triage-metric.is-critical { background: #fef2f2; border-color: #f87171; color: #7f1d1d; }
 
 .triage-feed-actions {
   display: flex;
@@ -4773,6 +4780,7 @@ h2:focus-visible,
 
 .triage-monitor-card.is-normal { border-color: rgba(16, 185, 129, 0.45); background: rgba(16, 185, 129, 0.12); }
 .triage-monitor-card.is-elevated { border-color: rgba(245, 158, 11, 0.45); background: rgba(245, 158, 11, 0.12); }
+.triage-monitor-card.is-watch { border-color: rgba(234, 179, 8, 0.7); background: rgba(250, 204, 21, 0.28); }
 .triage-monitor-card.is-high { border-color: rgba(239, 68, 68, 0.45); background: rgba(239, 68, 68, 0.12); }
 .triage-monitor-card.is-low { border-color: rgba(59, 130, 246, 0.45); background: rgba(59, 130, 246, 0.12); }
 .triage-monitor-card.is-empty { opacity: 0.75; }
@@ -4783,6 +4791,7 @@ h2:focus-visible,
   --bmi-normal: #4ade80;
   --bmi-over: #fbbf24;
   --bmi-obese: #f87171;
+  --bmi-morbid: #dc2626;
   padding: 0.15rem 0.1rem 0.25rem;
 }
 
@@ -4878,6 +4887,11 @@ h2:focus-visible,
 .bmi-gauge.bmi-normal .bmi-gauge-badge-dot { background: var(--bmi-normal); }
 .bmi-gauge.bmi-overweight .bmi-gauge-badge-dot { background: var(--bmi-over); }
 .bmi-gauge.bmi-obese .bmi-gauge-badge-dot { background: var(--bmi-obese); }
+.bmi-gauge.bmi-morbid .bmi-gauge-badge.is-active {
+  background: color-mix(in srgb, var(--bmi-morbid) 30%, transparent);
+  border-color: color-mix(in srgb, var(--bmi-morbid) 65%, transparent);
+}
+.bmi-gauge.bmi-morbid .bmi-gauge-badge-dot { background: var(--bmi-morbid); }
 
 .bmi-gauge-legend {
   display: flex;
@@ -4914,6 +4928,7 @@ h2:focus-visible,
 .bmi-dot-normal { background: var(--bmi-normal); }
 .bmi-dot-over { background: var(--bmi-over); }
 .bmi-dot-obese { background: var(--bmi-obese); }
+.bmi-dot-morbid { background: var(--bmi-morbid); }
 
 .bmi-gauge-chart {
   margin: 0 -0.15rem;
@@ -4950,6 +4965,7 @@ h2:focus-visible,
 .bmi-arc-normal { stroke: var(--bmi-normal); }
 .bmi-arc-over { stroke: var(--bmi-over); }
 .bmi-arc-obese { stroke: var(--bmi-obese); }
+.bmi-arc-morbid { stroke: var(--bmi-morbid); }
 
 .bmi-tick {
   stroke: rgba(255, 255, 255, 0.35);
@@ -5044,6 +5060,12 @@ h2:focus-visible,
   color: #450a0a;
 }
 
+.bmi-chip-morbid.is-active {
+  background: var(--bmi-morbid);
+  border-color: var(--bmi-morbid);
+  color: #ffffff;
+}
+
 .bmi-gauge-result {
   display: flex;
   align-items: center;
@@ -5093,6 +5115,43 @@ h2:focus-visible,
   border-color: color-mix(in srgb, var(--bmi-obese) 40%, transparent);
 }
 .bmi-gauge.bmi-obese .bmi-gauge-result-value { color: var(--bmi-obese); }
+
+.bmi-gauge.bmi-morbid .bmi-gauge-result {
+  background: color-mix(in srgb, var(--bmi-morbid) 24%, transparent);
+  border-color: color-mix(in srgb, var(--bmi-morbid) 50%, transparent);
+}
+.bmi-gauge.bmi-morbid .bmi-gauge-result-value { color: #fca5a5; }
+
+/* Automatic categories for blood pressure, BMI and lab results */
+.clinical-flag {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.4rem;
+  margin-top: 0.35rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  line-height: 1.3;
+}
+.clinical-flag small { font-weight: 500; opacity: 0.85; }
+.clinical-flag.is-compact { margin-top: 0; padding: 0.05rem 0.45rem; margin-left: 0.25rem; }
+.clinical-flag.is-normal { background: #ecfdf5; border-color: #a7f3d0; color: #047857; }
+.clinical-flag.is-low { background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8; }
+.clinical-flag.is-watch { background: #fffbeb; border-color: #fde68a; color: #b45309; }
+.clinical-flag.is-high { background: #fef2f2; border-color: #fecaca; color: #b91c1c; }
+.clinical-flag.is-critical { background: #7f1d1d; border-color: #7f1d1d; color: #ffffff; }
+
+.pd-record-flags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  margin: 0.15rem 0;
+}
+.pd-record-bmi { font-size: var(--fs-xs); font-weight: 600; color: var(--ren-text-muted); }
 
 .triage-form-panels {
   display: flex;
@@ -10495,3 +10554,166 @@ textarea.form-control::placeholder {
   white-space: nowrap;
 }
 
+/* Choosing HIM or VF+ */
+.programme-page {
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: 1.25rem 0 2rem;
+}
+
+.programme-head {
+  margin-bottom: 1.5rem;
+}
+
+.programme-head h1 {
+  margin: 0 0 0.35rem;
+  font-size: var(--fs-2xl);
+  font-weight: 700;
+}
+
+.programme-head p {
+  margin: 0;
+  color: var(--ren-text-muted);
+}
+
+.programme-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: 1rem;
+}
+
+.programme-card {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.35rem;
+  border: 1px solid var(--ren-border);
+  border-radius: var(--ren-radius-lg);
+  background: #fff;
+  box-shadow: var(--ren-shadow);
+}
+
+.programme-card.is-current {
+  border-color: var(--ren-primary);
+}
+
+.programme-card.is-off {
+  background: transparent;
+  box-shadow: none;
+}
+
+.programme-card > .btn {
+  align-self: flex-start;
+  margin-top: auto;
+}
+
+.programme-card-top {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.programme-card-top h2 {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 700;
+}
+
+.programme-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  background: var(--ren-primary-light);
+  color: var(--ren-primary);
+  font-size: var(--fs-xl);
+}
+
+.programme-card.is-off .programme-icon {
+  background: var(--ecews-neutral-soft);
+  color: var(--ren-text-muted);
+}
+
+.programme-facts {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+}
+
+.programme-facts > div {
+  display: flex;
+  gap: 0.55rem;
+}
+
+.programme-facts dt {
+  color: var(--ren-primary);
+}
+
+.programme-facts dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.programme-points {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.programme-points li {
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  background: var(--ecews-neutral-soft);
+  font-size: var(--fs-xs);
+}
+
+.programme-off {
+  margin: 0;
+  color: var(--ren-text-muted);
+}
+
+/* Stakeholders: programme, location and outreach filters */
+.report-filters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  gap: 0.85rem;
+  align-items: end;
+  margin-bottom: 1.25rem;
+}
+
+.report-filters .form-label {
+  margin-bottom: 0.3rem;
+}
+
+.location-comparison td {
+  font-variant-numeric: tabular-nums;
+}
+
+.location-comparison tbody th {
+  font-weight: 600;
+}
+
+.location-comparison tfoot th,
+.location-comparison tfoot td {
+  font-weight: 700;
+  border-top: 2px solid var(--ren-border);
+  border-bottom: 0;
+}
+
+.location-link {
+  padding: 0;
+  font: inherit;
+  text-align: left;
+}
+
+@media (max-width: 767.98px) {
+  .report-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

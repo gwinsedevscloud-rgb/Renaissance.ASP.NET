@@ -118,6 +118,9 @@
                                     <span class="form-input-icon"><i class="bi bi-lock"></i></span>
                                     <InputText id="password" type="password" class="form-control" @bind-Value="_model.Password" autocomplete="new-password" />
                                 </div>
+                                <div class="form-hint">
+                                    At least 8 characters, with a letter and a number. They choose their own at the next sign-in.@(IsNew ? null : " A new password also unlocks a locked account.")
+                                </div>
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label" for="role">Role template</label>

@@ -20,8 +20,8 @@ public class OutreachStockController : ControllerBase
 
     /// <summary>What can be given out now, for the screens that dispense.</summary>
     [HttpGet("levels")]
-    public async Task<ActionResult<List<StockItemDto>>> Levels([FromQuery] Guid? patientId, CancellationToken cancellationToken)
-        => Ok(await _stock.GetLevelsAsync(patientId, cancellationToken));
+    public async Task<ActionResult<List<StockItemDto>>> Levels([FromQuery] Guid? patientId, [FromQuery] Guid? programId, CancellationToken cancellationToken)
+        => Ok(await _stock.GetLevelsAsync(patientId, programId, cancellationToken));
 
     [HttpGet("alerts")]
     public async Task<ActionResult<List<StockItemDto>>> Alerts(CancellationToken cancellationToken)

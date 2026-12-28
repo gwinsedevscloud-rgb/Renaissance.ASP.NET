@@ -60,7 +60,7 @@ public partial class TenantService : ITenantService
 
         var adminUserName = ValidateUserName(request.AdminUserName);
         var adminFullName = ValidateRequired(request.AdminFullName, "Admin full name", 150);
-        ValidatePassword(request.AdminPassword);
+        PasswordRules.Validate(request.AdminPassword, adminUserName);
         var prefix = ValidateClientPrefix(request.ClientNumberPrefix);
         var facilityName = string.IsNullOrWhiteSpace(request.FacilityName) ? name : request.FacilityName.Trim();
 
@@ -121,6 +121,7 @@ public partial class TenantService : ITenantService
             UserName = adminUserName,
             FullName = adminFullName,
             PasswordHash = _passwordHasher.Hash(request.AdminPassword),
+            MustChangePassword = true,
             RoleId = tenantAdminRole.Id,
             IsActive = true
         };
@@ -212,14 +213,6 @@ public partial class TenantService : ITenantService
         }
 
         return trimmed;
-    }
-
-    private static void ValidatePassword(string? password)
-    {
-        if (string.IsNullOrWhiteSpace(password) || password.Length < 8)
-        {
-            throw new InvalidOperationException("Admin password must be at least 8 characters.");
-        }
     }
 
     private static string ValidateClientPrefix(string? prefix)

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Renaissance.Application.Common;
 using Renaissance.Application.Services;
 using Renaissance.Domain.Entities;
 using Renaissance.Domain.Enums;
@@ -13,6 +14,7 @@ public static class TenantSeeder
     {
         await EnsureDefaultTenantAsync(db, logger, cancellationToken);
         await EnsurePlatformAndTenantAdminRolesAsync(db, logger, cancellationToken);
+        await EnsureMedReachRolesAsync(db, logger, cancellationToken);
         await BackfillTenantIdsAsync(db, logger, cancellationToken);
         await EnsurePlatformAdminUserAsync(db, logger, cancellationToken);
         await EnsureDefaultTenantAdminHasModulesAsync(db, cancellationToken);
@@ -108,6 +110,60 @@ public static class TenantSeeder
         if (adminTenantModule is not null)
         {
             db.RoleModuleAccess.Remove(adminTenantModule);
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>MedReach's own staff roles, on top of the standard ones. Other organizations do not get them.</summary>
+    private static readonly (Guid Id, string Name, string Description, AppModule[] Modules)[] MedReachRoles =
+    [
+        (Guid.Parse("a1000000-0000-0000-0000-000000000001"), "Registration Officer",
+            "Registers patients and looks up their records.",
+            [AppModule.Clients, AppModule.ClientDashboard]),
+        (Guid.Parse("a1000000-0000-0000-0000-000000000002"), "Cancer Care",
+            "Cancer care clinicians and nurses.",
+            [AppModule.Clients, AppModule.CancerCare, AppModule.ClientDashboard]),
+        (Guid.Parse("a1000000-0000-0000-0000-000000000003"), "ECG",
+            "ECG clinicians and technicians.",
+            [AppModule.Clients, AppModule.Ecg, AppModule.ClientDashboard]),
+        (Guid.Parse("a1000000-0000-0000-0000-000000000004"), "M&E",
+            "Monitoring and evaluation: reporting, configuration and user management.",
+            [AppModule.Stakeholders, AppModule.Administration, AppModule.CarePrograms])
+    ];
+
+    /// <summary>Adds each role once. A role that was later renamed, changed or deleted keeps its ID, so it is left alone.</summary>
+    private static async Task EnsureMedReachRolesAsync(RenaissanceDbContext db, ILogger logger, CancellationToken cancellationToken)
+    {
+        var ids = MedReachRoles.Select(r => r.Id).ToList();
+        var existingIds = await db.Roles.Where(r => ids.Contains(r.Id)).Select(r => r.Id).ToListAsync(cancellationToken);
+        if (existingIds.Count == ids.Count)
+        {
+            return;
+        }
+
+        var names = await RoleScope.VisibleTo(db.Roles, Tenant.DefaultTenantId).Select(r => r.Name).ToListAsync(cancellationToken);
+        var now = DateTime.UtcNow;
+        foreach (var (id, name, description, modules) in MedReachRoles)
+        {
+            if (existingIds.Contains(id) || names.Contains(name, StringComparer.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            db.Roles.Add(new AppRole
+            {
+                Id = id,
+                TenantId = Tenant.DefaultTenantId,
+                Name = name,
+                Description = description,
+                CreatedBy = "seed",
+                CreatedDate = now,
+                UpdatedBy = "seed",
+                UpdatedDate = now,
+                ModuleAccess = modules.Select(m => new RoleModuleAccess { RoleId = id, Module = m }).ToList()
+            });
+            logger.LogInformation("Seeded MedReach role {Role}.", name);
         }
 
         await db.SaveChangesAsync(cancellationToken);

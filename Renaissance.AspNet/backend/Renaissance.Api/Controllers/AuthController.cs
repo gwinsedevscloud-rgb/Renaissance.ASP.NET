@@ -37,7 +37,7 @@ public class AuthController : ControllerBase
     /// Issue a new access token from an expired-but-recent JWT (field tablet grace window).
     /// </summary>
     [AllowAnonymous]
-    [EnableRateLimiting("auth-login")]
+    [EnableRateLimiting("auth-refresh")]
     [HttpPost("refresh")]
     public async Task<ActionResult<LoginResponse>> Refresh([FromBody] RefreshTokenRequest request, CancellationToken cancellationToken)
     {
@@ -48,6 +48,26 @@ public class AuthController : ControllerBase
         catch (InvalidOperationException ex)
         {
             return Unauthorized(ex.Message);
+        }
+    }
+
+    [Authorize]
+    [EnableRateLimiting("auth-login")]
+    [HttpPost("change-password")]
+    public async Task<ActionResult<LoginResponse>> ChangePassword([FromBody] ChangePasswordRequest request, CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub"), out var userId))
+        {
+            return Unauthorized();
+        }
+
+        try
+        {
+            return Ok(await _auth.ChangePasswordAsync(userId, request, cancellationToken));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ex.Message);
         }
     }
 

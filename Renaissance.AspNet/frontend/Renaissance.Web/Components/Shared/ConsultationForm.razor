@@ -1,5 +1,7 @@
 @using Renaissance.Web.ViewModels
 @inject StockStateService Stock
+@inject OutreachStateService Outreach
+@inject RenaissanceApiClient Api
 
 <FormSection Title="Clinical Assessment" Icon="bi-clipboard2-pulse">
     <div class="row g-3">
@@ -12,13 +14,18 @@
         <div class="col-md-6">
             <CatalogTextPicker Label="Treatments"
                                Icon="bi-capsule"
-                               Options="ClinicalCatalog.ConsultationTreatments"
+                               Options="Treatments"
                                @bind-Value="Model.TreatmentsText" />
         </div>
         <div class="col-md-6"><FormLabel Text="Other Diagnoses" /><InputTextArea class="form-control" rows="2" @bind-Value="Model.OthersDiagnosisText" /></div>
         <div class="col-md-6"><FormLabel Text="Other Treatments" /><InputTextArea class="form-control" rows="2" @bind-Value="Model.OthersTreatmentText" /></div>
     </div>
 </FormSection>
+
+@if (Model.Prescribed is { } prescribed)
+{
+    <PrescriptionPicker Items="prescribed" Drugs="_drugs" />
+}
 
 <FormSection Title="Referrals & ITN"
              Icon="bi-arrow-right-circle"
@@ -75,7 +82,22 @@
 
     private bool NetsOut => Stock.Net is { IsOut: true };
 
-    protected override async Task OnInitializedAsync() => await Stock.RefreshAsync();
+    private List<ListedDrug> _drugs = [];
+
+    // Where medicines are prescribed from the drug list, the treatment list offers only advice and care.
+    private IReadOnlyList<string> Treatments => Model.Prescribed is null
+        ? ClinicalCatalog.ConsultationTreatments
+        : ServiceForms.CareTreatments;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Stock.RefreshAsync();
+        if (Outreach.ChoosesProgramme)
+        {
+            Model.Prescribed ??= [];
+            _drugs = await Api.GetDrugsForPatientAsync(Model.PatientId);
+        }
+    }
 
     private bool HasReferralContent =>
         Model.ItnOrder

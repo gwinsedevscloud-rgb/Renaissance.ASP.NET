@@ -9,18 +9,20 @@ namespace Renaissance.Application.Services;
 
 public class ConsultationService : IConsultationService
 {
-    public const string ItnDrugCategory = "ITN";
-    private const string ItnDrugName = "Insecticide-Treated Net (ITN)";
+    public const string ItnDrugCategory = Medicines.Net;
+    private const string ItnDrugName = Medicines.NetName;
 
     private readonly IApplicationDbContext _db;
     private readonly IReferralService _referrals;
     private readonly IOutreachModeService _outreach;
+    private readonly IDrugListService _drugs;
 
-    public ConsultationService(IApplicationDbContext db, IReferralService referrals, IOutreachModeService outreach)
+    public ConsultationService(IApplicationDbContext db, IReferralService referrals, IOutreachModeService outreach, IDrugListService drugs)
     {
         _db = db;
         _referrals = referrals;
         _outreach = outreach;
+        _drugs = drugs;
     }
 
     public async Task<List<Consultation>> GetAllAsync(CancellationToken cancellationToken = default)
@@ -33,8 +35,17 @@ public class ConsultationService : IConsultationService
 
     public async Task<Consultation?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        return await _db.Consultations.AsNoTracking()
+        var consultation = await _db.Consultations.AsNoTracking()
             .FirstOrDefaultAsync(c => c.Id == id && !c.Archived, cancellationToken);
+        if (consultation is not null && _drugs.Applies)
+        {
+            consultation.Prescriptions = await _db.PharmacyPrescriptions.AsNoTracking()
+                .Where(p => p.ConsultationId == id && !p.Archived && p.DrugCategory != ItnDrugCategory)
+                .OrderBy(p => p.CreatedDate).ThenBy(p => p.DrugName)
+                .ToListAsync(cancellationToken);
+        }
+
+        return consultation;
     }
 
     public async Task<List<Consultation>> GetByPatientAsync(Guid patientId, CancellationToken cancellationToken = default)
@@ -65,14 +76,100 @@ public class ConsultationService : IConsultationService
         NormalizeLists(consultation);
         AuditHelper.SetCreated(consultation);
         _db.Consultations.Add(consultation);
+        var prescribed = await ApplyPrescriptionsAsync(consultation, consultation.Prescriptions, cancellationToken);
         await _db.SaveChangesAsync(cancellationToken);
 
         await _referrals.CompleteActiveForPatientModuleAsync(
             consultation.PatientId, AppModule.Consultations, consultation.CreatedBy ?? "system", cancellationToken);
 
-        await EnsureOutreachPharmacyReferralAsync(consultation, cancellationToken);
+        if (prescribed)
+        {
+            await EnsurePharmacyReferralAsync(consultation, consultation.CreatedBy ?? "system", "Medicines prescribed in consultation", cancellationToken);
+        }
+
+        // Nothing to collect at the pharmacy when the only order was a net Ancillary already gave.
+        var nothingToCollect = !prescribed && consultation is { ItnOrder: true, ItnDispense: not true }
+            && await NetGivenAtAncillaryAsync(consultation.PatientId, cancellationToken) is not null;
+        if (!nothingToCollect)
+        {
+            await EnsureOutreachPharmacyReferralAsync(consultation, cancellationToken);
+        }
+
         await SyncItnWorkflowAsync(consultation, wasItnOrder: false, wasItnDispense: false, cancellationToken);
         return consultation;
+    }
+
+    /// <summary>
+    /// Saves the medicines a clinician prescribed. Medicines the pharmacy already handled are never changed;
+    /// ones taken off the consultation before that are withdrawn. Returns true when something waits for the pharmacy.
+    /// </summary>
+    private async Task<bool> ApplyPrescriptionsAsync(
+        Consultation consultation, List<PharmacyPrescription>? incoming, CancellationToken cancellationToken)
+    {
+        if (incoming is null || !_drugs.Applies)
+        {
+            return false;
+        }
+
+        var wanted = incoming.Where(p => !string.IsNullOrWhiteSpace(p.DrugName)).ToList();
+        var ids = wanted.Select(p => p.Id).ToList();
+        var saved = await _db.PharmacyPrescriptions
+            .Where(p => p.PatientId == consultation.PatientId && (p.ConsultationId == consultation.Id || ids.Contains(p.Id)))
+            .ToListAsync(cancellationToken);
+
+        await _drugs.RequireListedAsync(
+            consultation.PatientId,
+            wanted.Where(p => saved.All(s => s.Id != p.Id || !Medicines.Same(s.DrugName, p.DrugName))).Select(p => p.DrugName),
+            cancellationToken);
+
+        var waiting = false;
+        consultation.Prescriptions = [];
+        foreach (var item in wanted)
+        {
+            if (item.QuantityPrescribed is < 1 or > 1000)
+            {
+                throw new InvalidOperationException($"{item.DrugName}: enter a quantity from 1 to 1000.");
+            }
+
+            var prescription = saved.FirstOrDefault(s => s.Id == item.Id);
+            if (prescription is null)
+            {
+                prescription = new PharmacyPrescription
+                {
+                    Id = item.Id == Guid.Empty ? Guid.NewGuid() : item.Id,
+                    PatientId = consultation.PatientId,
+                    CreatedBy = consultation.CreatedBy
+                };
+                AuditHelper.SetCreated(prescription);
+                _db.PharmacyPrescriptions.Add(prescription);
+            }
+            else if (prescription.Archived || prescription.Status != DispensationStatus.PENDING)
+            {
+                // Given on a tablet that reached the server before this consultation did, or handled since.
+                prescription.ConsultationId = consultation.Id;
+                prescription.QuantityPrescribed ??= item.QuantityPrescribed;
+                consultation.Prescriptions.Add(prescription);
+                continue;
+            }
+
+            prescription.ConsultationId = consultation.Id;
+            prescription.DrugCategory = item.DrugCategory;
+            prescription.DrugName = item.DrugName!.Trim();
+            prescription.Dosage = item.Dosage;
+            prescription.Frequency = item.Frequency;
+            prescription.Duration = item.Duration;
+            prescription.QuantityPrescribed = item.QuantityPrescribed ?? 1;
+            consultation.Prescriptions.Add(prescription);
+            waiting = true;
+        }
+
+        foreach (var withdrawn in saved.Where(s => !s.Archived && s.Status == DispensationStatus.PENDING
+                     && s.DrugCategory != ItnDrugCategory && !ids.Contains(s.Id)))
+        {
+            AuditHelper.SoftDelete(withdrawn);
+        }
+
+        return waiting;
     }
 
     private async Task EnsureOutreachPharmacyReferralAsync(Consultation consultation, CancellationToken cancellationToken)
@@ -115,6 +212,8 @@ public class ConsultationService : IConsultationService
             return null;
         }
 
+        RecordChangedException.ThrowIfChanged(consultation, incoming.UpdatedDate);
+
         var wasItnOrder = consultation.ItnOrder == true;
         var wasItnDispense = consultation.ItnDispense == true;
         if (incoming.ItnDispense == true && !wasItnDispense)
@@ -132,8 +231,14 @@ public class ConsultationService : IConsultationService
         consultation.ItnOrder = incoming.ItnOrder;
         consultation.ItnDispense = incoming.ItnDispense;
         AuditHelper.SetUpdated(consultation);
+        var prescribed = await ApplyPrescriptionsAsync(consultation, incoming.Prescriptions, cancellationToken);
 
         await _db.SaveChangesAsync(cancellationToken);
+        if (prescribed)
+        {
+            await EnsurePharmacyReferralAsync(consultation, consultation.UpdatedBy ?? "system", "Medicines prescribed in consultation", cancellationToken);
+        }
+
         await SyncItnWorkflowAsync(consultation, wasItnOrder, wasItnDispense, cancellationToken);
         return consultation;
     }
@@ -236,8 +341,10 @@ public class ConsultationService : IConsultationService
 
         if (consultation.ItnOrder == true && !wasItnOrder)
         {
-            await EnsureItnPrescriptionAsync(consultation.PatientId, actor, cancellationToken);
-            await EnsurePharmacyReferralForItnAsync(consultation, actor, cancellationToken);
+            if (await EnsureItnPrescriptionAsync(consultation, cancellationToken))
+            {
+                await EnsurePharmacyReferralAsync(consultation, actor, "ITN ordered during consultation", cancellationToken);
+            }
         }
 
         if (consultation.ItnDispense == true && !wasItnDispense)
@@ -247,16 +354,20 @@ public class ConsultationService : IConsultationService
                 consultation.ItnOrder = true;
                 AuditHelper.SetUpdated(consultation);
                 await _db.SaveChangesAsync(cancellationToken);
-                await EnsureItnPrescriptionAsync(consultation.PatientId, actor, cancellationToken);
-                await EnsurePharmacyReferralForItnAsync(consultation, actor, cancellationToken);
+                if (await EnsureItnPrescriptionAsync(consultation, cancellationToken))
+                {
+                    await EnsurePharmacyReferralAsync(consultation, actor, "ITN ordered during consultation", cancellationToken);
+                }
             }
 
             await DispenseItnPrescriptionAsync(consultation.PatientId, actor, cancellationToken);
         }
     }
 
-    private async Task EnsureItnPrescriptionAsync(Guid patientId, string actor, CancellationToken cancellationToken)
+    /// <summary>Returns false when Ancillary has already handed the net out, so nothing waits at the pharmacy.</summary>
+    private async Task<bool> EnsureItnPrescriptionAsync(Consultation consultation, CancellationToken cancellationToken)
     {
+        var patientId = consultation.PatientId;
         var hasPending = await _db.PharmacyPrescriptions
             .AnyAsync(p => p.PatientId == patientId
                            && !p.Archived
@@ -266,13 +377,15 @@ public class ConsultationService : IConsultationService
 
         if (hasPending)
         {
-            return;
+            return true;
         }
 
+        var given = await NetGivenAtAncillaryAsync(patientId, cancellationToken);
         var prescription = new PharmacyPrescription
         {
             Id = Guid.NewGuid(),
             PatientId = patientId,
+            ConsultationId = consultation.Id,
             DrugCategory = ItnDrugCategory,
             DrugName = ItnDrugName,
             Dosage = "1 net",
@@ -282,11 +395,36 @@ public class ConsultationService : IConsultationService
             Dispensed = false
         };
         AuditHelper.SetCreated(prescription);
+        if (given is not null)
+        {
+            prescription.AncillaryId = given.Id;
+            prescription.Status = DispensationStatus.DISPENSED;
+            prescription.Dispensed = true;
+            prescription.QuantityDispensed = 1;
+            prescription.DispensationNote = Medicines.GivenAtAncillary;
+            prescription.DispensedBy = given.CreatedBy?.Split('|')[0];
+            prescription.DispensedDate = given.CreatedDate;
+            consultation.ItnDispense = true;
+            AuditHelper.SetUpdated(consultation);
+        }
+
         _db.PharmacyPrescriptions.Add(prescription);
         await _db.SaveChangesAsync(cancellationToken);
+        return given is null;
     }
 
-    private async Task EnsurePharmacyReferralForItnAsync(Consultation consultation, string actor, CancellationToken cancellationToken)
+    /// <summary>The patient may pass Ancillary before the clinician saves the order: a net given in the last day that no order has used.</summary>
+    private Task<Ancillary?> NetGivenAtAncillaryAsync(Guid patientId, CancellationToken cancellationToken)
+    {
+        var since = DateTime.UtcNow.AddHours(-24);
+        return _db.Ancillaries.AsNoTracking()
+            .Where(a => a.PatientId == patientId && !a.Archived && a.NetDispensed == true && a.CreatedDate >= since
+                        && !_db.PharmacyPrescriptions.Any(p => p.AncillaryId == a.Id && !p.Archived))
+            .OrderByDescending(a => a.CreatedDate)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    private async Task EnsurePharmacyReferralAsync(Consultation consultation, string actor, string notes, CancellationToken cancellationToken)
     {
         var hasActive = await _db.Referrals.AnyAsync(
             r => !r.Archived
@@ -306,7 +444,7 @@ public class ConsultationService : IConsultationService
             SourceModule = AppModule.Consultations,
             SourceRecordId = consultation.Id,
             TargetModules = [AppModule.Pharmacy],
-            Notes = "ITN ordered during consultation",
+            Notes = notes,
             Priority = ReferralPriority.Routine
         }, actor, cancellationToken);
     }

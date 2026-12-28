@@ -22,12 +22,13 @@
             }
         </Trailing>
     </StationHeader>
+    <DataCollector />
 
     @if (!Auth.IsAuthenticated)
     {
         <div class="alert alert-warning"><i class="bi bi-exclamation-triangle me-1"></i>Please <a href="login">sign in</a> first.</div>
     }
-    else if (EyePrograms.Count == 0)
+    else if (Cache.Chosen is null ? EyePrograms.Count == 0 : !Cache.HasStation(FieldAppModule.Optometrists, FieldAppModule.Ophthalmologists))
     {
         <div class="alert alert-info">
             <i class="bi bi-info-circle me-1"></i>
@@ -95,6 +96,20 @@
                             </div>
                         </div>
                     </div>
+                    @if (Cache.UsesDrugList)
+                    {
+                        <div class="field-eye-subhead" style="margin-top:1rem">Eye pressure (tonometry, mmHg)</div>
+                        <div class="row g-2">
+                            <div class="col-6">
+                                <label class="form-label" for="iop-right">Right eye</label>
+                                <InputNumber id="iop-right" class="form-control" @bind-Value="_form.TonometryRight" min="0" max="90" step="0.1" />
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label" for="iop-left">Left eye</label>
+                                <InputNumber id="iop-left" class="form-control" @bind-Value="_form.TonometryLeft" min="0" max="90" step="0.1" />
+                            </div>
+                        </div>
+                    }
                 </div>
             </section>
 
@@ -124,7 +139,7 @@
                     <p>Mark services delivered and the treatment pathway.</p>
                 </header>
                 <div class="field-eye-block-body">
-                    <div class="field-eye-subhead">Services provided</div>
+                    <div class="field-eye-subhead">@(Cache.UsesDrugList ? "Eyecare services required" : "Services provided")</div>
                     <div class="field-eye-check-grid field-eye-check-grid-services">
                         @foreach (var s in EyeServices)
                         {
@@ -164,6 +179,8 @@
                                 </button>
                             }
                         </div>
+                        @if (!Cache.UsesDrugList)
+                        {
                         <label class="field-field" style="margin-top:0.75rem">
                             <span class="field-field-label">Other medications</span>
                             <span class="field-input">
@@ -171,6 +188,47 @@
                                 <InputText class="form-control" @bind-Value="_otherMedsText" placeholder="Additional meds (comma separated)" />
                             </span>
                         </label>
+                        }
+                    }
+
+                    @if (Cache.Chosen?.Program.ProgramType == FieldCareProgramType.VisionFirstPlus)
+                    {
+                        <div class="field-eye-subhead" style="margin-top:1rem">Recommended for surgery</div>
+                        <div class="row g-2">
+                            <div class="col-md-6">
+                                <select class="form-select" aria-label="Surgery recommended" @bind="_surgery">
+                                    <option value="">Not recommended</option>
+                                    @foreach (var option in ServiceForms.EyeSurgeries)
+                                    {
+                                        <option value="@option">@option</option>
+                                    }
+                                </select>
+                                @if (_surgery == ServiceForms.Others)
+                                {
+                                    <input class="form-control mt-2" maxlength="150" placeholder="Which surgery?" aria-label="Which surgery" @bind="_surgeryOther" />
+                                }
+                            </div>
+                            @if (_surgery.Length > 0)
+                            {
+                                <div class="col-md-6">
+                                    <span class="form-label me-2">Did the patient accept?</span>
+                                    <div class="service-yesno" role="group" aria-label="Did the patient accept?">
+                                        <button type="button" class="btn @(_form.SurgeryAccepted == true ? "btn-primary" : "btn-outline-secondary")" aria-pressed="@(_form.SurgeryAccepted == true ? "true" : "false")" @onclick="() => _form.SurgeryAccepted = true">Yes</button>
+                                        <button type="button" class="btn @(_form.SurgeryAccepted == false ? "btn-primary" : "btn-outline-secondary")" aria-pressed="@(_form.SurgeryAccepted == false ? "true" : "false")" @onclick="() => _form.SurgeryAccepted = false">No</button>
+                                    </div>
+                                    @if (_form.SurgeryAccepted == false)
+                                    {
+                                        <InputSelect class="form-select mt-2" aria-label="Why not?" @bind-Value="_form.SurgeryRefusalReason">
+                                            <option value="">Why not?</option>
+                                            @foreach (var reason in ServiceForms.SurgeryRefusalReasons)
+                                            {
+                                                <option value="@reason">@reason</option>
+                                            }
+                                        </InputSelect>
+                                    }
+                                </div>
+                            }
+                        </div>
                     }
 
                     <div class="field-eye-subhead" style="margin-top:1rem">Disposition</div>
@@ -211,6 +269,8 @@
     private string _patientKey = string.Empty;
     private string _displayName = "Eye";
     private string? _otherMedsText;
+    private string _surgery = string.Empty;
+    private string? _surgeryOther;
     private bool _glasses;
     private bool _referred;
     private bool _busy;
@@ -241,7 +301,8 @@
         Cache.Catalog.EyeServices.Count > 0 ? Cache.Catalog.EyeServices : FallbackServices;
 
     private IEnumerable<string> EyeMedications =>
-        Cache.Catalog.EyeMedications.Count > 0 ? Cache.Catalog.EyeMedications : FallbackMedications;
+        Cache.UsesDrugList ? Cache.Drugs.Where(d => d.Category == Medicines.EyeCare).Select(d => d.Name)
+            : Cache.Catalog.EyeMedications.Count > 0 ? Cache.Catalog.EyeMedications : FallbackMedications;
 
     private static readonly string[] FallbackVa =
         ["6/6", "6/9", "6/12", "6/18", "6/24", "6/36", "6/60", "3/60", "CF", "HM", "LP", "NLP"];
@@ -344,9 +405,17 @@
             return;
         }
 
+        if (_form.TonometryRight is < 0 or > 90 || _form.TonometryLeft is < 0 or > 90)
+        {
+            Notifications.ShowError("Eye pressure must be between 0 and 90 mmHg.");
+            return;
+        }
+
         _busy = true;
         try
         {
+            _form.RecommendedSurgery = _surgery.Length == 0 ? null
+                : _surgery == ServiceForms.Others && !string.IsNullOrWhiteSpace(_surgeryOther) ? _surgeryOther.Trim() : _surgery;
             _form.ClientRecordId = Guid.NewGuid();
             _form.CapturedAtUtc = DateTime.UtcNow;
             _form.Diagnoses = _dx.ToList();
@@ -361,6 +430,10 @@
             Notifications.ShowSuccess("Optometry visit queued on this tablet.");
             _dx.Clear(); _tx.Clear(); _svc.Clear(); _meds.Clear();
             _glasses = false;
+            _surgery = string.Empty;
+            _surgeryOther = _form.RecommendedSurgery = _form.SurgeryRefusalReason = null;
+            _form.SurgeryAccepted = null;
+            _form.TonometryRight = _form.TonometryLeft = null;
             _referred = false;
             _otherMedsText = null;
             _form.VisualAcuityLeft = _form.VisualAcuityRight = null;

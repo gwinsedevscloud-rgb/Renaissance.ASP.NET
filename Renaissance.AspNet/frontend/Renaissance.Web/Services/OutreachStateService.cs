@@ -1,10 +1,22 @@
+using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage;
 using Renaissance.Web.Models;
 
 namespace Renaissance.Web.Services;
 
+/// <summary>
+/// The running outreach as the whole app sees it. Where users choose between programmes (HIM and VF+),
+/// everything here follows their choice.
+/// </summary>
 public sealed class OutreachStateService
 {
+    private const string ChoiceKey = "renaissance.programme";
+
+    private readonly ProtectedSessionStorage _session;
+    private OutreachStatusDto _loaded = new();
     private OutreachStatusDto _status = new();
+    private Guid? _chosenId;
+
+    public OutreachStateService(ProtectedSessionStorage session) => _session = session;
 
     public event Action? Changed;
 
@@ -20,22 +32,105 @@ public sealed class OutreachStateService
 
     public IReadOnlyList<CareProgramSummaryDto> ActiveSecondaryPrograms => _status.ActiveSecondaryPrograms;
 
+    /// <summary>True for the company that works with HIM and VF+.</summary>
+    public bool ChoosesProgramme => _loaded.ChoosesProgramme;
+
+    /// <summary>The running programmes this person may work on.</summary>
+    public IReadOnlyList<ProgrammeOptionDto> Programmes => _loaded.Programmes;
+
+    /// <summary>The programme this person chose, while it is still running.</summary>
+    public ProgrammeOptionDto? Chosen => _loaded.Programmes.FirstOrDefault(p => p.Program.Id == _chosenId);
+
+    /// <summary>Short name of the chosen programme, or the outreach's own name when several of that programme are running.</summary>
+    public string? ChosenLabel => Chosen is not { } chosen ? null
+        : Programmes.Count(p => p.Program.ProgramType == chosen.Program.ProgramType) > 1
+            ? chosen.Program.Name
+            : ProgrammeNames.Short(chosen.Program.ProgramType);
+
+    public bool NeedsChoice => Programmes.Count > 0 && Chosen is null;
+
+    /// <summary>False for staff who treat the outreach's patients but were not added to it.</summary>
+    public bool CanRegister => ActiveProgram is not null && Chosen?.CanRegister != false;
+
+    /// <summary>Side activities (deworming, nets, clinics) belong to VF+, so they are left out while working on HIM.</summary>
+    public bool ShowsSecondary => Programmes.Count == 0 || Chosen?.Program.ProgramType == CareProgramType.VisionFirstPlus;
+
     public async Task LoadAsync(RenaissanceApiClient api, CancellationToken ct = default)
-    {
-        _status = await api.GetOutreachStatusAsync(ct);
-        IsLoaded = true;
-        Changed?.Invoke();
-    }
+        => Apply(await api.GetOutreachStatusAsync(ct));
 
     public void Apply(OutreachStatusDto status)
     {
-        _status = status;
+        _loaded = status;
         IsLoaded = true;
-        Changed?.Invoke();
+        Update();
     }
 
-    public bool IsFlowModule(AppModule module)
-        => _status.FlowModules.Contains(module);
+    public async Task ChooseAsync(Guid programId, Guid userId)
+    {
+        _chosenId = programId;
+        Update();
+        try
+        {
+            await _session.SetAsync(ChoiceKey, $"{userId}|{programId}");
+        }
+        catch
+        {
+            // The choice still holds until the page is reloaded.
+        }
+    }
+
+    /// <summary>Brings the choice back after a page reload.</summary>
+    public async Task RestoreChoiceAsync(Guid userId)
+    {
+        try
+        {
+            var stored = await _session.GetAsync<string>(ChoiceKey);
+            var parts = stored.Success ? stored.Value?.Split('|') : null;
+            _chosenId = parts is [var user, var program] && user == userId.ToString() && Guid.TryParse(program, out var id) ? id : null;
+        }
+        catch
+        {
+            _chosenId = null;
+        }
+
+        Update();
+    }
+
+    /// <summary>Each sign-in starts by choosing again.</summary>
+    public async Task ForgetChoiceAsync()
+    {
+        _chosenId = null;
+        Update();
+        try
+        {
+            await _session.DeleteAsync(ChoiceKey);
+        }
+        catch
+        {
+            // Nothing stored, or the page is closing.
+        }
+    }
+
+    /// <summary>True when the outreach is a running programme other than the chosen one.</summary>
+    public bool IsOtherProgramme(Guid? programId)
+        => Chosen is { } chosen && programId != chosen.Program.Id && Programmes.Any(p => p.Program.Id == programId);
+
+    public string ModuleLabel(AppModule module)
+        => ChoosesProgramme ? ProgrammeNames.ServicePoint(module) : ModuleNav.DisplayName(module);
+
+    /// <summary>The name of an outreach type, given as the server spells it.</summary>
+    public string TypeName(string programType)
+        => ChoosesProgramme && Enum.TryParse<CareProgramType>(programType, out var type) ? ProgrammeNames.Short(type) : programType;
+
+    /// <summary>Clinics that triage can send a patient to during this outreach, with their names.</summary>
+    public Dictionary<AppModule, string> ClinicTargets => Chosen is { } chosen
+        ? chosen.FlowModules
+            .Where(m => m is AppModule.Dental or AppModule.Optometrists)
+            .ToDictionary(m => m, ProgrammeNames.ServicePoint)
+        : ActiveSecondaryPrograms
+            .Where(p => p.LinkedClinicalModule is AppModule.Dental or AppModule.Optometrists)
+            .GroupBy(p => p.LinkedClinicalModule!.Value)
+            .ToDictionary(g => g.Key, g => g.First().Name);
 
     public IEnumerable<ModuleNavItem> FilterModules(IEnumerable<ModuleNavItem> items)
     {
@@ -44,6 +139,27 @@ public sealed class OutreachStateService
             return items;
         }
 
-        return items.Where(m => _status.FlowModules.Contains(m.Module));
+        var shown = items.Where(m => _status.FlowModules.Contains(m.Module));
+        return Chosen is null
+            ? shown
+            : shown.OrderBy(m => _status.FlowModules.IndexOf(m.Module))
+                .Select(m => m.Module == AppModule.Clients ? m : m with { Label = ProgrammeNames.ServicePoint(m.Module) });
+    }
+
+    private void Update()
+    {
+        _status = Programmes.Count == 0
+            ? _loaded
+            : new OutreachStatusDto
+            {
+                OutreachModuleEnabled = _loaded.OutreachModuleEnabled,
+                IsOutreachMode = true,
+                ActiveProgram = Chosen?.Program,
+                ActiveSecondaryPrograms = ShowsSecondary ? _loaded.ActiveSecondaryPrograms : [],
+                FlowModules = Chosen?.FlowModules ?? [],
+                ChoosesProgramme = true,
+                Programmes = _loaded.Programmes
+            };
+        Changed?.Invoke();
     }
 }

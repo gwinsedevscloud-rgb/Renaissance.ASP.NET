@@ -18,4 +18,10 @@ public class Consultation : AuditEntity
     public bool? Referred { get; set; }
     public bool? ItnOrder { get; set; }
     public bool? ItnDispense { get; set; }
+
+    /// <summary>
+    /// Medicines prescribed in this consultation, for sending and showing; they are stored as prescriptions.
+    /// Null leaves the prescriptions as they are.
+    /// </summary>
+    public List<PharmacyPrescription>? Prescriptions { get; set; }
 }

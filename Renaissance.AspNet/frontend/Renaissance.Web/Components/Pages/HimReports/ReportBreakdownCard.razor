@@ -1,0 +1,29 @@
+<div class="section-card him-card">
+    <h3 class="him-card-title">@Data.Title</h3>
+    <p class="him-note">@(Data.People.ToString("N0")) @(Data.People == 1 ? "person" : "people")@(string.IsNullOrWhiteSpace(Data.Note) ? null : $" · {Data.Note}")</p>
+    @if (Data.Rows.Count == 0)
+    {
+        <p class="so-empty mb-0">Nothing recorded yet.</p>
+    }
+    else
+    {
+        <ul class="so-dist">
+            @foreach (var row in Data.Rows)
+            {
+                <li>
+                    <div class="so-dist-head">
+                        <span>@row.Label</span>
+                        <strong>@row.Count.ToString("N0") <span>@row.Percent.ToString("0.#")%</span></strong>
+                    </div>
+                    <div class="so-dist-track">
+                        <span class="so-dist-fill" style="width: @(Math.Clamp(row.Percent, row.Count > 0 ? 2 : 0, 100).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))%"></span>
+                    </div>
+                </li>
+            }
+        </ul>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ReportBreakdown Data { get; set; } = null!;
+}

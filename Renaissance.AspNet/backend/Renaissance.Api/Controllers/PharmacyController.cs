@@ -38,6 +38,12 @@ public class PharmacyController : ControllerBase
         return Ok(await _pharmacy.GetByPatientAsync(patientId, cancellationToken));
     }
 
+    [HttpGet("consultations/{patientId:guid}")]
+    public async Task<ActionResult<List<PharmacyConsultationDto>>> GetConsultations(Guid patientId, CancellationToken cancellationToken)
+    {
+        return Ok(await _pharmacy.GetConsultationsAsync(patientId, cancellationToken));
+    }
+
     [HttpGet("has-pending/{patientId:guid}")]
     public async Task<ActionResult<bool>> HasPending(Guid patientId, CancellationToken cancellationToken)
     {

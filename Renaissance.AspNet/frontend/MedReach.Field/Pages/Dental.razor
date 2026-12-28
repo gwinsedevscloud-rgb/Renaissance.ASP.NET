@@ -11,7 +11,8 @@
 <PageTitle>Dental - MedReach</PageTitle>
 
 <div class="module-page module-dental">
-    <StationHeader Title="Dental clinic" Subtitle="Secondary outreach dental visits · offline queue" Icon="bi-emoji-smile" />
+    <StationHeader Title="Dental clinic" Subtitle="Outreach dental visits · offline queue" Icon="bi-emoji-smile" />
+    <DataCollector />
 
     <div class="field-hint">
         <i class="bi bi-arrow-right-circle"></i>
@@ -22,11 +23,11 @@
     {
         <div class="alert alert-warning"><i class="bi bi-exclamation-triangle me-1"></i>Please <a href="login">sign in</a> first.</div>
     }
-    else if (Cache.Cached?.ActiveSecondaryPrograms.All(p => !p.IsDentalClinic) != false)
+    else if (Cache.Chosen is null ? Cache.Cached?.ActiveSecondaryPrograms.All(p => !p.IsDentalClinic) != false : !Cache.HasStation(FieldAppModule.Dental))
     {
         <div class="alert alert-info">
             <i class="bi bi-info-circle me-1"></i>
-            No active Dental clinic secondary program in the tablet cache. Refresh settings while online.
+            Dental care is not part of the running outreach on this tablet. Refresh settings while online.
         </div>
     }
     else
@@ -73,7 +74,7 @@
                             @foreach (var t in group.Services)
                             {
                                 <label class="badge rounded-pill @(_tx.Contains(t) ? "text-bg-primary" : "text-bg-light border")" style="cursor:pointer">
-                                    <InputCheckbox class="form-check-input me-1" checked="@_tx.Contains(t)" @onchange="e => ToggleService(group.Category, t, e.Value)" /> @t
+                                    <input type="checkbox" class="form-check-input me-1" checked="@_tx.Contains(t)" @onchange="e => ToggleService(group.Category, t, e.Value)" /> @t
                                 </label>
                             }
                         </div>
@@ -94,7 +95,7 @@
                         @foreach (var d in OtherDiagnoses)
                         {
                             <label class="field-multiselect-item">
-                                <InputCheckbox class="form-check-input me-2"
+                                <input type="checkbox" class="form-check-input me-2"
                                                checked="@_otherDx.Contains(d)"
                                                @onchange="e => Toggle(_otherDx, d, e.Value)" />
                                 @d
@@ -136,7 +137,7 @@
                             @foreach (var i in DispensedItems)
                             {
                                 <label class="field-multiselect-item">
-                                    <InputCheckbox class="form-check-input me-2"
+                                    <input type="checkbox" class="form-check-input me-2"
                                                    checked="@_items.Contains(i)"
                                              disabled="@(Stock.IsOut(i) && !_items.Contains(i))"
                                                    @onchange="e => Toggle(_items, i, e.Value)" />
@@ -157,7 +158,7 @@
                             @foreach (var r in ReferralOptions)
                             {
                                 <label class="field-multiselect-item">
-                                    <InputCheckbox class="form-check-input me-2"
+                                    <input type="checkbox" class="form-check-input me-2"
                                                    checked="@_ref.Contains(r)"
                                                    @onchange="e => ToggleRefer(r, e.Value)" />
                                     @r

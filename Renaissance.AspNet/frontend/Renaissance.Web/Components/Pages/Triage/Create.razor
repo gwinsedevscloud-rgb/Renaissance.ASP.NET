@@ -42,9 +42,9 @@ else
             @if (Outreach.IsOutreachMode && ClinicReferralTargets.Count > 0)
             {
                 <span>
-                    After saving, the patient continues on the primary outreach path
+                    After saving, the patient continues on the outreach path
                     (<strong>Laboratory → Consultation → Pharmacy</strong>)
-                    and you can refer them to <strong>Dental Clinic</strong> and/or <strong>Eye Clinic</strong>.
+                    and you can refer them to <strong>@ClinicNames</strong>.
                 </span>
             }
             else if (Outreach.IsOutreachMode)
@@ -58,7 +58,8 @@ else
         </div>
 
         <EditForm Model="_model" OnValidSubmit="SaveAsync" class="triage-form-shell">
-            <TriageForm Model="_model" />
+            <TriageForm Model="_model" AgeYears="ClinicalRanges.AgeInYears(_patient?.Age, _patient?.AgeUnit)" />
+            <DataCollector />
             <FormActions SaveLabel="Save triage" SaveIcon="bi-activity" CancelHref="@($"/patient-dashboard/{PatientId}")" Saving="_saving" />
         </EditForm>
     </div>
@@ -69,10 +70,10 @@ else
                          SourceModule="AppModule.Triage"
                          SourceRecordId="_savedTriageId"
                          Title="Refer to outreach clinics"
-                         Subtitle="Send this patient to Dental Clinic and/or Eye Clinic after triage."
+                         Subtitle="@($"Send this patient to {ClinicNames} after triage.")"
                          SkipLabel="Continue without clinic referral"
                          AllowedTargetModules="ClinicReferralTargets"
-                         TargetLabels="ClinicLabels"
+                         TargetLabels="Outreach.ClinicTargets"
                          OnSkipped="FinishAsync"
                          OnCompleted="FinishAsync" />
 }
@@ -86,17 +87,9 @@ else
     private bool _showClinicReferral;
     private Guid? _savedTriageId;
 
-    private List<AppModule> ClinicReferralTargets => Outreach.ActiveSecondaryPrograms
-        .Where(p => p.LinkedClinicalModule is AppModule.Dental or AppModule.Optometrists)
-        .Select(p => p.LinkedClinicalModule!.Value)
-        .Distinct()
-        .ToList();
+    private List<AppModule> ClinicReferralTargets => Outreach.ClinicTargets.Keys.ToList();
 
-    private Dictionary<AppModule, string> ClinicLabels =>
-        Outreach.ActiveSecondaryPrograms
-            .Where(p => p.LinkedClinicalModule.HasValue)
-            .GroupBy(p => p.LinkedClinicalModule!.Value)
-            .ToDictionary(g => g.Key, g => g.First().Name);
+    private string ClinicNames => string.Join(" and/or ", Outreach.ClinicTargets.Values);
 
     protected override async Task OnInitializedAsync()
     {

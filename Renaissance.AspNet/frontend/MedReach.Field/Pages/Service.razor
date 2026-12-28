@@ -1,0 +1,137 @@
+@page "/service/{Slug}"
+@inject AuthSessionService Auth
+@inject NavigationManager Nav
+@inject OutreachCacheService Cache
+@inject FieldQueueService Queue
+@inject NotificationService Notifications
+@inject FieldStockService Stock
+@inject BackgroundSyncWorker BgSync
+
+<PageTitle>@(_form?.Title ?? "Not found") - MedReach</PageTitle>
+
+@if (_form is null)
+{
+    <div class="alert alert-warning">This page does not exist. <a href="">Go to Home</a>.</div>
+}
+else
+{
+    <StationHeader Title="@_form.Title" Subtitle="@_form.Intro" Icon="@_form.Icon" />
+    <DataCollector />
+
+    @if (!Cache.Forms.Contains(_form))
+    {
+        <div class="alert alert-info">This service point is not part of the programme you chose.</div>
+    }
+    else
+    {
+        <EditForm Model="_answers" OnValidSubmit="SaveAsync" class="form-card form-card-create">
+            <PatientPicker Patients="_patients" @bind-SelectedKey="_patientKey" />
+            <ServiceFormFields Form="_form" Answers="_answers" Sex="@Selected?.Patient?.Sex" Notes="_left" />
+            <FormActions SaveLabel="@(_busy ? "Saving…" : "Save")" SaveIcon="bi-check2-circle" Saving="_busy" />
+        </EditForm>
+    }
+}
+
+@code {
+    [Parameter] public string Slug { get; set; } = string.Empty;
+
+    private ServiceForm? _form;
+    private Dictionary<string, string> _answers = [];
+    private Dictionary<string, string> _left = [];
+    private List<LocalPatientOption> _patients = [];
+    private string _patientKey = string.Empty;
+    private bool _busy;
+
+    private LocalPatientOption? Selected => _patients.FirstOrDefault(p => p.ClientRecordId.ToString() == _patientKey);
+
+    // One page serves every service point, so moving between them only changes the address.
+    protected override async Task OnParametersSetAsync()
+    {
+        var form = ServiceForms.FindSlug(Slug);
+        if (form is not null && form == _form)
+        {
+            return;
+        }
+
+        _form = form;
+        _answers = [];
+        _patientKey = string.Empty;
+        if (form is null || !ModuleGate.AllowOrRedirect(Auth, Nav, form.Module))
+        {
+            return;
+        }
+
+        _patients = await Queue.GetLocalPatientsAsync();
+        await LoadStockAsync(true);
+    }
+
+    private async Task LoadStockAsync(bool fetch)
+    {
+        _left = [];
+        if (_form?.Module != ServiceForms.AncillaryModule)
+        {
+            return;
+        }
+
+        await Stock.LoadAsync(fetch);
+        Note(ServiceForms.Condoms, Stock.Items.FirstOrDefault(i => ServiceForms.IsCondom(i.Name)));
+        Note(ServiceForms.Dewormed, Stock.Items.FirstOrDefault(i => ServiceForms.IsDewormer(i.Name)));
+        Note(ServiceForms.NetGiven, Stock.Net);
+
+        void Note(string key, FieldStockDto? item)
+        {
+            if (item is not null)
+            {
+                _left[key] = Stock.Left(item) == 0 ? "Out of stock" : $"{Stock.Left(item)} left in stock";
+            }
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        if (Selected is not { } patient)
+        {
+            Notifications.ShowError("Choose the patient first.");
+            return;
+        }
+
+        var answers = ServiceForms.Clean(_form!, _answers, patient.Patient?.Sex, DateTime.Today, out var problem);
+        if (problem is not null)
+        {
+            Notifications.ShowError(problem);
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            await Queue.EnqueueServiceAsync(new FieldPendingServiceDto
+            {
+                ClientRecordId = Guid.NewGuid(),
+                CapturedAtUtc = DateTime.UtcNow,
+                ClientPatientRecordId = patient.ClientRecordId,
+                ServerPatientId = patient.ServerId,
+                Module = _form!.Module,
+                Answers = answers
+            }, $"{patient.DisplayName} · {_form.Title}");
+            Notifications.ShowSuccess($"{_form.Title} saved for {patient.DisplayName}.");
+            _answers = [];
+            _patientKey = string.Empty;
+            await LoadStockAsync(false);
+            _ = BgSync.TickAsync();
+        }
+        catch (Exception ex)
+        {
+            Notifications.ShowError(ex.Message);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

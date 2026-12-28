@@ -57,6 +57,10 @@ else
             <dt class="col-sm-3 text-muted">Religion</dt><dd class="col-sm-9">@(_patient.Religion ?? "—")</dd>
             <dt class="col-sm-3 text-muted">Occupation</dt><dd class="col-sm-9">@(_patient.Occupation ?? "—")</dd>
             <dt class="col-sm-3 text-muted">Education</dt><dd class="col-sm-9">@(_patient.Education ?? "—")</dd>
+            @if (_patient.MonthlyIncome is { } income)
+            {
+                <dt class="col-sm-3 text-muted">Average monthly income</dt><dd class="col-sm-9">₦@income.ToString("N0")</dd>
+            }
             <dt class="col-sm-3 text-muted">Address</dt><dd class="col-sm-9">@(_patient.Address ?? "—")</dd>
         </dl>
     </div>

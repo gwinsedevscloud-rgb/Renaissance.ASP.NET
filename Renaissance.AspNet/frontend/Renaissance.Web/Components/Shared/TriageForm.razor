@@ -6,17 +6,24 @@
         <div class="bmi-gauge @BmiCssClass @(Bmi.HasValue ? "has-value" : "")" aria-live="polite">
             <div class="bmi-gauge-top">
                 <div class="bmi-gauge-title-block">
-                    <span class="bmi-gauge-title">Body mass index (WHO)</span>
+                    <span class="bmi-gauge-title">Body mass index</span>
                     <strong class="bmi-gauge-value">@(Bmi?.ToString("0.0") ?? "—")</strong>
                 </div>
-                @if (Bmi.HasValue)
+                @if (Bmi.HasValue && BmiCategory is { } category)
                 {
                     <span class="bmi-gauge-badge is-active">
                         <i class="bmi-gauge-badge-dot" aria-hidden="true"></i>
                         <span class="bmi-gauge-badge-text">
-                            <strong>@BmiCategory</strong>
+                            <strong>@category.Label</strong>
                             <small>@((MarkupString)BmiRangeLabel)</small>
                         </span>
+                    </span>
+                }
+                else if (Bmi.HasValue && IsChild)
+                {
+                    <span class="bmi-gauge-badge">
+                        <i class="bmi-gauge-badge-dot" aria-hidden="true"></i>
+                        Under 18: BMI shown, adult ranges not applied
                     </span>
                 }
                 else
@@ -32,19 +39,21 @@
                 <span class="@(BmiCssClass == "bmi-underweight" ? "is-active" : null)"><i class="bmi-dot bmi-dot-under"></i> Underweight (&lt;18.5)</span>
                 <span class="@(BmiCssClass == "bmi-normal" ? "is-active" : null)"><i class="bmi-dot bmi-dot-normal"></i> Normal (18.5–24.9)</span>
                 <span class="@(BmiCssClass == "bmi-overweight" ? "is-active" : null)"><i class="bmi-dot bmi-dot-over"></i> Overweight (25–29.9)</span>
-                <span class="@(BmiCssClass == "bmi-obese" ? "is-active" : null)"><i class="bmi-dot bmi-dot-obese"></i> Obese (≥30)</span>
+                <span class="@(BmiCssClass == "bmi-obese" ? "is-active" : null)"><i class="bmi-dot bmi-dot-obese"></i> Obese (30–39.9)</span>
+                <span class="@(BmiCssClass == "bmi-morbid" ? "is-active" : null)"><i class="bmi-dot bmi-dot-morbid"></i> Morbidly obese (≥40)</span>
             </div>
 
             <div class="bmi-gauge-chart">
-                <svg viewBox="0 0 240 148" class="bmi-gauge-svg" role="img" aria-label="@(Bmi.HasValue ? $"BMI {Bmi:0.0}, {BmiCategory}" : "BMI gauge waiting for measurements")">
+                <svg viewBox="0 0 240 148" class="bmi-gauge-svg" role="img" aria-label="@(Bmi.HasValue ? $"BMI {Bmi:0.0}{(BmiCategory is { } named ? $", {named.Label}" : "")}" : "BMI gauge waiting for measurements")">
                     @* Track *@
-                    <path class="bmi-arc-track" d="@DescribeArc(15, 40)" />
+                    <path class="bmi-arc-track" d="@DescribeArc(15, 45)" />
 
                     @* Colored segments — active category is highlighted via CSS *@
                     <path class="bmi-arc bmi-arc-under @(BmiCssClass == "bmi-underweight" ? "is-active" : null)" d="@DescribeArc(15, 18.5)" />
                     <path class="bmi-arc bmi-arc-normal @(BmiCssClass == "bmi-normal" ? "is-active" : null)" d="@DescribeArc(18.5, 25)" />
                     <path class="bmi-arc bmi-arc-over @(BmiCssClass == "bmi-overweight" ? "is-active" : null)" d="@DescribeArc(25, 30)" />
                     <path class="bmi-arc bmi-arc-obese @(BmiCssClass == "bmi-obese" ? "is-active" : null)" d="@DescribeArc(30, 40)" />
+                    <path class="bmi-arc bmi-arc-morbid @(BmiCssClass == "bmi-morbid" ? "is-active" : null)" d="@DescribeArc(40, 45)" />
 
                     @* Tick marks + labels *@
                     @foreach (var tick in BmiTicks)
@@ -75,13 +84,14 @@
                 <div class="bmi-category-chip bmi-chip-normal @(BmiCssClass == "bmi-normal" ? "is-active" : null)" role="listitem">Normal</div>
                 <div class="bmi-category-chip bmi-chip-over @(BmiCssClass == "bmi-overweight" ? "is-active" : null)" role="listitem">Overweight</div>
                 <div class="bmi-category-chip bmi-chip-obese @(BmiCssClass == "bmi-obese" ? "is-active" : null)" role="listitem">Obese</div>
+                <div class="bmi-category-chip bmi-chip-morbid @(BmiCssClass == "bmi-morbid" ? "is-active" : null)" role="listitem">Morbidly obese</div>
             </div>
 
             @if (Bmi.HasValue)
             {
                 <div class="bmi-gauge-result">
                     <span class="bmi-gauge-result-label">Classification</span>
-                    <strong class="bmi-gauge-result-value">@BmiCategory</strong>
+                    <strong class="bmi-gauge-result-value">@(BmiCategory?.Label ?? (IsChild ? "Not classified under 18" : "—"))</strong>
                 </div>
             }
         </div>
@@ -90,7 +100,7 @@
             <div class="triage-monitor-card @TriageVitalsHelper.BpCssClass(Model.SystolicBp, Model.DiastolicBp)">
                 <span class="triage-monitor-label">Blood pressure</span>
                 <strong class="triage-monitor-value">@(Model.SystolicBp is not null && Model.DiastolicBp is not null ? $"{Model.SystolicBp}/{Model.DiastolicBp}" : "—")</strong>
-                <small>mmHg</small>
+                <small>@(TriageVitalsHelper.BpLabel(Model.SystolicBp, Model.DiastolicBp) is { } bp ? $"{bp} · mmHg" : "mmHg")</small>
             </div>
             <div class="triage-monitor-card @TriageVitalsHelper.TempCssClass(Model.Temperature)">
                 <span class="triage-monitor-label">Temperature</span>
@@ -111,7 +121,7 @@
                 <span class="triage-panel-icon"><i class="bi bi-person-lines-fill"></i></span>
                 <div>
                     <h3>Body measurements</h3>
-                    <p>WHO adult BMI updates live from weight and height</p>
+                    <p>BMI and its category update live from weight and height</p>
                 </div>
             </div>
             <div class="triage-input-row">
@@ -131,7 +141,7 @@
                 <span class="triage-panel-icon"><i class="bi bi-heart-pulse"></i></span>
                 <div>
                     <h3>Cardiovascular</h3>
-                    <p>Blood pressure and pulse rate</p>
+                    <p>Blood pressure is coloured automatically: green normal, red high, blue low</p>
                 </div>
             </div>
             <div class="triage-input-row triage-input-row-3">
@@ -176,16 +186,20 @@
     private const double GaugeCx = 120;
     private const double GaugeCy = 118;
     private const double GaugeR = 78;
-    private static readonly double[] BmiTicks = [15, 18.5, 25, 30, 40];
+    private static readonly double[] BmiTicks = [15, 18.5, 25, 30, 40, 45];
     private static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
 
     [Parameter, EditorRequired]
     public Triage Model { get; set; } = null!;
 
+    /// <summary>The patient's age in years. Adult BMI categories apply from 18; null treats the patient as an adult.</summary>
+    [Parameter] public int? AgeYears { get; set; }
+
     private double? Bmi => TriageVitalsHelper.CalculateBmi(Model.Weight, Model.Height);
-    private string BmiCategory => TriageVitalsHelper.BmiCategory(Bmi);
-    private string BmiRangeLabel => TriageVitalsHelper.BmiRangeLabel(Bmi);
-    private string BmiCssClass => TriageVitalsHelper.BmiCssClass(Bmi);
+    private ClinicalCategory? BmiCategory => ClinicalRanges.ClassifyBmi(Bmi, AgeYears);
+    private bool IsChild => AgeYears is < ClinicalRanges.AdultAgeYears;
+    private string BmiRangeLabel => TriageVitalsHelper.BmiRangeLabel(BmiCategory);
+    private string BmiCssClass => TriageVitalsHelper.BmiCssClass(BmiCategory);
     private double NeedleAngle => TriageVitalsHelper.BmiNeedleAngle(Bmi);
 
     private bool _hasVitals =>

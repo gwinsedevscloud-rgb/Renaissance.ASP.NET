@@ -1,5 +1,6 @@
 @using Renaissance.Web.ViewModels
 @using Renaissance.Web.Helpers
+@inject OutreachStateService Outreach
 
 <div class="dental-form-layout">
     <section class="dental-panel dental-panel-services">
@@ -94,7 +95,7 @@
                 </div>
                 <CheckboxMultiSelect Placeholder="Select dispensed items…"
                                      Hint="Open the list and tick all items given."
-                                     Options="ClinicalCatalog.DentalDispensedItems"
+                                     Options="DispensedItems"
                                      CheckStock="true"
                                      Selected="_dispensedSelected"
                                      SelectedChanged="OnDispensedChanged" />
@@ -138,6 +139,10 @@
 
     private List<string> _dispensedSelected = [];
     private List<string> _referredSelected = [];
+
+    private IReadOnlyList<string> DispensedItems => Outreach.ChoosesProgramme
+        ? [ClinicalCatalog.DentalDispensedItems[0], ServiceForms.Toothpaste, .. ClinicalCatalog.DentalDispensedItems.Skip(1)]
+        : ClinicalCatalog.DentalDispensedItems;
 
     protected override void OnParametersSet()
     {

@@ -92,11 +92,31 @@
                                     <p>@(item.LastError ?? "Rejected")</p>
                                 </div>
                                 <div class="field-sync-conflict-actions">
-                                    <button class="field-sync-mini" type="button" disabled="@_busy" @onclick="() => RetryOneAsync(item)">Retry</button>
+                                    @if (item.PossibleMatches is not { Count: > 0 })
+                                    {
+                                        <button class="field-sync-mini" type="button" disabled="@_busy" @onclick="() => RetryOneAsync(item)">Retry</button>
+                                    }
                                     <button class="field-sync-mini is-danger" type="button" disabled="@_busy" @onclick="() => DiscardAsync(item)">Discard</button>
                                     <button class="field-sync-mini is-link" type="button" @onclick="() => ToggleDetails(item)">@(open ? "Hide" : "Details")</button>
                                 </div>
                             </div>
+                            @if (item.PossibleMatches is { Count: > 0 } matches)
+                            {
+                                <div class="field-sync-matches">
+                                    <p>Is @(item.DisplayName ?? "this patient") (@item.Patient?.Sex, @item.Patient?.Age @item.Patient?.AgeUnit.ToLowerInvariant()) the same person?</p>
+                                    @foreach (var match in matches)
+                                    {
+                                        <div class="field-sync-match">
+                                            <span>
+                                                <strong>@match.FullName · @match.ClientNumber</strong>
+                                                @match.Sex · @match.Age @match.AgeUnit.ToLowerInvariant() · @(string.IsNullOrWhiteSpace(match.PhoneNumber) ? "No phone number" : match.PhoneNumber)
+                                            </span>
+                                            <button class="field-sync-mini" type="button" disabled="@(_busy || !Connectivity.IsOnline)" @onclick="() => AnswerMatchAsync(item, match)">Yes, use @match.ClientNumber</button>
+                                        </div>
+                                    }
+                                    <button class="field-sync-mini" type="button" disabled="@(_busy || !Connectivity.IsOnline)" @onclick="() => AnswerMatchAsync(item, null)">No, register as new</button>
+                                </div>
+                            }
                             @if (open)
                             {
                                 <div class="field-sync-conflict-details">
@@ -216,6 +236,7 @@
         "pharmacy" => "bi-capsule",
         "dental" => "bi-emoji-smile",
         "eye" => "bi-eye",
+        "service" => "bi-clipboard2-check",
         "secondary" => "bi-clipboard-check",
         _ => "bi-journal-text"
     };
@@ -229,6 +250,7 @@
         "pharmacy" => "Pharmacy",
         "dental" => "Dental",
         "eye" => "Optometry",
+        "service" => "Service point",
         "secondary" => "Secondary",
         _ => string.IsNullOrWhiteSpace(type) ? "Record" : type
     };
@@ -321,6 +343,18 @@
             await Queue.EnqueueAsync(item);
             var result = await SyncOrch.PushQueueAsync();
             NotifyPush(result);
+            await ReloadAsync();
+        }
+        finally { _busy = false; }
+    }
+
+    private async Task AnswerMatchAsync(QueueItem item, FieldPatientMatchDto? same)
+    {
+        _busy = true;
+        try
+        {
+            await Queue.AnswerPossibleMatchAsync(item, same);
+            NotifyPush(await SyncOrch.PushQueueAsync());
             await ReloadAsync();
         }
         finally { _busy = false; }

@@ -75,6 +75,8 @@ public class OphthalmologistService : IOphthalmologistService
             return null;
         }
 
+        RecordChangedException.ThrowIfChanged(ophthalmologist, incoming.UpdatedDate);
+
         ophthalmologist.PatientId = incoming.PatientId;
         ophthalmologist.Diagnoses = incoming.Diagnoses ?? new List<string>();
         ophthalmologist.Treatments = incoming.Treatments ?? new List<string>();

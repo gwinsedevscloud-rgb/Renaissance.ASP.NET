@@ -1,0 +1,73 @@
+@inject StockStateService Stock
+
+<FormSection Title="Medicines prescribed" Subtitle="Sent to the pharmacy when you save" Icon="bi-prescription2" IconBgClass="feature-icon-violet">
+    <label class="form-label" for="prescribe-drug">Add a medicine</label>
+    <select id="prescribe-drug" class="form-select" value="@_pick" @onchange="AddAsync">
+        <option value="">Choose from the drug list…</option>
+        @foreach (var group in Drugs.Where(d => d.Category is not (Medicines.EyeCare or Medicines.Net)).GroupBy(d => d.Category))
+        {
+            <optgroup label="@group.Key">
+                @foreach (var drug in group)
+                {
+                    <option value="@drug.Name" disabled="@Items.Any(i => !i.Handled && Medicines.Same(i.DrugName, drug.Name))">
+                        @drug.Name@(Stock.IsOut(drug.Name) ? " (out of stock)" : "")
+                    </option>
+                }
+            </optgroup>
+        }
+    </select>
+    <div class="form-hint">Only medicines on this programme's drug list can be prescribed.</div>
+
+    @foreach (var item in Items)
+    {
+        <div class="rx-line" @key="item.Id">
+            <div class="rx-line-main">
+                <div class="rx-line-name">
+                    <strong>@item.DrugName</strong>
+                    <span class="text-muted small d-block">@Medicines.Instructions(item.Dosage, item.Frequency, item.Duration)</span>
+                </div>
+                @if (item.Handled)
+                {
+                    <span class="record-chip"><i class="bi bi-check2"></i>Done at the pharmacy</span>
+                }
+                else
+                {
+                    <div class="rx-qty" role="group" aria-label="@($"Quantity of {item.DrugName}")">
+                        <button type="button" aria-label="One less" disabled="@(item.Quantity <= 1)" @onclick="() => item.Quantity--">−</button>
+                        <input type="number" min="1" max="1000" aria-label="Quantity" @bind="item.Quantity" />
+                        <button type="button" aria-label="One more" @onclick="() => item.Quantity++">+</button>
+                    </div>
+                    <button type="button" class="btn btn-outline-secondary rx-remove" @onclick="() => Items.Remove(item)"><i class="bi bi-x-lg"></i> Remove</button>
+                }
+            </div>
+        </div>
+    }
+</FormSection>
+
+@code {
+    [Parameter, EditorRequired] public List<PrescribedDrug> Items { get; set; } = null!;
+    [Parameter, EditorRequired] public List<ListedDrug> Drugs { get; set; } = null!;
+
+    private string _pick = string.Empty;
+
+    private async Task AddAsync(ChangeEventArgs e)
+    {
+        // The list goes back to its first line once the medicine is added below it.
+        _pick = e.Value?.ToString() ?? string.Empty;
+        if (Drugs.FirstOrDefault(d => d.Name == _pick) is { } drug)
+        {
+            Items.Add(new PrescribedDrug
+            {
+                Id = Guid.NewGuid(),
+                DrugCategory = drug.Category,
+                DrugName = drug.Name,
+                Dosage = drug.Dosage,
+                Frequency = drug.Frequency,
+                Duration = drug.Duration
+            });
+        }
+
+        await Task.Yield();
+        _pick = string.Empty;
+    }
+}

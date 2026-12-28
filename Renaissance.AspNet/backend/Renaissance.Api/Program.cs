@@ -34,7 +34,7 @@ if (string.IsNullOrWhiteSpace(builder.Configuration.GetConnectionString("Default
         "next to the API, or set the ConnectionStrings__DefaultConnection environment variable.");
 }
 
-builder.Services.AddControllers()
+builder.Services.AddControllers(options => options.Filters.Add<RecordChangedFilter>())
     .AddJsonOptions(options =>
     {
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
@@ -94,15 +94,20 @@ builder.Services.AddRateLimiter(options =>
         await context.HttpContext.Response.WriteAsync("Too many requests. Try again later.", token);
     };
 
-    options.AddPolicy("auth-login", httpContext =>
-        RateLimitPartition.GetFixedWindowLimiter(
+    // A whole team shares one address: the web server, or the outreach Wi-Fi. Guessing one person's password is
+    // stopped by locking the account (PasswordRules), so these limits only hold back floods.
+    options.AddPolicy("auth-login", httpContext => PerAddress(httpContext, 120));
+    options.AddPolicy("auth-refresh", httpContext => PerAddress(httpContext, 600));
+
+    static RateLimitPartition<string> PerAddress(HttpContext httpContext, int perMinute)
+        => RateLimitPartition.GetFixedWindowLimiter(
             partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
             factory: _ => new FixedWindowRateLimiterOptions
             {
                 Window = TimeSpan.FromMinutes(1),
-                PermitLimit = 10,
+                PermitLimit = perMinute,
                 QueueLimit = 0
-            }));
+            });
 });
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -218,9 +223,15 @@ using (var scope = app.Services.CreateScope())
         db.Database.Migrate();
         await IdentitySeeder.SeedAsync(db, logger);
         await TenantSeeder.EnsureAsync(db, logger);
-        await SampleDataSeeder.SeedAsync(db, logger);
-        await SurveillanceDemoSeeder.EnsureAsync(db, logger);
-        await ClinicalModuleDemoSeeder.EnsureAsync(db, logger);
+
+        // Made-up patients and results, for a demonstration database only.
+        if (app.Configuration.GetValue("SampleData:Enabled", false))
+        {
+            await SampleDataSeeder.SeedAsync(db, logger);
+            await SurveillanceDemoSeeder.EnsureAsync(db, logger);
+            await ClinicalModuleDemoSeeder.EnsureAsync(db, logger);
+        }
+
         await CareProgramModuleSeeder.EnsureAsync(db, logger);
         await SecondaryOutreachSeeder.EnsureAsync(db, logger);
     }

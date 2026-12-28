@@ -104,6 +104,8 @@ public class LaboratoryService : ILaboratoryService
             return null;
         }
 
+        RecordChangedException.ThrowIfChanged(laboratory, incoming.UpdatedDate);
+
         laboratory.PatientId = incoming.PatientId;
         laboratory.TestName = incoming.TestName;
         laboratory.Result = incoming.Result;

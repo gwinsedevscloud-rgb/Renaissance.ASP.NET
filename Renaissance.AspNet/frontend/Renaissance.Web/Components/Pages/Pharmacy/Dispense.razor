@@ -5,6 +5,7 @@
 @inject NavigationManager Nav
 @inject NotificationService Notifications
 @inject StockStateService Stock
+@inject OutreachStateService Outreach
 
 <PageTitle>Give Medicine - MedReach</PageTitle>
 
@@ -20,6 +21,30 @@ else
 {
     <div class="module-page rx-page">
         <PageHeader Title="Give medicine" Subtitle="@($"{ClientDisplayHelper.DisplayName(_patient)} · {_patient.ClientNumber}")" Icon="bi-capsule" IconBgClass="feature-icon-violet" />
+
+        @if (ListOnly)
+        {
+            <div class="section-card rx-card">
+                <h2 class="rx-step">Consultation</h2>
+                @if (_consultations.Count == 0)
+                {
+                    <p class="mb-0"><span class="stock-pill is-low">No consultation recorded</span>
+                        Nothing was prescribed for this patient yet. Only give medicine if you are sure, or send the patient to consultation first.</p>
+                }
+                else
+                {
+                    var latest = _consultations[0];
+                    <p class="mb-1">
+                        <strong>@(latest.Diagnoses.Count == 0 ? "No diagnosis recorded" : string.Join(", ", latest.Diagnoses))</strong>
+                    </p>
+                    @if (latest.Treatments.Count > 0)
+                    {
+                        <p class="mb-1">Treatment: @string.Join(", ", latest.Treatments)</p>
+                    }
+                    <p class="text-muted small mb-0">@latest.Date?.ToLocalTime().ToString("d MMM yyyy, h:mm tt")@(string.IsNullOrEmpty(latest.Clinician) ? "" : $" · {latest.Clinician}")</p>
+                }
+            </div>
+        }
 
         <div class="section-card rx-card">
             <h2 class="rx-step"><span>1</span> Tap the medicine</h2>
@@ -71,15 +96,15 @@ else
             @foreach (var line in _lines)
             {
                 var stock = StockFor(line.Name);
-                var max = stock?.QuantityOnHand;
-                <div class="rx-line @(line.Error is not null || stock is { IsOut: true } ? "has-error" : null)" @key="line">
+                var max = (line.Substituted ? StockFor(line.SubstituteDrug) : stock)?.QuantityOnHand;
+                <div class="rx-line @(line.Error is not null || (!line.Substituted && stock is { IsOut: true }) ? "has-error" : null)" @key="line">
                     <div class="rx-line-main">
                         <div class="rx-line-name">
                             <strong>@line.Name</strong>
                             <span class="text-muted small d-block">@Instructions(line)</span>
                             @if (line.Id is not null)
                             {
-                                <span class="record-chip"><i class="bi bi-prescription2"></i>Prescribed, waiting</span>
+                                <span class="record-chip"><i class="bi bi-prescription2"></i>@(line.Prescribed is > 0 ? $"Prescribed: {line.Prescribed}" : "Prescribed, waiting")</span>
                             }
                             @if (stock is not null)
                             {
@@ -109,12 +134,56 @@ else
                         }
                     </div>
 
+                    @if (CanSubstitute(line))
+                    {
+                        <div class="rx-substitute">
+                            <span class="form-label mb-0">Substitute given?</span>
+                            <div class="service-yesno" role="group" aria-label="@($"Substitute given for {line.Name}?")">
+                                <button type="button" class="btn btn-sm @(line.Substituted ? "btn-primary" : "btn-outline-secondary")" aria-pressed="@(line.Substituted ? "true" : "false")" @onclick="() => { line.Substituted = true; ClearError(line); }">Yes</button>
+                                <button type="button" class="btn btn-sm @(line.Substituted ? "btn-outline-secondary" : "btn-primary")" aria-pressed="@(line.Substituted ? "false" : "true")" @onclick="() => { line.Substituted = false; ClearError(line); }">No</button>
+                            </div>
+                        </div>
+                        @if (line.Substituted)
+                        {
+                            <div class="row g-2 mt-1">
+                                <div class="col-md-6">
+                                    <select class="form-select" aria-label="Medicine given instead" @bind="line.SubstituteDrug" @bind:after="() => ClearError(line)">
+                                        <option value="">Medicine given instead…</option>
+                                        @foreach (var option in _options.Where(o => o.Category != Medicines.Net && !Same(o.Name, line.Name)))
+                                        {
+                                            var left = StockFor(option.Name);
+                                            <option value="@option.Name" disabled="@(left is { IsOut: true })">@option.Name@(left is null ? "" : left.IsOut ? " (out of stock)" : $" ({left.QuantityOnHand} left)")</option>
+                                        }
+                                    </select>
+                                    <small class="text-muted">@SubstituteDose(line)</small>
+                                </div>
+                                <div class="col-md-6">
+                                    <select class="form-select" aria-label="Reason for the substitute" @bind="line.SubstituteReason" @bind:after="() => ClearError(line)">
+                                        <option value="">Reason…</option>
+                                        @foreach (var reason in Medicines.SubstituteReasons.Append(ServiceForms.Others))
+                                        {
+                                            <option value="@reason">@reason</option>
+                                        }
+                                    </select>
+                                    @if (line.SubstituteReason == ServiceForms.Others)
+                                    {
+                                        <input class="form-control mt-2" maxlength="200" placeholder="Write the reason" aria-label="Write the reason" @bind="line.OtherReason" />
+                                    }
+                                </div>
+                            </div>
+                            <p class="text-muted small mb-0 mt-1">The quantity above is what you give of the substitute. The prescribed medicine stays on the record.</p>
+                        }
+                    }
+
                     <details class="rx-more">
-                        <summary>Instructions and note</summary>
+                        <summary>@(ListOnly ? "Add a note" : "Instructions and note")</summary>
                         <div class="row g-2 mt-1">
+                            @if (!ListOnly)
+                            {
                             <div class="col-md-4"><input class="form-control" placeholder="Dose, e.g. 500 mg" aria-label="Dose" @bind="line.Dosage" disabled="@(line.Id is not null)" /></div>
                             <div class="col-md-4"><input class="form-control" placeholder="How often" aria-label="How often" @bind="line.Frequency" disabled="@(line.Id is not null)" /></div>
                             <div class="col-md-4"><input class="form-control" placeholder="For how long" aria-label="For how long" @bind="line.Duration" disabled="@(line.Id is not null)" /></div>
+                            }
                             <div class="col-12"><input class="form-control" placeholder="Note (optional)" aria-label="Note" @bind="line.Note" /></div>
                         </div>
                     </details>
@@ -131,6 +200,7 @@ else
                 <div class="alert alert-danger mt-3 mb-0" role="alert">@_error</div>
             }
 
+            <DataCollector />
             <div class="rx-actions">
                 <button type="button" class="btn btn-primary btn-lg rx-give" disabled="@(_saving || _lines.Count == 0)" @onclick="() => GiveAsync(false)">
                     <i class="bi bi-check2-circle me-1"></i>
@@ -155,14 +225,11 @@ else
                     {
                         <li>
                             <span>
-                                <strong>@p.DrugName</strong>
-                                @if (p.QuantityDispensed is > 0)
-                                {
-                                    <span class="text-muted"> × @p.QuantityDispensed</span>
-                                }
+                                <strong>@(p.AncillaryId is not null ? p.DrugName : p.Outcome)</strong>
+                                <DataCollector Record="p" Compact="true" />
                             </span>
                             <span class="stock-pill @(p.Status == DispensationStatus.DISPENSED ? "is-ok" : "is-out")">
-                                @(p.Status == DispensationStatus.DISPENSED ? "Given" : "Not given")
+                                @(p.AncillaryId is not null ? Medicines.GivenAtAncillary : p.Status == DispensationStatus.DISPENSED ? "Given" : "Not given")
                             </span>
                         </li>
                     }
@@ -190,6 +257,11 @@ else
         public string? Duration;
         public string? Note;
         public int Quantity = 1;
+        public int? Prescribed;
+        public bool Substituted;
+        public string SubstituteDrug = string.Empty;
+        public string SubstituteReason = string.Empty;
+        public string? OtherReason;
         public string? Error;
     }
 
@@ -204,6 +276,10 @@ else
     private List<Option> _options = [];
     private List<Line> _lines = [];
     private List<PharmacyPrescription> _history = [];
+    private List<PharmacyConsultation> _consultations = [];
+
+    /// <summary>MedReach: medicines come from the programme's drug list only, with the doses set there.</summary>
+    private bool ListOnly => Outreach.ChoosesProgramme;
 
     protected override async Task OnInitializedAsync()
     {
@@ -212,6 +288,10 @@ else
         {
             await LoadStockAsync();
             await LoadRecordsAsync();
+            if (ListOnly)
+            {
+                _consultations = await Api.GetPharmacyConsultationsAsync(PatientId);
+            }
         }
         _loading = false;
     }
@@ -219,6 +299,16 @@ else
     private async Task LoadStockAsync()
     {
         _stock = await Api.GetStockLevelsAsync(PatientId);
+
+        if (ListOnly)
+        {
+            _options = (await Api.GetDrugsForPatientAsync(PatientId))
+                .Select(d => new Option(d.Category, d.Name, d.Dosage, d.Frequency, d.Duration))
+                .OrderBy(o => StockFor(o.Name) switch { null => 1, { IsOut: true } => 2, _ => 0 })
+                .ThenBy(o => o.Name)
+                .ToList();
+            return;
+        }
 
         var formulary = DrugCatalog.Categories
             .SelectMany(c => DrugCatalog.GetDrugs(c).Select(d => new Option(c, d.Name, d.Dosage, d.Frequency, d.Duration)))
@@ -244,7 +334,7 @@ else
         _history = records.Where(p => p.Status != DispensationStatus.PENDING).ToList();
 
         var unsaved = _lines.Where(l => l.Id is null).ToList();
-        var waiting = records.Where(p => p.Status == DispensationStatus.PENDING).Select(p => new Line
+        var waiting = records.Where(p => p.Status == DispensationStatus.PENDING).Select(p => ListOnly && _lines.FirstOrDefault(l => l.Id == p.Id) is { } open ? open : new Line
         {
             Id = p.Id,
             Category = p.DrugCategory ?? string.Empty,
@@ -253,7 +343,8 @@ else
             Frequency = p.Frequency,
             Duration = p.Duration,
             Note = p.DispensationNote,
-            Quantity = p.QuantityDispensed is > 0 ? p.QuantityDispensed.Value : 1,
+            Prescribed = p.QuantityPrescribed,
+            Quantity = p.QuantityDispensed is > 0 ? p.QuantityDispensed.Value : p.QuantityPrescribed is > 0 ? p.QuantityPrescribed.Value : 1,
             Error = _lines.FirstOrDefault(l => l.Id == p.Id)?.Error
         });
 
@@ -277,9 +368,34 @@ else
         }
     }
 
-    private bool CanAddTyped => _search.Trim().Length > 2 && !_options.Any(o => Same(o.Name, _search.Trim()));
+    private bool CanAddTyped => !ListOnly && _search.Trim().Length > 2 && !_options.Any(o => Same(o.Name, _search.Trim()));
 
-    private StockItem? StockFor(string name) => _stock.FirstOrDefault(s => Same(s.Name, name));
+    // The drug list has one name for nets, whatever the stock calls them.
+    private StockItem? StockFor(string name) => _stock.FirstOrDefault(s => Same(s.Name, name))
+        ?? (ListOnly && Same(name, Medicines.NetName) ? _stock.FirstOrDefault(s => s.Category == StockCategory.Net) : null);
+
+    // An answered question should not keep showing its old complaint.
+    private void ClearError(Line line)
+    {
+        line.Error = null;
+        _error = null;
+    }
+
+    private bool CanSubstitute(Line line) => ListOnly && line.Id is not null && line.Category != Medicines.Net;
+
+    private string SubstituteDose(Line line) => _options.FirstOrDefault(o => Same(o.Name, line.SubstituteDrug)) is { } drug
+        ? Medicines.Instructions(drug.Dosage, drug.Frequency, drug.Duration)
+        : string.Empty;
+
+    /// <summary>What must be filled in before the medicine is given, or null.</summary>
+    private static string? SubstituteProblem(Line line)
+        => !line.Substituted ? null
+            : line.SubstituteDrug.Length == 0 ? "Choose the medicine given instead."
+            : ReasonFor(line).Length == 0 ? "Say why another medicine was given."
+            : null;
+
+    private static string ReasonFor(Line line)
+        => (line.SubstituteReason == ServiceForms.Others ? line.OtherReason : line.SubstituteReason)?.Trim() ?? string.Empty;
 
     private static bool Same(string? a, string? b) => string.Equals(a?.Trim(), b?.Trim(), StringComparison.OrdinalIgnoreCase);
 
@@ -313,16 +429,21 @@ else
         DispensationNote = line.Note,
         Status = status,
         Dispensed = status == DispensationStatus.DISPENSED,
-        QuantityDispensed = line.Quantity
+        QuantityPrescribed = ListOnly && status == DispensationStatus.PENDING ? line.Quantity : null,
+        QuantityDispensed = ListOnly && status == DispensationStatus.PENDING ? null : line.Quantity
     };
 
-    private static PharmacyDispenseUpdate ToUpdate(Line line, DispensationStatus status) => new()
+    private PharmacyDispenseUpdate ToUpdate(Line line, DispensationStatus status) => new()
     {
         Id = line.Id!.Value,
         Status = status,
         QuantityDispensed = status == DispensationStatus.DISPENSED ? line.Quantity : null,
         DispensationNote = line.Note,
-        Dispensed = status == DispensationStatus.DISPENSED
+        Dispensed = status == DispensationStatus.DISPENSED,
+        Substituted = line.Substituted && status == DispensationStatus.DISPENSED,
+        SubstituteDrug = line.Substituted ? line.SubstituteDrug : null,
+        SubstituteDose = line.Substituted ? SubstituteDose(line) : null,
+        SubstituteReason = line.Substituted ? ReasonFor(line) : null
     };
 
     // Each medicine is saved on its own so that one that has run out does not hold back the others.
@@ -332,6 +453,17 @@ else
         if (_lines.Any(l => l.Quantity < 1))
         {
             _error = "Every medicine needs a quantity of at least 1.";
+            return;
+        }
+
+        foreach (var line in _lines)
+        {
+            line.Error = SubstituteProblem(line);
+        }
+
+        if (_lines.Any(l => l.Error is not null))
+        {
+            _error = "Complete the substitute details first. See the message under the medicine.";
             return;
         }
 
@@ -366,7 +498,7 @@ else
             }
 
             await LoadStockAsync();
-            await LoadRecordsAsync();
+            await ReloadAfterSaveAsync();
             await Stock.RefreshAsync();
         }
         finally { _saving = false; }
@@ -374,6 +506,11 @@ else
         if (given > 0)
         {
             Notifications.ShowSuccess(given == 1 ? "1 medicine given." : $"{given} medicines given.");
+        }
+
+        if (_error is not null)
+        {
+            return;
         }
 
         if (_lines.Any(l => l.Error is not null))
@@ -420,8 +557,21 @@ else
         }
     }
 
+    // A medicine that a colleague has already dealt with leaves the waiting list, so say why it is gone.
+    private async Task ReloadAfterSaveAsync()
+    {
+        var refused = _lines.Where(l => l.Error is not null).ToList();
+        await LoadRecordsAsync();
+        var gone = refused.Where(l => l.Id is not null && _lines.All(x => x.Id != l.Id)).Select(l => l.Error).ToList();
+        if (gone.Count > 0)
+        {
+            _error = string.Join(" ", gone);
+        }
+    }
+
     private async Task DeclineAsync(Line line)
     {
+        _error = null;
         line.Error = null;
         _saving = true;
         try
@@ -433,6 +583,7 @@ else
         catch (InvalidOperationException ex)
         {
             line.Error = ex.Message;
+            await ReloadAfterSaveAsync();
         }
         finally { _saving = false; }
     }

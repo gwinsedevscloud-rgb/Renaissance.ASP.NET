@@ -1,5 +1,19 @@
 @using Renaissance.Web.Models
 @using Renaissance.Web.Helpers
+@inject OutreachStateService Outreach
+@inject RenaissanceApiClient Api
+
+@if (Outreach.ChoosesProgramme)
+{
+    <FormSection Title="Service required" Icon="bi-list-check">
+        <CheckboxMultiSelect Label="Eyecare services"
+                             Placeholder="Select services…"
+                             Hint="Tick every service this patient needs."
+                             Options="ClinicalCatalog.EyeClinicServices"
+                             Selected="Model.Services"
+                             SelectedChanged="OnServicesChanged" />
+    </FormSection>
+}
 
 <FormSection Title="Vision Assessment" Icon="bi-eye">
     <div class="row g-3">
@@ -27,6 +41,17 @@
             <div class="checkbox-card flex-fill"><div class="form-check"><InputCheckbox class="form-check-input" @bind-Value="GlassesDispensed" /><label class="form-check-label"><i class="bi bi-eyeglasses me-1"></i> Glasses Dispensed</label></div></div>
             <div class="checkbox-card flex-fill"><div class="form-check"><InputCheckbox class="form-check-input" @bind-Value="Referred" /><label class="form-check-label"><i class="bi bi-box-arrow-up-right me-1"></i> Referred</label></div></div>
         </div>
+        @if (Outreach.ChoosesProgramme)
+        {
+            <div class="col-md-4">
+                <FormLabel Text="Eye pressure, right (mmHg)" Icon="bi-speedometer2" />
+                <InputNumber class="form-control" @bind-Value="Model.TonometryRight" min="0" max="90" step="0.1" placeholder="Tonometry" />
+            </div>
+            <div class="col-md-4">
+                <FormLabel Text="Eye pressure, left (mmHg)" Icon="bi-speedometer2" />
+                <InputNumber class="form-control" @bind-Value="Model.TonometryLeft" min="0" max="90" step="0.1" placeholder="Tonometry" />
+            </div>
+        }
     </div>
 </FormSection>
 
@@ -58,17 +83,109 @@
 @if (IsOn(Model.Treatments, "MEDICATION"))
 {
     <FormSection Title="Eye medications" Icon="bi-eyedropper" IconBgClass="feature-icon-orange">
+        @if (Outreach.ChoosesProgramme)
+        {
+            <CheckboxMultiSelect Label="Medicines given"
+                                 Icon="bi-eyedropper"
+                                 Placeholder="Choose from the drug list…"
+                                 Hint="Eye medicines on this programme's drug list."
+                                 Options="EyeMedicines"
+                                 CheckStock="true"
+                                 Selected="Model.Medications"
+                                 SelectedChanged="OnMedicationsChanged" />
+        }
+        else
+        {
         <CatalogTextPicker Label="Medications dispensed / prescribed"
                            Icon="bi-eyedropper"
                            Options="ClinicalCatalog.EyeClinicMedications"
                            CheckStock="true"
                            @bind-Value="MedicationsText" />
+        }
+    </FormSection>
+}
+
+@if (AsksAboutSurgery)
+{
+    <FormSection Title="Recommended for surgery" Subtitle="Vision First Plus" Icon="bi-hospital" IconBgClass="feature-icon-violet">
+        <div class="row g-3">
+            <div class="col-md-4">
+                <FormLabel Text="Surgery recommended" />
+                <select class="form-select" aria-label="Surgery recommended" @bind="_surgery" @bind:after="ApplySurgery">
+                    <option value="">Not recommended</option>
+                    @foreach (var option in ServiceForms.EyeSurgeries)
+                    {
+                        <option value="@option">@option</option>
+                    }
+                </select>
+                @if (_surgery == ServiceForms.Others)
+                {
+                    <input class="form-control mt-2" maxlength="150" placeholder="Which surgery?" aria-label="Which surgery" @bind="_surgeryOther" @bind:after="ApplySurgery" />
+                }
+            </div>
+            @if (_surgery.Length > 0)
+            {
+                <div class="col-md-4">
+                    <FormLabel Text="Did the patient accept?" />
+                    <div class="service-yesno" role="group" aria-label="Did the patient accept?">
+                        <button type="button" class="btn @(Model.SurgeryAccepted == true ? "btn-primary" : "btn-outline-secondary")" aria-pressed="@(Model.SurgeryAccepted == true ? "true" : "false")" @onclick="() => Model.SurgeryAccepted = true">Yes</button>
+                        <button type="button" class="btn @(Model.SurgeryAccepted == false ? "btn-primary" : "btn-outline-secondary")" aria-pressed="@(Model.SurgeryAccepted == false ? "true" : "false")" @onclick="() => Model.SurgeryAccepted = false">No</button>
+                    </div>
+                </div>
+                @if (Model.SurgeryAccepted == false)
+                {
+                    <div class="col-md-4">
+                        <FormLabel Text="Why not?" />
+                        <InputSelect class="form-select" @bind-Value="Model.SurgeryRefusalReason">
+                            <option value="">Select…</option>
+                            @foreach (var reason in ServiceForms.SurgeryRefusalReasons)
+                            {
+                                <option value="@reason">@reason</option>
+                            }
+                        </InputSelect>
+                    </div>
+                }
+            }
+        </div>
     </FormSection>
 }
 
 @code {
     [Parameter, EditorRequired]
     public Optometrist Model { get; set; } = null!;
+
+    private List<string> _eyeDrugs = [];
+    private string _surgery = string.Empty;
+    private string _surgeryOther = string.Empty;
+
+    // Medicines already on the record stay visible even after they leave the drug list.
+    private IReadOnlyList<string> EyeMedicines => _eyeDrugs.Union(Model.Medications, StringComparer.OrdinalIgnoreCase).ToList();
+
+    private bool AsksAboutSurgery => Outreach.ChoosesProgramme
+        && (Outreach.Chosen?.Program.ProgramType == CareProgramType.VisionFirstPlus || !string.IsNullOrEmpty(Model.RecommendedSurgery));
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Outreach.ChoosesProgramme)
+        {
+            return;
+        }
+
+        var saved = Model.RecommendedSurgery ?? string.Empty;
+        _surgery = saved.Length == 0 || ServiceForms.EyeSurgeries.Contains(saved) ? saved : ServiceForms.Others;
+        _surgeryOther = _surgery == ServiceForms.Others && saved != ServiceForms.Others ? saved : string.Empty;
+        _eyeDrugs = (await Api.GetDrugsForPatientAsync(Model.PatientId))
+            .Where(d => d.Category == Medicines.EyeCare)
+            .Select(d => d.Name)
+            .ToList();
+    }
+
+    private void ApplySurgery()
+        => Model.RecommendedSurgery = _surgery == ServiceForms.Others && !string.IsNullOrWhiteSpace(_surgeryOther) ? _surgeryOther.Trim() : _surgery;
+
+    private void OnServicesChanged(List<string> values) => Model.Services = values;
+
+    private void OnMedicationsChanged(List<string> values) => Model.Medications = values;
 
     private bool GlassesDispensed { get => Model.GlassesDispensed == true; set => Model.GlassesDispensed = value; }
     private bool Referred { get => Model.Referred == true; set => Model.Referred = value; }

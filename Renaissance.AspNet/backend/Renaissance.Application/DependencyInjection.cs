@@ -10,6 +10,7 @@ public static class DependencyInjection
     {
         services.AddScoped<IPatientService, PatientService>();
         services.AddScoped<IPerformanceService, PerformanceService>();
+        services.AddScoped<IHimReportService, HimReportService>();
         services.AddScoped<ITriageService, TriageService>();
         services.AddScoped<IConsultationService, ConsultationService>();
         services.AddScoped<IDentalConsultationService, DentalConsultationService>();
@@ -34,6 +35,8 @@ public static class DependencyInjection
         services.AddScoped<ISecondaryOutreachService, SecondaryOutreachService>();
         services.AddScoped<IFieldSyncService, FieldSyncService>();
         services.AddScoped<IOutreachStockService, OutreachStockService>();
+        services.AddScoped<IDrugListService, DrugListService>();
+        services.AddScoped<IServiceRecordService, ServiceRecordService>();
 
         return services;
     }

@@ -21,14 +21,18 @@ public static class UserModuleResolver
         return user.Role?.ModuleAccess.Select(m => m.Module).Distinct().OrderBy(m => m).ToList() ?? [];
     }
 
-    public static void ApplyModules(AppUser user, IEnumerable<AppModule> modules, bool isSystemRole)
+    /// <summary>True for roles such as M&amp;E that come with Administration without being a full administrator.</summary>
+    private static bool GrantsAdministration(AppRole role)
+        => role.ModuleAccess.Any(m => m.Module == AppModule.Administration);
+
+    public static void ApplyModules(AppUser user, IEnumerable<AppModule> modules, AppRole role)
     {
         var selected = modules.Distinct().ToHashSet();
-        if (isSystemRole)
+        if (role.IsSystem)
         {
             selected = AppModuleCatalog.All.ToHashSet();
         }
-        else
+        else if (!GrantsAdministration(role))
         {
             selected.Remove(AppModule.Administration);
         }
@@ -40,10 +44,10 @@ public static class UserModuleResolver
         }
     }
 
-    public static void ValidateModules(IEnumerable<AppModule> modules, bool isSystemRole)
+    public static void ValidateModules(IEnumerable<AppModule> modules, AppRole role)
     {
         var selected = modules.Distinct().ToList();
-        if (isSystemRole)
+        if (role.IsSystem)
         {
             return;
         }
@@ -53,9 +57,9 @@ public static class UserModuleResolver
             throw new InvalidOperationException("Select at least one module for this user.");
         }
 
-        if (selected.Contains(AppModule.Administration))
+        if (selected.Contains(AppModule.Administration) && !GrantsAdministration(role))
         {
-            throw new InvalidOperationException("Only administrators can access the Administration module.");
+            throw new InvalidOperationException("This role does not include the Administration module. Choose a role that does, such as M&E.");
         }
     }
 }

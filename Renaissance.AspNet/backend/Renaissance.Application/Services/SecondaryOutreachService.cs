@@ -495,7 +495,7 @@ public class SecondaryOutreachService : ISecondaryOutreachService
                 .ToListAsync(cancellationToken);
         }
 
-        var primaryCount = program.ProgramType == CareProgramType.Primary
+        var primaryCount = program.ProgramType != CareProgramType.Secondary
             ? await _db.Patients.AsNoTracking().CountAsync(p => !p.Archived && p.CareProgramId == program.Id, cancellationToken)
             : 0;
 
@@ -534,6 +534,8 @@ public class SecondaryOutreachService : ISecondaryOutreachService
             ProgramId = program.Id,
             ProgramName = program.Name,
             ProgramType = program.ProgramType.ToString(),
+            Location = program.TargetCommunity,
+            Status = program.Status.ToString(),
             StartDate = program.StartDate,
             EndDate = program.EndDate,
             TotalRegistrations = total,

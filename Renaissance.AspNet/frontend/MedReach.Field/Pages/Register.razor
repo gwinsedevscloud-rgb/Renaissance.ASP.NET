@@ -11,12 +11,13 @@
 
 <div class="field-register">
     <StationHeader Title="Register patient" Subtitle="Saved on this tablet · syncs when online" Icon="bi-person-vcard" />
+    <DataCollector />
 
     @if (!Auth.IsAuthenticated)
     {
         <div class="alert alert-warning"><i class="bi bi-exclamation-triangle me-1"></i>Please <a href="login">sign in</a> first.</div>
     }
-    else if (Cache.Cached?.ActivePrimaryProgram is null)
+    else if (!Cache.CanRegister || Cache.Cached?.ActivePrimaryProgram is null)
     {
         <div class="alert alert-warning">
             <i class="bi bi-megaphone me-1"></i>
@@ -35,7 +36,7 @@
                             <i class="bi @(_overflowNoCard ? "bi-arrow-repeat" : "bi-upc-scan")"></i>
                         </span>
                         <div class="field-register-meta-copy">
-                            <span class="field-register-meta-label">@(_overflowNoCard ? "Overflow patient ID" : "Queue tag / patient ID")</span>
+                            <span class="field-register-meta-label">@(_overflowNoCard ? MedReachRules ? "Patient ID" : "Overflow patient ID" : "Queue tag / patient ID")</span>
                             <strong class="field-register-meta-value">
                                 @(_overflowNoCard
                                     ? "Auto next"
@@ -43,7 +44,7 @@
                             </strong>
                             <span class="field-register-meta-hint">
                                 @(_overflowNoCard
-                                    ? "No printed card — ID continues after the last tag on sync"
+                                    ? MedReachRules ? "Given automatically at sync" : "No printed card — ID continues after the last tag on sync"
                                     : $"{Cache.Cached.ActivePrimaryProgram.AvailableIdCount} tag(s) left in cache")
                             </span>
                         </div>
@@ -84,7 +85,7 @@
 
                         <label class="field-check">
                             <input type="checkbox" @bind="_overflowNoCard" />
-                            <span>Patient has no printed card (continue from last ID)</span>
+                            <span>@(MedReachRules ? "Give the ID automatically (untick to use a printed card)" : "Patient has no printed card (continue from last ID)")</span>
                         </label>
 
                         @if (!_overflowNoCard)
@@ -107,6 +108,17 @@
                     </header>
 
                     <div class="field-register-grid">
+                        @if (MedReachRules)
+                        {
+                            <label class="field-field field-field-wide">
+                                <span class="field-field-label">Full name *</span>
+                                <span class="field-input">
+                                    <i class="bi bi-person" aria-hidden="true"></i>
+                                    <InputText class="form-control" @bind-Value="_form.FullName" maxlength="150" autocomplete="off" placeholder="Patient's full name" />
+                                </span>
+                            </label>
+                        }
+
                         <label class="field-field">
                             <span class="field-field-label">Sex *</span>
                             <span class="field-input">
@@ -123,7 +135,7 @@
                             <span class="field-field-label">Age *</span>
                             <span class="field-input">
                                 <i class="bi bi-calendar3" aria-hidden="true"></i>
-                                <InputNumber class="form-control" @bind-Value="_form.Age" />
+                                <InputNumber class="form-control" @bind-Value="_age" inputmode="numeric" />
                             </span>
                         </label>
 
@@ -132,8 +144,8 @@
                             <span class="field-input">
                                 <i class="bi bi-hourglass-split" aria-hidden="true"></i>
                                 <InputSelect class="form-select" @bind-Value="_form.AgeUnit">
-                                    <option value="Years">Years</option>
-                                    <option value="Months">Months</option>
+                                    <option value="Years">@(MedReachRules ? "Years (5 and over)" : "Years")</option>
+                                    <option value="Months">@(MedReachRules ? "Months (under 5)" : "Months")</option>
                                 </InputSelect>
                             </span>
                         </label>
@@ -156,6 +168,7 @@
                                     <option value="Married">Married</option>
                                     <option value="Cohabiting">Cohabiting</option>
                                     <option value="Divorced/Separated">Divorced/Separated</option>
+                                    <option value="Widowed">Widowed</option>
                                 </InputSelect>
                             </span>
                         </label>
@@ -194,6 +207,33 @@
                             </span>
                         </label>
 
+                        @if (MedReachRules)
+                        {
+                            <label class="field-field">
+                                <span class="field-field-label">Level of education</span>
+                                <span class="field-input">
+                                    <i class="bi bi-mortarboard" aria-hidden="true"></i>
+                                    <InputSelect class="form-select" @bind-Value="_form.Education">
+                                        <option value="">Select</option>
+                                        @foreach (var level in PatientRules.EducationLevels)
+                                        {
+                                            <option value="@level">@level</option>
+                                        }
+                                    </InputSelect>
+                                </span>
+                            </label>
+                        }
+                        @if (MedReachRules && PatientRules.IsAdult(_age, _form.AgeUnit))
+                        {
+                            <label class="field-field">
+                                <span class="field-field-label">Average monthly income (₦)</span>
+                                <span class="field-input">
+                                    <i class="bi bi-cash" aria-hidden="true"></i>
+                                    <InputNumber class="form-control" @bind-Value="_form.MonthlyIncome" min="0" step="1" inputmode="numeric" />
+                                </span>
+                            </label>
+                        }
+
                         <label class="field-field field-field-wide">
                             <span class="field-field-label">Address</span>
                             <span class="field-input">
@@ -203,6 +243,26 @@
                         </label>
                     </div>
                 </section>
+
+                @if (_similar.Count > 0)
+                {
+                    <div class="alert alert-warning" role="alert" tabindex="-1" @ref="_similarBox">
+                        <strong><i class="bi bi-people-fill me-1" aria-hidden="true"></i>This patient looks already registered on this tablet</strong>
+                        <p class="mb-2">Nothing has been saved yet. Compare the details, then choose.</p>
+                        @foreach (var match in _similar)
+                        {
+                            <p class="mb-2">
+                                <strong>@match.DisplayName</strong> · @(match.ClientNumber ?? "number comes at sync")<br />
+                                @match.Patient!.Sex · @match.Patient.Age @match.Patient.AgeUnit.ToLowerInvariant() · @(string.IsNullOrWhiteSpace(match.Patient.PhoneNumber) ? "No phone number" : match.Patient.PhoneNumber)
+                                · @match.CapturedAtUtc.ToLocalTime().ToString("dd MMM, HH:mm")
+                            </p>
+                        }
+                        <div class="d-flex flex-wrap gap-2">
+                            <button class="field-btn field-btn-primary" type="button" disabled="@_busy" @onclick="SamePerson">Same person: do not register again</button>
+                            <button class="field-btn field-btn-ghost" type="button" disabled="@_busy" @onclick="DifferentPersonAsync">Different person: register as new</button>
+                        </div>
+                    </div>
+                }
 
                 <div class="field-register-actions">
                     <button class="field-btn field-btn-primary" type="submit" disabled="@_busy">
@@ -220,9 +280,16 @@
 </div>
 
 @code {
-    private readonly FieldPendingPatientDto _form = new() { AgeUnit = "Years", Age = 1 };
+    private readonly FieldPendingPatientDto _form = new() { AgeUnit = "Years" };
     private bool _busy;
     private bool _overflowNoCard;
+    private int? _age;
+    private List<LocalPatientOption> _similar = [];
+    private ElementReference _similarBox;
+    private bool _showSimilar;
+
+    /// <summary>MedReach captures the name and education, records under-5s in months and checks for duplicates.</summary>
+    private bool MedReachRules => Cache.Cached?.ChoosesProgramme == true;
 
     protected override void OnInitialized()
     {
@@ -231,8 +298,10 @@
             return;
         }
 
+        _age = MedReachRules ? null : 1;
         var program = Cache.Cached?.ActivePrimaryProgram;
-        if (program?.PatientIdMode == FieldPatientIdMode.PreGenerated && program.AvailableIdCount <= 0)
+        // MedReach numbers patients automatically; a printed card is only typed in when the patient has one.
+        if (program?.PatientIdMode == FieldPatientIdMode.PreGenerated && (program.AvailableIdCount <= 0 || MedReachRules))
         {
             _overflowNoCard = true;
         }
@@ -240,7 +309,18 @@
 
     private async Task SaveAsync()
     {
-        if (string.IsNullOrWhiteSpace(_form.Sex) || _form.Age <= 0)
+        if (MedReachRules)
+        {
+            var problem = !PatientRules.IsRealName(_form.FullName) ? "Enter the patient's name."
+                : string.IsNullOrWhiteSpace(_form.Sex) ? "Choose the patient's sex."
+                : PatientRules.AgeProblem(_age, _form.AgeUnit);
+            if (problem is not null)
+            {
+                Notifications.ShowError(problem);
+                return;
+            }
+        }
+        else if (string.IsNullOrWhiteSpace(_form.Sex) || _age is null or <= 0)
         {
             Notifications.ShowError("Sex and age are required.");
             return;
@@ -257,7 +337,13 @@
             && !_overflowNoCard
             && string.IsNullOrWhiteSpace(_form.ProgramPatientIdCode))
         {
-            Notifications.ShowError("Enter the queue card number, or tick “no printed card”.");
+            Notifications.ShowError("Enter the card number, or tick the box above it.");
+            return;
+        }
+
+        if (!_overflowNoCard && Cache.OtherProgrammeOfCard(_form.ProgramPatientIdCode) is { } other)
+        {
+            Notifications.ShowError($"This card is for {other.Name}, not {program.Name}. Use a {program.Name} card, or change the programme first.");
             return;
         }
 
@@ -269,28 +355,26 @@
                 _form.ProgramPatientIdCode = null;
             }
 
+            _form.Age = _age.Value;
+            _form.MonthlyIncome = PatientRules.Income(_form.MonthlyIncome, _age, _form.AgeUnit);
+            _form.CareProgramId = program.Id;
+            _similar = MedReachRules ? await Queue.FindSimilarPatientsAsync(_form) : [];
+            if (_similar.Count > 0)
+            {
+                _showSimilar = true;
+                return;
+            }
+
             _form.ClientRecordId = Guid.NewGuid();
             _form.CapturedAtUtc = DateTime.UtcNow;
-            _form.CareProgramId = program.Id;
-            // Final name is set on sync as "Patient {Patient ID}". Use ID when known for the local queue label.
             var idHint = program.PatientIdMode == FieldPatientIdMode.PreGenerated && !_overflowNoCard
                 ? _form.ProgramPatientIdCode!.Trim().ToUpperInvariant()
                 : "pending";
-            _form.FullName = $"Patient {idHint}";
+            // Without a captured name, the server names the patient after the number at sync.
+            _form.FullName = MedReachRules ? _form.FullName.Trim() : $"Patient {idHint}";
             await Queue.EnqueuePatientAsync(_form, _form.FullName);
             Notifications.ShowSuccess($"Queued {_form.FullName}. Open Sync when you have signal.");
-            _form.Sex = string.Empty;
-            _form.Age = 1;
-            _form.AgeUnit = "Years";
-            _form.PhoneNumber = null;
-            _form.MaritalStatus = null;
-            _form.Tribe = null;
-            _form.Religion = null;
-            _form.Occupation = null;
-            _form.Address = null;
-            _form.ProgramPatientIdCode = null;
-            _form.FullName = string.Empty;
-            _form.ClientRecordId = Guid.Empty;
+            ClearForm();
         }
         catch (Exception ex)
         {
@@ -300,5 +384,48 @@
         {
             _busy = false;
         }
+    }
+
+    private void SamePerson()
+    {
+        ClearForm();
+        Notifications.ShowSuccess("Not registered again. Use the patient already on this tablet.");
+        Nav.NavigateTo("patients");
+    }
+
+    private Task DifferentPersonAsync()
+    {
+        _form.NotSameAs.AddRange(_similar.Select(x => x.ClientRecordId));
+        return SaveAsync();
+    }
+
+    // The save button is at the bottom of a long form: moving here brings the question into view.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_showSimilar && _similar.Count > 0)
+        {
+            _showSimilar = false;
+            await _similarBox.FocusAsync();
+        }
+    }
+
+    private void ClearForm()
+    {
+        _similar = [];
+        _form.NotSameAs = [];
+        _form.Education = null;
+        _form.MonthlyIncome = null;
+        _form.Sex = string.Empty;
+        _age = MedReachRules ? null : 1;
+        _form.AgeUnit = "Years";
+        _form.PhoneNumber = null;
+        _form.MaritalStatus = null;
+        _form.Tribe = null;
+        _form.Religion = null;
+        _form.Occupation = null;
+        _form.Address = null;
+        _form.ProgramPatientIdCode = null;
+        _form.FullName = string.Empty;
+        _form.ClientRecordId = Guid.Empty;
     }
 }

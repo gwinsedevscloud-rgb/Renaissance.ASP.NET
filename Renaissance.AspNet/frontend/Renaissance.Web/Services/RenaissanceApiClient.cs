@@ -2,6 +2,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Renaissance.Application.Common;
 using Renaissance.Web.Models;
 using Renaissance.Web.Models.Enums;
 using Renaissance.Web.ViewModels;
@@ -45,6 +46,16 @@ public class RenaissanceApiClient
 
     public Task<CurrentUserDto?> GetMeAsync(CancellationToken ct = default)
         => GetOrDefaultAsync<CurrentUserDto>("api/auth/me", ct);
+
+    public async Task<LoginResponse> ChangePasswordAsync(string currentPassword, string newPassword, CancellationToken ct = default)
+    {
+        var response = await _http.PostAsJsonAsync("api/auth/change-password", new { currentPassword, newPassword }, JsonOptions, ct);
+        await EnsureSuccessWithMessageAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<LoginResponse>(JsonOptions, ct))!;
+    }
+
+    public Task<List<SampleRecordPatient>> GetSampleRecordsAsync(CancellationToken ct = default)
+        => GetRequiredAsync<List<SampleRecordPatient>>("api/sample-records", ct);
 
     public Task<List<TenantDto>> GetTenantsAsync(CancellationToken ct = default)
         => GetRequiredAsync<List<TenantDto>>("api/tenants", ct);
@@ -171,9 +182,11 @@ public class RenaissanceApiClient
         return value;
     }
 
-    public async Task<Patient> CreatePatientAsync(Patient patient, CancellationToken ct = default)
+    public async Task<Patient> CreatePatientAsync(Patient patient, IEnumerable<Guid>? notSameAs = null, CancellationToken ct = default)
     {
-        var response = await _http.PostAsJsonAsync("api/patients", patient, JsonOptions, ct);
+        var response = await _http.PostAsJsonAsync(
+            "api/patients?" + string.Join('&', (notSameAs ?? []).Select(id => $"notSameAs={id}")), patient, JsonOptions, ct);
+        await ThrowIfDuplicateAsync(response, ct);
         await EnsureSuccessWithMessageAsync(response, ct);
         return (await response.Content.ReadFromJsonAsync<Patient>(JsonOptions, ct))!;
     }
@@ -218,6 +231,7 @@ public class RenaissanceApiClient
             Ancillaries = dto.Ancillaries,
             Optometrists = dto.Optometrists,
             Ophthalmologists = dto.Ophthalmologists,
+            ServiceRecords = dto.ServiceRecords,
             HasPendingPharmacy = dto.HasPendingPharmacy
         };
     }
@@ -359,8 +373,10 @@ public class RenaissanceApiClient
 
     // ----- Outreach stock -----
 
-    public Task<List<StockItem>> GetStockLevelsAsync(Guid? patientId = null, CancellationToken ct = default)
-        => GetRequiredAsync<List<StockItem>>(patientId is null ? "api/stock/levels" : $"api/stock/levels?patientId={patientId}", ct);
+    public Task<List<StockItem>> GetStockLevelsAsync(Guid? patientId = null, Guid? programId = null, CancellationToken ct = default)
+        => GetRequiredAsync<List<StockItem>>(patientId is null
+            ? programId is null ? "api/stock/levels" : $"api/stock/levels?programId={programId}"
+            : $"api/stock/levels?patientId={patientId}", ct);
 
     public Task<List<StockItem>> GetStockAlertsAsync(CancellationToken ct = default)
         => GetRequiredAsync<List<StockItem>>("api/stock/alerts", ct);
@@ -419,6 +435,53 @@ public class RenaissanceApiClient
     public async Task DeletePharmacyAsync(Guid id, CancellationToken ct = default)
     {
         var response = await _http.DeleteAsync($"api/pharmacy/{id}", ct);
+        await EnsureSuccessWithMessageAsync(response, ct);
+    }
+
+    public Task<List<PharmacyConsultation>> GetPharmacyConsultationsAsync(Guid patientId, CancellationToken ct = default)
+        => GetRequiredAsync<List<PharmacyConsultation>>($"api/pharmacy/consultations/{patientId}", ct);
+
+    // ----- Drug list (MedReach) -----
+
+    /// <summary>The medicines staff may choose for this patient.</summary>
+    public Task<List<ListedDrug>> GetDrugsForPatientAsync(Guid patientId, CancellationToken ct = default)
+        => GetRequiredAsync<List<ListedDrug>>($"api/drug-list/for-patient/{patientId}", ct);
+
+    public Task<List<ProgramDrug>> GetProgramDrugsAsync(Guid programId, CancellationToken ct = default)
+        => GetRequiredAsync<List<ProgramDrug>>($"api/drug-list/programs/{programId}", ct);
+
+    /// <summary>Adds the medicine when it has no id yet, otherwise saves the change.</summary>
+    public async Task SaveProgramDrugAsync(Guid programId, ProgramDrug drug, CancellationToken ct = default)
+    {
+        var response = drug.Id == Guid.Empty
+            ? await _http.PostAsJsonAsync($"api/drug-list/programs/{programId}", drug, JsonOptions, ct)
+            : await _http.PutAsJsonAsync($"api/drug-list/{drug.Id}", drug, JsonOptions, ct);
+        await EnsureSuccessWithMessageAsync(response, ct);
+    }
+
+    // ----- Service points that share one form screen -----
+
+    public Task<List<ServiceRecord>> GetServiceRecordsAsync(AppModule module, CancellationToken ct = default)
+        => GetRequiredAsync<List<ServiceRecord>>($"api/service-records/{module}", ct);
+
+    public Task<ServiceRecord?> GetServiceRecordAsync(AppModule module, Guid id, CancellationToken ct = default)
+        => GetOrDefaultAsync<ServiceRecord>($"api/service-records/{module}/{id}", ct);
+
+    public async Task CreateServiceRecordAsync(ServiceRecord record, CancellationToken ct = default)
+    {
+        var response = await _http.PostAsJsonAsync($"api/service-records/{record.Module}", record, JsonOptions, ct);
+        await EnsureSuccessWithMessageAsync(response, ct);
+    }
+
+    public async Task UpdateServiceRecordAsync(ServiceRecord record, CancellationToken ct = default)
+    {
+        var response = await _http.PutAsJsonAsync($"api/service-records/{record.Module}/{record.Id}", record, JsonOptions, ct);
+        await EnsureSuccessWithMessageAsync(response, ct);
+    }
+
+    public async Task DeleteServiceRecordAsync(AppModule module, Guid id, CancellationToken ct = default)
+    {
+        var response = await _http.DeleteAsync($"api/service-records/{module}/{id}", ct);
         await EnsureSuccessWithMessageAsync(response, ct);
     }
 
@@ -835,6 +898,7 @@ public class RenaissanceApiClient
     public async Task<Patient> RegisterOutreachPatientAsync(RegisterOutreachPatientRequest request, CancellationToken ct = default)
     {
         var response = await _http.PostAsJsonAsync("api/care-programs/register-patient", request, JsonOptions, ct);
+        await ThrowIfDuplicateAsync(response, ct);
         await EnsureSuccessWithMessageAsync(response, ct);
         return (await response.Content.ReadFromJsonAsync<Patient>(JsonOptions, ct))!;
     }
@@ -871,10 +935,33 @@ public class RenaissanceApiClient
         await EnsureSuccessWithMessageAsync(response, ct);
     }
 
+    public Task<ConsolidatedReportDto> GetConsolidatedReportAsync(CareProgramType? programType, string? location, CancellationToken ct = default)
+        => GetRequiredAsync<ConsolidatedReportDto>(
+            $"api/stakeholders-dashboard/consolidated?programType={programType}&location={Uri.EscapeDataString(location ?? string.Empty)}", ct);
+
+    public Task<Dictionary<string, string>> GetStaffNamesAsync(CancellationToken ct = default)
+        => GetRequiredAsync<Dictionary<string, string>>("api/staff-names", ct);
+
+    public Task<HimReport> GetHimReportAsync(Guid? programId, DateTime? from, DateTime? to, CancellationToken ct = default)
+        => GetRequiredAsync<HimReport>(
+            $"api/stakeholders-dashboard/him-report?careProgramId={programId}&from={from:yyyy-MM-dd}&to={to:yyyy-MM-dd}", ct);
+
+    public Task<OutreachStakeholdersDashboardDto> GetOutreachReportAsync(Guid programId, CancellationToken ct = default)
+        => GetRequiredAsync<OutreachStakeholdersDashboardDto>($"api/stakeholders-dashboard/outreach/{programId}", ct);
+
     public Task<StakeholdersOutreachOverviewDto> GetStakeholdersOutreachOverviewAsync(CancellationToken ct = default)
         => GetRequiredAsync<StakeholdersOutreachOverviewDto>("api/stakeholders-dashboard/outreach-overview", ct);
 
     // ----- Helpers -----
+
+    private static async Task ThrowIfDuplicateAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        if (response.StatusCode == System.Net.HttpStatusCode.UnprocessableEntity
+            && await response.Content.ReadFromJsonAsync<PossibleDuplicate>(JsonOptions, ct) is { Matches.Count: > 0 } duplicate)
+        {
+            throw new PossibleDuplicateException(duplicate);
+        }
+    }
 
     private static async Task EnsureSuccessWithMessageAsync(HttpResponseMessage response, CancellationToken ct)
     {
@@ -884,6 +971,11 @@ public class RenaissanceApiClient
         }
 
         var body = (await response.Content.ReadAsStringAsync(ct)).Trim().Trim('"');
+        if (response.StatusCode == System.Net.HttpStatusCode.Conflict && body.Length > 0)
+        {
+            throw new RecordChangedException(body);
+        }
+
         throw new InvalidOperationException(string.IsNullOrWhiteSpace(body)
             ? $"Request failed ({(int)response.StatusCode})."
             : body);
@@ -920,6 +1012,7 @@ public class RenaissanceApiClient
         public List<Ancillary> Ancillaries { get; set; } = [];
         public List<Optometrist> Optometrists { get; set; } = [];
         public List<Ophthalmologist> Ophthalmologists { get; set; } = [];
+        public List<ServiceRecord> ServiceRecords { get; set; } = [];
         public bool HasPendingPharmacy { get; set; }
     }
 }
@@ -931,4 +1024,8 @@ public class PharmacyDispenseUpdate
     public int? QuantityDispensed { get; set; }
     public string? DispensationNote { get; set; }
     public bool Dispensed { get; set; }
+    public bool Substituted { get; set; }
+    public string? SubstituteDrug { get; set; }
+    public string? SubstituteDose { get; set; }
+    public string? SubstituteReason { get; set; }
 }

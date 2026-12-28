@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Renaissance.Api.Authorization;
+using Renaissance.Application.Common;
 using Renaissance.Application.DTOs;
 using Renaissance.Application.Services;
 using Renaissance.Domain.Entities;
@@ -186,7 +187,13 @@ public class CareProgramsController : ControllerBase
         try
         {
             var patient = await _programs.RegisterPatientAsync(request, User.Identity?.Name ?? "admin", cancellationToken);
+            // The outreach and its cards point back at each other, which cannot be written as JSON.
+            patient.CareProgram = null;
             return Ok(patient);
+        }
+        catch (PossibleDuplicateException ex)
+        {
+            return UnprocessableEntity(new PossibleDuplicateDto { Message = ex.Message, Matches = ex.Matches });
         }
         catch (InvalidOperationException ex)
         {

@@ -15,7 +15,7 @@ public sealed record OutreachAccess(bool Restricted, IReadOnlyList<Guid> Assigne
     [
         AppModule.Clients, AppModule.Triage, AppModule.Consultations, AppModule.Pharmacy, AppModule.Laboratory,
         AppModule.Dental, AppModule.Ancillary, AppModule.Optometrists, AppModule.Ophthalmologists,
-        AppModule.SecondaryOutreach
+        AppModule.CancerCare, AppModule.PostEyeSurgery, AppModule.Ecg, AppModule.SecondaryOutreach
     ];
 
     /// <summary>

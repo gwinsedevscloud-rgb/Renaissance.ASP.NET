@@ -18,6 +18,9 @@ public class StaffPerformanceRowDto
     public int Dental { get; set; }
     public int Eye { get; set; }
     public int Ancillary { get; set; }
+    public int CancerCare { get; set; }
+    public int PostEyeSurgery { get; set; }
+    public int Ecg { get; set; }
 
     /// <summary>Distinct patients attended across every service.</summary>
     public int Attended { get; set; }

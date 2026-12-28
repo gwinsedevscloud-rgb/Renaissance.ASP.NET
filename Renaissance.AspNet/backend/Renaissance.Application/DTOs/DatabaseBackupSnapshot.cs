@@ -23,6 +23,7 @@ public class DatabaseBackupSnapshot
     public List<Ancillary> Ancillaries { get; set; } = [];
     public List<Optometrist> Optometrists { get; set; } = [];
     public List<Ophthalmologist> Ophthalmologists { get; set; } = [];
+    public List<ServiceRecord> ServiceRecords { get; set; } = [];
     public List<Referral> Referrals { get; set; } = [];
     public List<ReferralNotificationRead> ReferralNotificationReads { get; set; } = [];
     public List<HospitalSettings> HospitalSettings { get; set; } = [];

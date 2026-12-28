@@ -10,8 +10,10 @@
 else
 {
     <PageHeader Title="New Ancillary Service" Icon="bi-bandaid" />
+    <SaveError Error="_saveError" />
     <EditForm Model="_vm" OnValidSubmit="SaveAsync" class="form-card">
         <AncillaryForm Model="_vm" />
+        <DataCollector />
         <FormActions SaveLabel="Save ancillary record"
                      SaveIcon="bi-bandaid"
                      CancelHref="@($"/patient-dashboard/{PatientId}")"
@@ -33,6 +35,7 @@ else
     [Parameter] public Guid PatientId { get; set; }
     private AncillaryFormViewModel _vm = new();
     private Patient? _patient;
+    private Exception? _saveError;
     private bool _exists;
     private bool _saving;
     private bool _showReferral;
@@ -48,36 +51,34 @@ else
     private async Task SaveAsync()
     {
         _saving = true;
+        _saveError = null;
         try
         {
             await PersistAsync();
             Notifications.ShowSuccess("Ancillary service saved.");
             Nav.NavigateTo($"/patient-dashboard/{PatientId}");
         }
+        catch (InvalidOperationException ex) { _saveError = ex; }
         finally { _saving = false; }
     }
 
     private async Task SaveAndReferAsync()
     {
         _saving = true;
+        _saveError = null;
         try
         {
             await PersistAsync();
             Notifications.ShowSuccess("Ancillary record saved. Select modules to refer the patient to.");
             _showReferral = true;
         }
+        catch (InvalidOperationException ex) { _saveError = ex; }
         finally { _saving = false; }
     }
 
     private async Task PersistAsync()
     {
-        var entity = new Ancillary
-        {
-            Id = Guid.NewGuid(),
-            PatientId = _vm.PatientId,
-            Services = ListTextHelper.FromMultiline(_vm.ServicesText),
-            PregnancyStatus = _vm.PregnancyStatus
-        };
+        var entity = _vm.ToRecord(Guid.NewGuid());
         await Api.CreateAncillaryAsync(entity);
         _savedId = entity.Id;
     }

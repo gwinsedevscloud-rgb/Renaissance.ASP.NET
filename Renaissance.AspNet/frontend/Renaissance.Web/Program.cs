@@ -26,7 +26,10 @@ builder.Services.AddScoped(sp =>
     {
         InnerHandler = new LanAccessDelegatingHandler(lan)
         {
-            InnerHandler = new HttpClientHandler()
+            InnerHandler = new ProgrammeDelegatingHandler(sp.GetRequiredService<OutreachStateService>())
+            {
+                InnerHandler = new HttpClientHandler()
+            }
         }
     };
     var http = new HttpClient(handler)
@@ -42,6 +45,7 @@ builder.Services.AddScoped<ReferralRealtimeService>();
 builder.Services.AddScoped<HospitalModuleStateService>();
 builder.Services.AddScoped<OutreachStateService>();
 builder.Services.AddScoped<StockStateService>();
+builder.Services.AddScoped<StaffDirectoryService>();
 
 var app = builder.Build();
 

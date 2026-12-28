@@ -11,12 +11,10 @@ else if (_model is null) { <div class="empty-state"><i class="bi bi-exclamation-
 else
 {
     <PageHeader Title="Edit Laboratory Record" Icon="bi-droplet-half" IconBgClass="feature-icon-blue" />
-    @if (_saveError is not null)
-    {
-        <div class="alert alert-danger" role="alert"><i class="bi bi-exclamation-octagon me-1"></i>@_saveError</div>
-    }
+    <SaveError Error="_saveError" />
     <EditForm Model="_model" OnValidSubmit="SaveAsync" class="form-card">
         <LabForm Model="_model" />
+        <DataCollector Record="_model" />
         <FormActions SaveLabel="Update" CancelHref="@($"/patient-dashboard/{_model.PatientId}")" />
     </EditForm>
     <button class="btn btn-outline-danger mt-2" @onclick="ArchiveAsync"><i class="bi bi-archive me-1"></i> Archive</button>
@@ -24,7 +22,7 @@ else
 
 @code {
     [Parameter] public Guid Id { get; set; }
-    private string? _saveError;
+    private Exception? _saveError;
     private Laboratory? _model;
     private bool _loading = true;
 
@@ -44,7 +42,7 @@ else
             Notifications.ShowSuccess("Laboratory record updated.");
             Nav.NavigateTo($"/patient-dashboard/{_model.PatientId}");
         }
-        catch (InvalidOperationException ex) { _saveError = ex.Message; }
+        catch (InvalidOperationException ex) { _saveError = ex; }
     }
 
     private async Task ArchiveAsync()

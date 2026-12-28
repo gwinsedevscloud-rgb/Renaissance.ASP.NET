@@ -27,4 +27,7 @@ public class Consultation : AuditEntity
 
     [Display(Name = "Other Treatments")]
     public List<string> OthersTreatment { get; set; } = [];
+
+    /// <summary>Medicines sent to the pharmacy. Null leaves whatever was prescribed as it is.</summary>
+    public List<PharmacyPrescription>? Prescriptions { get; set; }
 }

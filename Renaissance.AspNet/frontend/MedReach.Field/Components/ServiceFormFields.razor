@@ -1,0 +1,86 @@
+@* The questions of one ServiceForm. The web app and the tablet each hold a copy of this file: keep them the same. *@
+@using System.Globalization
+@using Renaissance.Application.Common
+
+<div class="row g-3">
+    @foreach (var field in Form.Fields.Where(f => ServiceForms.IsShown(f, Answers, Sex)))
+    {
+        var id = $"{Form.Slug}-{field.Key}";
+        var value = Answers.GetValueOrDefault(field.Key);
+        <div class="@(field.Kind == FormFieldKind.LongText ? "col-12" : "col-md-6")" @key="field.Key">
+            <label class="form-label" for="@id" id="@(id)-label">
+                @field.Label@(field.Unit is null ? "" : $" ({field.Unit})")
+                @if (field.Required)
+                {
+                    <span class="text-danger" title="Required">*</span>
+                }
+            </label>
+            @switch (field.Kind)
+            {
+                case FormFieldKind.YesNo:
+                    <div class="service-yesno" role="group" aria-labelledby="@(id)-label">
+                        @foreach (var option in new[] { ServiceForms.Yes, ServiceForms.No })
+                        {
+                            <button type="button" class="btn @(value == option ? "btn-primary" : "btn-outline-secondary")"
+                                    aria-pressed="@(value == option ? "true" : "false")"
+                                    @onclick="() => SetAsync(field, value == option ? null : option)">@option</button>
+                        }
+                    </div>
+                    break;
+                case FormFieldKind.Choice:
+                    <select id="@id" class="form-select" value="@value" @onchange="e => SetAsync(field, e.Value)">
+                        <option value="">Select…</option>
+                        @foreach (var option in field.Options ?? [])
+                        {
+                            <option value="@option">@option</option>
+                        }
+                    </select>
+                    break;
+                case FormFieldKind.Number:
+                    <input id="@id" type="number" inputmode="numeric" min="@field.Min" max="@field.Max" step="1" class="form-control"
+                           value="@value" @onchange="e => SetAsync(field, e.Value)" />
+                    break;
+                case FormFieldKind.Date:
+                    <input id="@id" type="date" class="form-control" max="@DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)"
+                           value="@value" @onchange="e => SetAsync(field, e.Value)" />
+                    break;
+                case FormFieldKind.LongText:
+                    <textarea id="@id" rows="2" maxlength="2000" class="form-control" value="@value" @onchange="e => SetAsync(field, e.Value)"></textarea>
+                    break;
+                default:
+                    <input id="@id" maxlength="200" autocomplete="off" class="form-control" value="@value" @onchange="e => SetAsync(field, e.Value)" />
+                    break;
+            }
+            @if (Notes?.GetValueOrDefault(field.Key) is { Length: > 0 } note)
+            {
+                <small class="d-block text-muted mt-1">@note</small>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ServiceForm Form { get; set; } = null!;
+    [Parameter, EditorRequired] public Dictionary<string, string> Answers { get; set; } = null!;
+    [Parameter] public string? Sex { get; set; }
+
+    /// <summary>Extra words under a question, by its key, such as what is left in stock.</summary>
+    [Parameter] public Dictionary<string, string>? Notes { get; set; }
+
+    [Parameter] public EventCallback Changed { get; set; }
+
+    private Task SetAsync(FormField field, object? value)
+    {
+        var text = value?.ToString()?.Trim();
+        if (string.IsNullOrEmpty(text))
+        {
+            Answers.Remove(field.Key);
+        }
+        else
+        {
+            Answers[field.Key] = text;
+        }
+
+        return Changed.InvokeAsync();
+    }
+}

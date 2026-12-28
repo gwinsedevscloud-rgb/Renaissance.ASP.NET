@@ -27,7 +27,7 @@
 
 @code {
     private bool Applies => Auth.IsAuthenticated
-        && Auth.HasAnyModule("Administration", "Consultations", "Pharmacy", "Laboratory", "Dental", "Optometrists", "Ophthalmologists");
+        && Auth.HasAnyModule("Administration", "Consultations", "Pharmacy", "Laboratory", "Dental", "Ancillary", "Optometrists", "Ophthalmologists");
 
     private List<FieldStockDto> Alerts => Stock.Items
         .Where(i => Stock.Left(i) <= i.LowStockLevel)

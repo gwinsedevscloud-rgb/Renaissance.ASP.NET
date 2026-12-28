@@ -74,6 +74,8 @@ public class DentalConsultationService : IDentalConsultationService
             return null;
         }
 
+        RecordChangedException.ThrowIfChanged(dental, incoming.UpdatedDate);
+
         dental.PatientId = incoming.PatientId;
         dental.Diagnoses = incoming.Diagnoses ?? new List<string>();
         dental.Treatments = incoming.Treatments ?? new List<string>();

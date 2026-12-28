@@ -14,7 +14,7 @@ public interface IPerformanceService
 /// <summary>Counts what each staff member recorded, for measuring performance on outreaches.</summary>
 public class PerformanceService : IPerformanceService
 {
-    private enum Work { Registered, Triage, Consultation, Laboratory, Pharmacy, Dental, Eye, Ancillary }
+    private enum Work { Registered, Triage, Consultation, Laboratory, Pharmacy, Dental, Eye, Ancillary, CancerCare, PostEyeSurgery, Ecg }
 
     private sealed record Entry(Work Work, string? RecordedBy, Guid PatientId, DateTime? At);
 
@@ -110,6 +110,9 @@ public class PerformanceService : IPerformanceService
             Dental = Patients(Work.Dental),
             Eye = Patients(Work.Eye),
             Ancillary = Patients(Work.Ancillary),
+            CancerCare = Patients(Work.CancerCare),
+            PostEyeSurgery = Patients(Work.PostEyeSurgery),
+            Ecg = Patients(Work.Ecg),
             Attended = entries.Where(e => e.Work != Work.Registered).Select(e => e.PatientId).Distinct().Count(),
             LastActivityUtc = entries.Count == 0 ? null : entries.Max(e => e.At)
         };
@@ -159,9 +162,9 @@ public class PerformanceService : IPerformanceService
             .ToListAsync(ct);
         Add(Work.Laboratory, laboratory.Select(x => (x.CreatedBy, x.PatientId, x.CreatedDate)));
 
-        // Pharmacy credit goes to whoever dispensed, not whoever prescribed.
+        // Pharmacy credit goes to whoever dispensed, not whoever prescribed. A net given at Ancillary counts there.
         var pharmacy = await _db.PharmacyPrescriptions.AsNoTracking()
-            .Where(x => !x.Archived && x.Status == DispensationStatus.DISPENSED && x.Patient!.TenantId == tenantId
+            .Where(x => !x.Archived && x.Status == DispensationStatus.DISPENSED && x.AncillaryId == null && x.Patient!.TenantId == tenantId
                         && (x.DispensedDate ?? x.CreatedDate) >= from && (x.DispensedDate ?? x.CreatedDate) < to
                         && (programId == null || x.Patient.CareProgramId == programId))
             .Select(x => new { By = x.DispensedBy ?? x.CreatedBy, x.PatientId, At = x.DispensedDate ?? x.CreatedDate })
@@ -195,6 +198,16 @@ public class PerformanceService : IPerformanceService
             .Select(x => new { x.CreatedBy, x.PatientId, x.CreatedDate })
             .ToListAsync(ct);
         Add(Work.Ancillary, ancillary.Select(x => (x.CreatedBy, x.PatientId, x.CreatedDate)));
+
+        var services = await _db.ServiceRecords.AsNoTracking()
+            .Where(x => !x.Archived && x.Patient!.TenantId == tenantId && x.CreatedDate >= from && x.CreatedDate < to
+                        && (programId == null || x.Patient.CareProgramId == programId))
+            .Select(x => new { x.Module, x.CreatedBy, x.PatientId, x.CreatedDate })
+            .ToListAsync(ct);
+        foreach (var station in services.GroupBy(x => x.Module))
+        {
+            Add(Enum.Parse<Work>(station.Key.ToString()), station.Select(x => (x.CreatedBy, x.PatientId, x.CreatedDate)));
+        }
 
         return entries;
     }

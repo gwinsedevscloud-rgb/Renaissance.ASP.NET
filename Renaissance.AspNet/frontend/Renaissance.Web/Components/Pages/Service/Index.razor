@@ -1,0 +1,113 @@
+@page "/service/{Slug}"
+@rendermode InteractiveServer
+@inject RenaissanceApiClient Api
+
+<PageTitle>@(_form?.Title ?? "Not found") - MedReach</PageTitle>
+
+@if (_form is null)
+{
+    <EmptyPanel Icon="bi-exclamation-circle" Title="Page not found" Message="There is no service point at this address." />
+}
+else
+{
+    <div class="module-page">
+        <PageHeader Title="@_form.Title" Subtitle="@_form.Intro" Icon="@_form.Icon" />
+
+        <ReferralQueuePanel Module="_module" @key="_module" />
+
+        <PatientQuickSearch CreateHrefPrefix="@($"/service/{_form.Slug}/create")" ActionLabel="Open form" />
+
+        @if (_loading)
+        {
+            <LoadingState Message="Loading records..." />
+        }
+        else if (_items.Count == 0)
+        {
+            <EmptyPanel Icon="@_form.Icon" Title="No records yet" Message="Search for a patient above to fill in the form." />
+        }
+        else
+        {
+            <div class="record-meta"><strong>@_items.Count</strong> recent records</div>
+
+            <div class="module-mobile-list d-lg-none">
+                @foreach (var r in _items)
+                {
+                    <ModuleMobileCard Patient="Patient(r.PatientId)" Primary="@ServiceForms.Summary(_form, r.Answers)" Date="r.CreatedDate"
+                                      Href="@EditHref(r)" Title="Open record" Icon="bi-pencil" />
+                }
+            </div>
+
+            <div class="section-card table-card p-0 d-none d-lg-block">
+                <div class="table-responsive">
+                    <table class="table table-hover mb-0 module-record-table">
+                        <ModuleRecordColGroup Widths="@(new[] { "28%", "46%", "18%", "4.5rem" })" />
+                        <thead>
+                            <tr>
+                                <ModuleTableTh Label="Patient" Icon="bi-person" />
+                                <ModuleTableTh Label="Result" Icon="@_form.Icon" />
+                                <ModuleTableTh Label="Recorded" Icon="bi-calendar3" />
+                                <ModuleTableActionTh />
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var r in _items)
+                            {
+                                <tr>
+                                    <td><ClientIdentity Patient="Patient(r.PatientId)" /></td>
+                                    <td>@ServiceForms.Summary(_form, r.Answers)</td>
+                                    <ModuleRecordDate Value="r.CreatedDate" />
+                                    <ModuleTableAction Href="@EditHref(r)" Title="Open record" Icon="bi-pencil" />
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public string Slug { get; set; } = string.Empty;
+
+    private ServiceForm? _form;
+    private AppModule _module;
+    private bool _loading = true;
+    private List<ServiceRecord> _items = [];
+    private Dictionary<Guid, Patient> _patients = [];
+
+    // The same page serves every service point, so moving between them only changes the address.
+    protected override async Task OnParametersSetAsync()
+    {
+        var form = ServiceForms.All.FirstOrDefault(f => string.Equals(f.Slug, Slug, StringComparison.OrdinalIgnoreCase));
+        if (form is not null && form == _form)
+        {
+            return;
+        }
+
+        _form = form;
+        _items = [];
+        if (form is null)
+        {
+            return;
+        }
+
+        _loading = true;
+        _module = Enum.Parse<AppModule>(form.Module);
+        if (_patients.Count == 0)
+        {
+            _patients = (await Api.GetPatientsAsync()).ToDictionary(p => p.Id);
+        }
+
+        var items = await Api.GetServiceRecordsAsync(_module);
+        if (form == _form)
+        {
+            _items = items;
+            _loading = false;
+        }
+    }
+
+    private string EditHref(ServiceRecord record) => $"/service/{_form!.Slug}/edit/{record.Id}";
+
+    private Patient? Patient(Guid id) => _patients.GetValueOrDefault(id);
+}

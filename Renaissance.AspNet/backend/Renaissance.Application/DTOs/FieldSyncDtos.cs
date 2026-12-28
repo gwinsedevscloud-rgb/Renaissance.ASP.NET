@@ -1,3 +1,5 @@
+using Renaissance.Application.Common;
+
 namespace Renaissance.Application.DTOs;
 
 /// <summary>
@@ -10,6 +12,8 @@ public class FieldSyncPullDto
     public bool IsOutreachMode { get; set; }
     public CareProgramSummaryDto? ActivePrimaryProgram { get; set; }
     public List<CareProgramSummaryDto> ActiveSecondaryPrograms { get; set; } = [];
+    public bool ChoosesProgramme { get; set; }
+    public List<ProgrammeOptionDto> Programmes { get; set; } = [];
     public string FacilityName { get; set; } = string.Empty;
     public FieldCatalogDto Catalog { get; set; } = new();
     /// <summary>Stock as of this download, so a tablet can warn and block while offline.</summary>
@@ -69,6 +73,7 @@ public class FieldSyncPushRequest
     public List<FieldPendingPharmacyDto> Pharmacies { get; set; } = [];
     public List<FieldPendingDentalDto> Dentals { get; set; } = [];
     public List<FieldPendingEyeDto> Eyes { get; set; } = [];
+    public List<FieldPendingServiceDto> Services { get; set; } = [];
     public List<FieldPendingSecondaryDto> Secondaries { get; set; } = [];
 }
 
@@ -91,8 +96,13 @@ public class FieldPendingPatientDto
     public string? Religion { get; set; }
     public string? Occupation { get; set; }
     public string? Education { get; set; }
+    public decimal? MonthlyIncome { get; set; }
     public string? Address { get; set; }
     public string? PhoneNumber { get; set; }
+    /// <summary>Possible matches the staff member said are different people: tablet record ids or server patient ids.</summary>
+    public List<Guid> NotSameAs { get; set; } = [];
+    /// <summary>Set when the staff member said this is an already registered patient: that patient's number.</summary>
+    public string? SamePatientNumber { get; set; }
 }
 
 public class FieldPendingTriageDto
@@ -139,6 +149,8 @@ public class FieldPendingConsultationDto : FieldPendingPatientLink
     public List<string> Treatments { get; set; } = [];
     public List<string> ServicesReferred { get; set; } = [];
     public bool? Referred { get; set; }
+    /// <summary>Medicines prescribed. Null from tablets that do not prescribe.</summary>
+    public List<PrescribedDrug>? Prescriptions { get; set; }
 }
 
 public class FieldPendingPharmacyDto : FieldPendingPatientLink
@@ -150,6 +162,20 @@ public class FieldPendingPharmacyDto : FieldPendingPatientLink
     public string? Duration { get; set; }
     public bool MarkDispensed { get; set; } = true;
     public int? QuantityDispensed { get; set; }
+    /// <summary>The prescription this answers, when it came from a consultation.</summary>
+    public Guid? PrescriptionId { get; set; }
+    public int? QuantityPrescribed { get; set; }
+    public bool Substituted { get; set; }
+    public string? SubstituteDrug { get; set; }
+    public string? SubstituteDose { get; set; }
+    public string? SubstituteReason { get; set; }
+}
+
+/// <summary>A visit to a service point whose questions are in <see cref="ServiceForms"/>.</summary>
+public class FieldPendingServiceDto : FieldPendingPatientLink
+{
+    public string Module { get; set; } = string.Empty;
+    public Dictionary<string, string> Answers { get; set; } = [];
 }
 
 public class FieldPendingDentalDto : FieldPendingPatientLink
@@ -173,6 +199,11 @@ public class FieldPendingEyeDto : FieldPendingPatientLink
     public List<string> Medications { get; set; } = [];
     public bool? GlassesDispensed { get; set; }
     public bool? Referred { get; set; }
+    public decimal? TonometryRight { get; set; }
+    public decimal? TonometryLeft { get; set; }
+    public string? RecommendedSurgery { get; set; }
+    public bool? SurgeryAccepted { get; set; }
+    public string? SurgeryRefusalReason { get; set; }
 }
 
 public class FieldPendingSecondaryDto
@@ -244,6 +275,7 @@ public class FieldSyncPushResultDto
     public List<FieldSyncItemResultDto> Pharmacies { get; set; } = [];
     public List<FieldSyncItemResultDto> Dentals { get; set; } = [];
     public List<FieldSyncItemResultDto> Eyes { get; set; } = [];
+    public List<FieldSyncItemResultDto> Services { get; set; } = [];
     public List<FieldSyncItemResultDto> Secondaries { get; set; } = [];
     public int AcceptedCount { get; set; }
     public int FailedCount { get; set; }
@@ -256,6 +288,8 @@ public class FieldSyncItemResultDto
     public Guid? ServerId { get; set; }
     public string? ClientNumber { get; set; }
     public string? Error { get; set; }
+    /// <summary>Filled when the patient was held back because they look already registered.</summary>
+    public List<PatientMatchDto> PossibleMatches { get; set; } = [];
 }
 
 public class FieldDeviceDto

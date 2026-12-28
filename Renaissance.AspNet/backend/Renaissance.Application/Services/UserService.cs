@@ -76,7 +76,7 @@ public class UserService : IUserService
     {
         var userName = ValidateUserName(request.UserName);
         ValidateFullName(request.FullName);
-        ValidatePassword(request.Password);
+        PasswordRules.Validate(request.Password, userName);
 
         var tenantId = _tenant.RequireTenantId();
         if (await _db.Users.AnyAsync(u => u.TenantId == tenantId && u.UserName == userName && !u.Archived, cancellationToken))
@@ -95,8 +95,9 @@ public class UserService : IUserService
             throw new InvalidOperationException("Platform Administrator accounts can only be created by the platform.");
         }
 
+        await EnsureMayManageAsync(role.IsSystem, cancellationToken);
         var modules = ResolveRequestedModules(request.Modules, role);
-        UserModuleResolver.ValidateModules(modules, role.IsSystem);
+        UserModuleResolver.ValidateModules(modules, role);
         modules = modules.Where(m => m != AppModule.Tenants).ToList();
 
         var user = new AppUser
@@ -107,9 +108,10 @@ public class UserService : IUserService
             FullName = request.FullName.Trim(),
             PasswordHash = _passwordHasher.Hash(request.Password),
             RoleId = request.RoleId,
-            IsActive = request.IsActive
+            IsActive = request.IsActive,
+            MustChangePassword = true
         };
-        UserModuleResolver.ApplyModules(user, modules, role.IsSystem);
+        UserModuleResolver.ApplyModules(user, modules, role);
         AuditHelper.SetCreated(user);
         _db.Users.Add(user);
         await SetOutreachesAsync(user.Id, tenantId, request.CareProgramIds, cancellationToken);
@@ -151,8 +153,9 @@ public class UserService : IUserService
             }
         }
 
+        await EnsureMayManageAsync(role.IsSystem || user.Role?.IsSystem == true, cancellationToken);
         var modules = ResolveRequestedModules(request.Modules, role);
-        UserModuleResolver.ValidateModules(modules, role.IsSystem);
+        UserModuleResolver.ValidateModules(modules, role);
         modules = modules.Where(m => m != AppModule.Tenants).ToList();
 
         user.FullName = request.FullName.Trim();
@@ -160,11 +163,15 @@ public class UserService : IUserService
         user.IsActive = request.IsActive;
         if (!string.IsNullOrWhiteSpace(request.Password))
         {
-            ValidatePassword(request.Password);
+            PasswordRules.Validate(request.Password, user.UserName);
             user.PasswordHash = _passwordHasher.Hash(request.Password);
+            // Someone else now knows it, so its owner picks their own at the next sign-in.
+            user.MustChangePassword = !string.Equals(user.UserName, _tenant.UserName, StringComparison.OrdinalIgnoreCase);
+            user.FailedLoginCount = 0;
+            user.LockoutEndUtc = null;
         }
 
-        UserModuleResolver.ApplyModules(user, modules, role.IsSystem);
+        UserModuleResolver.ApplyModules(user, modules, role);
         AuditHelper.SetUpdated(user);
         await SetOutreachesAsync(user.Id, _tenant.RequireTenantId(), request.CareProgramIds, cancellationToken);
         await _db.SaveChangesAsync(cancellationToken);
@@ -179,6 +186,7 @@ public class UserService : IUserService
             return false;
         }
 
+        await EnsureMayManageAsync(user.Role?.IsSystem == true, cancellationToken);
         if (user.Role?.IsSystem == true)
         {
             var otherAdmins = await TenantUsers().CountAsync(
@@ -257,11 +265,22 @@ public class UserService : IUserService
         }
     }
 
-    private static void ValidatePassword(string? password)
+    /// <summary>
+    /// Staff who manage users without being an administrator (M&amp;E) cannot make, change or remove administrators,
+    /// which would let them give themselves everything.
+    /// </summary>
+    private async Task EnsureMayManageAsync(bool isAdministratorAccount, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(password) || password.Length < 6)
+        if (!isAdministratorAccount)
         {
-            throw new InvalidOperationException("Password must be at least 6 characters.");
+            return;
+        }
+
+        var caller = _tenant.UserName;
+        if (!await TenantUsers().AnyAsync(
+                u => u.UserName == caller && u.IsActive && u.Role != null && u.Role.IsSystem, cancellationToken))
+        {
+            throw new InvalidOperationException("Only an administrator can create, change or remove an administrator account.");
         }
     }
 

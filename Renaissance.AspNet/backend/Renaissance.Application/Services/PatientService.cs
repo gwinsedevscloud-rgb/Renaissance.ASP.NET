@@ -3,6 +3,7 @@ using Renaissance.Application.Common;
 using Renaissance.Application.Common.Interfaces;
 using Renaissance.Application.DTOs;
 using Renaissance.Domain.Entities;
+using Renaissance.Domain.Enums;
 
 namespace Renaissance.Application.Services;
 
@@ -73,6 +74,7 @@ public class PatientService : IPatientService
             Religion = p.Religion,
             Occupation = p.Occupation,
             Education = p.Education,
+            MonthlyIncome = p.MonthlyIncome,
             Address = p.Address,
             PhoneNumber = p.PhoneNumber,
             CreatedBy = p.CreatedBy,
@@ -109,7 +111,7 @@ public class PatientService : IPatientService
         return _clientNumberGenerator.PeekNextAsync(cancellationToken);
     }
 
-    public async Task<Patient> CreateAsync(Patient patient, CancellationToken cancellationToken = default)
+    public async Task<Patient> CreateAsync(Patient patient, IReadOnlyCollection<Guid>? notSameAs = null, CancellationToken cancellationToken = default)
     {
         if (patient.Id == Guid.Empty)
         {
@@ -123,9 +125,19 @@ public class PatientService : IPatientService
 
         patient.FullName = patient.FullName.Trim();
         patient.TenantId = _tenant.RequireTenantId();
+        var checks = PatientRegistrationCheck.AppliesTo(patient.TenantId);
+        if (checks)
+        {
+            PatientRegistrationCheck.RequireDetails(patient.FullName, patient.Sex, patient.Age, patient.AgeUnit);
+        }
 
         return await _clientNumberGenerator.WithNumberLockAsync(async ct =>
         {
+            if (checks)
+            {
+                await PatientRegistrationCheck.ThrowIfRegisteredAsync(_db, patient, notSameAs ?? [], ct);
+            }
+
             patient.ClientNumber = await _clientNumberGenerator.GenerateAsync(ct);
             AuditHelper.SetCreated(patient);
             _db.Patients.Add(patient);
@@ -142,6 +154,16 @@ public class PatientService : IPatientService
             return null;
         }
 
+        RecordChangedException.ThrowIfChanged(patient, incoming.UpdatedDate);
+
+        // Older records keep an age written the old way until someone corrects it.
+        if (PatientRegistrationCheck.AppliesTo(patient.TenantId)
+            && (patient.Age != incoming.Age || patient.AgeUnit != incoming.AgeUnit)
+            && PatientRules.AgeProblem(incoming.Age, incoming.AgeUnit) is { } problem)
+        {
+            throw new InvalidOperationException(problem);
+        }
+
         // The patient number is issued once and never edited, so it cannot be made to duplicate another.
         patient.FullName = incoming.FullName.Trim();
         patient.Age = incoming.Age;
@@ -152,6 +174,7 @@ public class PatientService : IPatientService
         patient.Religion = incoming.Religion;
         patient.Occupation = incoming.Occupation;
         patient.Education = incoming.Education;
+        patient.MonthlyIncome = PatientRules.Income(incoming.MonthlyIncome, incoming.Age, incoming.AgeUnit);
         patient.Address = incoming.Address;
         patient.PhoneNumber = incoming.PhoneNumber;
         AuditHelper.SetUpdated(patient);
@@ -187,6 +210,14 @@ public class PatientService : IPatientService
         await AddModuleStatsAsync(result, "Ancillary", _db.Ancillaries.AsNoTracking(), patientIds, cancellationToken);
         await AddModuleStatsAsync(result, "Optometry", _db.Optometrists.AsNoTracking(), patientIds, cancellationToken);
         await AddModuleStatsAsync(result, "Ophthalmology", _db.Ophthalmologists.AsNoTracking(), patientIds, cancellationToken);
+        if (_tenant.TenantId == Tenant.DefaultTenantId)
+        {
+            foreach (var module in HospitalModuleCatalog.MedReachModules)
+            {
+                await AddModuleStatsAsync(result, AppModuleCatalog.DisplayName(module),
+                    _db.ServiceRecords.AsNoTracking().Where(r => r.Module == module), patientIds, cancellationToken);
+            }
+        }
 
         foreach (var list in result.Values)
         {

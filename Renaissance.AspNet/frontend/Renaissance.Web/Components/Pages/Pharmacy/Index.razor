@@ -65,11 +65,7 @@
                     {
                         <li>
                             <span>
-                                <strong>@p.DrugName</strong>
-                                @if (p.QuantityDispensed is > 0)
-                                {
-                                    <span class="text-muted"> × @p.QuantityDispensed</span>
-                                }
+                                <strong>@p.Outcome</strong>
                                 <span class="text-muted d-block small">
                                     @(Patient(p.PatientId) is { } patient ? ClientDisplayHelper.DisplayName(patient) : "—")
                                 </span>

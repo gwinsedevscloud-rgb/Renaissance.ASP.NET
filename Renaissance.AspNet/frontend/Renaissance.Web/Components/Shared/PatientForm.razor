@@ -1,4 +1,5 @@
 @using Renaissance.Web.Models
+@inject OutreachStateService Outreach
 
 <FormSection Title="Identity" Subtitle="Core demographics and identifiers" Icon="bi-person-badge">
     <div class="row g-3">
@@ -12,7 +13,7 @@
         </div>
         @if (ShowClientNumber)
         {
-            <div class="col-md-4">
+            <div class="col-md-3">
                 <FormLabel Text="Patient Number" Icon="bi-hash" />
                 <div class="form-input-group">
                     <span class="form-input-icon"><i class="bi bi-hash"></i></span>
@@ -27,14 +28,14 @@
             <InputNumber class="form-control" @bind-Value="Model.Age" min="0" />
             <ValidationMessage For="@(() => Model.Age)" />
         </div>
-        <div class="@(ShowClientNumber ? "col-md-2" : "col-md-3")">
+        <div class="col-md-4">
             <FormLabel Text="Age Unit" />
             <InputSelect class="form-select" @bind-Value="Model.AgeUnit">
-                <option>Years</option>
-                <option>Months</option>
+                <option value="Years">@(Outreach.ChoosesProgramme ? "Years (5 and over)" : "Years")</option>
+                <option value="Months">@(Outreach.ChoosesProgramme ? "Months (under 5)" : "Months")</option>
             </InputSelect>
         </div>
-        <div class="@(ShowClientNumber ? "col-md-4" : "col-md-6")">
+        <div class="@(ShowClientNumber ? "col-md-3" : "col-md-5")">
             <FormLabel Text="Sex" Icon="bi-gender-ambiguous" Required="true" />
             <InputSelect class="form-select" @bind-Value="Model.Sex">
                 <option value="">Select sex…</option>
@@ -56,6 +57,7 @@
                 <option value="Married">Married</option>
                 <option value="Cohabiting">Cohabiting</option>
                 <option value="Divorced/Separated">Divorced/Separated</option>
+                <option value="Widowed">Widowed</option>
             </InputSelect>
         </div>
         <div class="col-md-4">
@@ -80,6 +82,26 @@
                 <option value="Unemployed">Unemployed</option>
             </InputSelect>
         </div>
+        @if (Outreach.ChoosesProgramme)
+        {
+            <div class="col-md-4">
+                <FormLabel Text="Level of education" Icon="bi-mortarboard" />
+                <InputSelect class="form-select" @bind-Value="Model.Education">
+                    <option value="">Select</option>
+                    @foreach (var level in PatientRules.EducationLevels)
+                    {
+                        <option value="@level">@level</option>
+                    }
+                </InputSelect>
+            </div>
+        }
+        @if (Outreach.ChoosesProgramme && PatientRules.IsAdult(Model.Age, Model.AgeUnit))
+        {
+            <div class="col-md-4">
+                <FormLabel Text="Average monthly income (₦)" Icon="bi-cash" />
+                <InputNumber class="form-control" @bind-Value="Model.MonthlyIncome" min="0" step="1" placeholder="Adults only" />
+            </div>
+        }
     </div>
 </FormSection>
 

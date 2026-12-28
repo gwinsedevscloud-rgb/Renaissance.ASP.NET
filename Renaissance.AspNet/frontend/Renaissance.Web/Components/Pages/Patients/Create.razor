@@ -3,6 +3,7 @@
 @inject RenaissanceApiClient Api
 @inject NavigationManager Nav
 @inject NotificationService Notifications
+@inject OutreachStateService Outreach
 
 <PageTitle>New Patient - MedReach</PageTitle>
 
@@ -39,8 +40,8 @@
                         <i class="bi @ChecklistIcon(!string.IsNullOrWhiteSpace(_patient.Sex))"></i>
                         Sex is required
                     </li>
-                    <li class="@ChecklistClass(_patient.Age > 0)">
-                        <i class="bi @ChecklistIcon(_patient.Age > 0)"></i>
+                    <li class="@ChecklistClass(AgeDone)">
+                        <i class="bi @ChecklistIcon(AgeDone)"></i>
                         Age and age unit
                     </li>
                     <li class="@ChecklistClass(!string.IsNullOrWhiteSpace(_patient.PhoneNumber))">
@@ -61,10 +62,13 @@
         </aside>
 
         <div class="client-form-main">
+            <SaveError Error="_saveError" />
+            <DuplicatePatients Matches="_matches" Saving="_saving" OnDifferentPerson="RegisterAsNewAsync" />
             <EditForm Model="_patient" OnValidSubmit="SaveAsync" class="form-card form-card-create">
                 <DataAnnotationsValidator />
                 <ValidationSummary class="validation-summary" role="alert" />
                 <PatientForm Model="_patient" ShowClientNumber="false" />
+                <DataCollector />
                 <FormActions SaveLabel="Create Patient" SaveIcon="bi-person-check" CancelHref="/patients" Saving="_saving" />
             </EditForm>
         </div>
@@ -75,6 +79,11 @@
     private Patient _patient = new() { AgeUnit = "Years" };
     private string? _previewClientNumber;
     private bool _saving;
+    private Exception? _saveError;
+    private List<PatientMatch> _matches = [];
+    private readonly List<Guid> _notSameAs = [];
+
+    private bool AgeDone => Outreach.ChoosesProgramme ? PatientRules.AgeProblem(_patient.Age, _patient.AgeUnit) is null : _patient.Age > 0;
 
     protected override async Task OnInitializedAsync()
     {
@@ -84,6 +93,8 @@
     private async Task SaveAsync()
     {
         _saving = true;
+        _saveError = null;
+        _matches = [];
         if (_patient.Id == Guid.Empty)
         {
             _patient.Id = Guid.NewGuid();
@@ -91,14 +102,26 @@
 
         try
         {
-            var created = await Api.CreatePatientAsync(_patient);
+            var created = await Api.CreatePatientAsync(_patient, _notSameAs);
             Notifications.ShowSuccess($"Patient {created.ClientNumber} created.");
             Nav.NavigateTo("/patients");
         }
-        catch
+        catch (PossibleDuplicateException ex)
         {
+            _matches = ex.Matches;
             _saving = false;
         }
+        catch (Exception ex)
+        {
+            _saveError = ex;
+            _saving = false;
+        }
+    }
+
+    private Task RegisterAsNewAsync()
+    {
+        _notSameAs.AddRange(_matches.Select(m => m.Id));
+        return SaveAsync();
     }
 
     private static string ChecklistClass(bool done) => done ? "done" : "";

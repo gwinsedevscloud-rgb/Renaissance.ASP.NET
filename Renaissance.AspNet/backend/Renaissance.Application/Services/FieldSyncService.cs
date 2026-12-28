@@ -36,6 +36,9 @@ public class FieldSyncService : IFieldSyncService
     private readonly IOptometristService _optometrist;
     private readonly ISecondaryOutreachService _secondary;
     private readonly IOutreachStockService _stock;
+    private readonly IAncillaryService _ancillary;
+    private readonly IServiceRecordService _services;
+    private readonly IDrugListService _drugs;
 
     public FieldSyncService(
         IApplicationDbContext db,
@@ -50,9 +53,15 @@ public class FieldSyncService : IFieldSyncService
         IDentalConsultationService dental,
         IOptometristService optometrist,
         ISecondaryOutreachService secondary,
-        IOutreachStockService stock)
+        IOutreachStockService stock,
+        IAncillaryService ancillary,
+        IServiceRecordService services,
+        IDrugListService drugs)
     {
         _stock = stock;
+        _ancillary = ancillary;
+        _services = services;
+        _drugs = drugs;
         _db = db;
         _tenant = tenant;
         _deployment = deployment.Value;
@@ -85,6 +94,12 @@ public class FieldSyncService : IFieldSyncService
             await TouchDeviceAsync(deviceId.Trim(), deviceLabel, actor, pull: true, push: false, requireAuthorized: true, cancellationToken);
         }
 
+        foreach (var programme in status.Programmes)
+        {
+            programme.StockLevels = await _stock.GetLevelsAsync(programId: programme.Program.Id, cancellationToken: cancellationToken);
+            programme.Drugs = await _drugs.GetActiveAsync(programme.Program.Id, cancellationToken);
+        }
+
         return new FieldSyncPullDto
         {
             ServerTimeUtc = DateTime.UtcNow,
@@ -93,8 +108,10 @@ public class FieldSyncService : IFieldSyncService
             ActivePrimaryProgram = status.ActiveProgram,
             StockLevels = await _stock.GetLevelsAsync(cancellationToken: cancellationToken),
             ActiveSecondaryPrograms = status.ActiveSecondaryPrograms,
+            ChoosesProgramme = status.ChoosesProgramme,
+            Programmes = status.Programmes,
             FacilityName = facility ?? "MedReach",
-            Catalog = FieldCatalogBuilder.Build()
+            Catalog = FieldCatalogBuilder.Build(_drugs.Applies)
         };
     }
 
@@ -122,7 +139,8 @@ public class FieldSyncService : IFieldSyncService
 
         foreach (var pending in request.Patients)
         {
-            var item = await UpsertPatientAsync(pending, deviceId, deviceLabel, actor, cancellationToken);
+            var item = await RefusalAsync(pending.ClientRecordId, pending.CapturedBy, userId, cancellationToken, AppModule.Clients)
+                ?? await UpsertPatientAsync(pending, deviceId, deviceLabel, actor, cancellationToken);
             result.Patients.Add(item);
             if (item.Success && item.ServerId.HasValue)
             {
@@ -132,32 +150,48 @@ public class FieldSyncService : IFieldSyncService
 
         foreach (var pending in request.Triages)
         {
-            result.Triages.Add(await UpsertTriageAsync(pending, deviceId, deviceLabel, actor, patientMap, cancellationToken));
+            result.Triages.Add(await RefusalAsync(pending.ClientRecordId, pending.CapturedBy, userId, cancellationToken, AppModule.Triage)
+                ?? await UpsertTriageAsync(pending, deviceId, deviceLabel, actor, patientMap, cancellationToken));
         }
 
         foreach (var pending in request.Laboratories)
         {
-            result.Laboratories.Add(await UpsertLaboratoryAsync(pending, deviceId, deviceLabel, actor, patientMap, cancellationToken));
+            result.Laboratories.Add(await RefusalAsync(pending.ClientRecordId, pending.CapturedBy, userId, cancellationToken, AppModule.Laboratory)
+                ?? await UpsertLaboratoryAsync(pending, deviceId, deviceLabel, actor, patientMap, cancellationToken));
         }
 
         foreach (var pending in request.Consultations)
         {
-            result.Consultations.Add(await UpsertConsultationAsync(pending, deviceId, deviceLabel, actor, patientMap, cancellationToken));
+            result.Consultations.Add(await RefusalAsync(pending.ClientRecordId, pending.CapturedBy, userId, cancellationToken, AppModule.Consultations)
+                ?? await UpsertConsultationAsync(pending, deviceId, deviceLabel, actor, patientMap, cancellationToken));
         }
 
         foreach (var pending in request.Pharmacies)
         {
-            result.Pharmacies.Add(await UpsertPharmacyAsync(pending, deviceId, deviceLabel, actor, patientMap, cancellationToken));
+            result.Pharmacies.Add(await RefusalAsync(pending.ClientRecordId, pending.CapturedBy, userId, cancellationToken, AppModule.Pharmacy)
+                ?? await UpsertPharmacyAsync(pending, deviceId, deviceLabel, actor, patientMap, cancellationToken));
         }
 
         foreach (var pending in request.Dentals)
         {
-            result.Dentals.Add(await UpsertDentalAsync(pending, deviceId, deviceLabel, actor, patientMap, cancellationToken));
+            result.Dentals.Add(await RefusalAsync(pending.ClientRecordId, pending.CapturedBy, userId, cancellationToken, AppModule.Dental)
+                ?? await UpsertDentalAsync(pending, deviceId, deviceLabel, actor, patientMap, cancellationToken));
         }
 
         foreach (var pending in request.Eyes)
         {
-            result.Eyes.Add(await UpsertEyeAsync(pending, deviceId, deviceLabel, actor, patientMap, cancellationToken));
+            result.Eyes.Add(await RefusalAsync(pending.ClientRecordId, pending.CapturedBy, userId, cancellationToken, AppModule.Optometrists, AppModule.Ophthalmologists)
+                ?? await UpsertEyeAsync(pending, deviceId, deviceLabel, actor, patientMap, cancellationToken));
+        }
+
+        foreach (var pending in request.Services)
+        {
+            var known = Enum.TryParse<AppModule>(pending.Module, out var station)
+                && (station == AppModule.Ancillary || ServiceForms.Find(pending.Module) is not null) && _drugs.Applies;
+            result.Services.Add(!known
+                ? Fail(pending.ClientRecordId, "This service point is not known here.")
+                : await RefusalAsync(pending.ClientRecordId, pending.CapturedBy, userId, cancellationToken, station)
+                    ?? await UpsertServiceAsync(pending, station, deviceId, deviceLabel, actor, patientMap, cancellationToken));
         }
 
         foreach (var pending in request.Secondaries)
@@ -172,6 +206,7 @@ public class FieldSyncService : IFieldSyncService
             .Concat(result.Pharmacies)
             .Concat(result.Dentals)
             .Concat(result.Eyes)
+            .Concat(result.Services)
             .Concat(result.Secondaries)
             .ToList();
 
@@ -367,6 +402,12 @@ public class FieldSyncService : IFieldSyncService
         var createdBy = CreatedBy(await CapturedByAsync(pending.CapturedBy, actor, cancellationToken), deviceId);
         return await SaveWithReceiptAsync(pending.ClientRecordId, deviceId, deviceLabel, "Patient", pending, pending.CapturedAtUtc, async ct =>
         {
+            if (await FindSamePatientAsync(pending, ct) is { } same)
+            {
+                // No second patient: the receipt makes this tablet's triage, results and so on land on the first one.
+                return (same.Id, same.ClientNumber);
+            }
+
             var patient = await _carePrograms.RegisterPatientAsync(new RegisterOutreachPatientRequest
             {
                 CareProgramId = pending.CareProgramId,
@@ -381,13 +422,49 @@ public class FieldSyncService : IFieldSyncService
                 Religion = pending.Religion,
                 Occupation = pending.Occupation,
                 Education = pending.Education,
+                MonthlyIncome = pending.MonthlyIncome,
                 Address = pending.Address,
-                PhoneNumber = pending.PhoneNumber
+                PhoneNumber = pending.PhoneNumber,
+                NotSameAs = await ServerIdsAsync(pending.NotSameAs, ct),
+                FromTablet = true
             }, createdBy, ct);
 
             StampCapture(patient, createdBy, pending.CapturedAtUtc);
             return (patient.Id, patient.ClientNumber);
         }, cancellationToken);
+    }
+
+    /// <summary>The registered patient that staff said this record belongs to, or null to register a new one.</summary>
+    private async Task<Patient?> FindSamePatientAsync(FieldPendingPatientDto pending, CancellationToken cancellationToken)
+    {
+        var number = pending.SamePatientNumber?.Trim();
+        if (string.IsNullOrEmpty(number))
+        {
+            return null;
+        }
+
+        var same = await _db.Patients.AsNoTracking()
+            .FirstOrDefaultAsync(p => p.ClientNumber == number && !p.Archived, cancellationToken);
+        // A patient registered on a laptop's own pages may not be in the cloud yet. The laptop sends the number
+        // with the full details, so the patient is registered here under that same number.
+        return same is null && string.IsNullOrWhiteSpace(pending.ClientNumber)
+            ? throw new InvalidOperationException($"Patient {number} was not found. Send this registration again.")
+            : same;
+    }
+
+    /// <summary>Turns tablet record ids into the patients they became on the server; server ids stay as they are.</summary>
+    private async Task<List<Guid>> ServerIdsAsync(List<Guid> ids, CancellationToken cancellationToken)
+    {
+        if (ids.Count == 0)
+        {
+            return ids;
+        }
+
+        var receipts = await _db.FieldSyncReceipts.AsNoTracking()
+            .Where(r => ids.Contains(r.ClientRecordId))
+            .Select(r => r.ServerId)
+            .ToListAsync(cancellationToken);
+        return [.. ids, .. receipts];
     }
 
     private async Task<FieldSyncItemResultDto> UpsertTriageAsync(FieldPendingTriageDto pending, string deviceId, string? deviceLabel, string actor,
@@ -480,10 +557,25 @@ public class FieldSyncService : IFieldSyncService
                 Treatments = pending.Treatments ?? [],
                 ServicesReferred = pending.ServicesReferred ?? [],
                 Referred = pending.Referred,
+                Prescriptions = pending.Prescriptions?.Select(p => new PharmacyPrescription
+                {
+                    Id = p.Id,
+                    DrugCategory = p.DrugCategory,
+                    DrugName = p.DrugName,
+                    Dosage = p.Dosage,
+                    Frequency = p.Frequency,
+                    Duration = p.Duration,
+                    QuantityPrescribed = p.Quantity
+                }).ToList(),
                 CreatedBy = createdBy
             }, ct);
 
             StampCapture(consult, createdBy, pending.CapturedAtUtc);
+            foreach (var prescription in (consult.Prescriptions ?? []).Where(p => p.Status == DispensationStatus.PENDING))
+            {
+                StampCapture(prescription, createdBy, pending.CapturedAtUtc);
+            }
+
             return (consult.Id, (string?)null);
         }, cancellationToken);
     }
@@ -506,9 +598,41 @@ public class FieldSyncService : IFieldSyncService
         var createdBy = CreatedBy(await CapturedByAsync(pending.CapturedBy, actor, cancellationToken), deviceId);
         return await SaveWithReceiptAsync(pending.ClientRecordId, deviceId, deviceLabel, "Pharmacy", pending, pending.CapturedAtUtc, async ct =>
         {
+            var known = pending.PrescriptionId is { } id && pending.MarkDispensed
+                ? await _db.PharmacyPrescriptions.FirstOrDefaultAsync(p => p.Id == id, ct)
+                : null;
+            if (known is { Archived: false, Status: DispensationStatus.PENDING } && known.PatientId == patientId)
+            {
+                await _pharmacy.DispenseBulkAsync(
+                [
+                    new PharmacyDispenseUpdateDto
+                    {
+                        Id = known.Id,
+                        Status = DispensationStatus.DISPENSED,
+                        Dispensed = true,
+                        QuantityDispensed = pending.QuantityDispensed,
+                        Substituted = pending.Substituted,
+                        SubstituteDrug = pending.SubstituteDrug,
+                        SubstituteDose = pending.SubstituteDose,
+                        SubstituteReason = pending.SubstituteReason
+                    }
+                ], ct);
+                known.DispensedBy = createdBy.Split('|')[0];
+                known.DispensedDate = CaptureTime(pending.CapturedAtUtc) ?? known.DispensedDate;
+                return (known.Id, (string?)null);
+            }
+
+            // Not here yet: the consultation is still on another tablet and will join this record by its id.
+            // Already handled or withdrawn: the medicine was still handed out, so it is recorded on its own.
             var rx = await _pharmacy.CreateAsync(new PharmacyPrescription
             {
-                Id = Guid.NewGuid(),
+                Id = known is null && pending.PrescriptionId is { } newId && newId != Guid.Empty ? newId : Guid.NewGuid(),
+                DispensationNote = known is null ? null : "Given on a tablet after this prescription had already been handled or withdrawn.",
+                QuantityPrescribed = pending.QuantityPrescribed,
+                Substituted = pending.Substituted,
+                SubstituteDrug = pending.SubstituteDrug,
+                SubstituteDose = pending.SubstituteDose,
+                SubstituteReason = pending.SubstituteReason,
                 PatientId = patientId,
                 DrugCategory = pending.DrugCategory,
                 DrugName = pending.DrugName.Trim(),
@@ -588,12 +712,75 @@ public class FieldSyncService : IFieldSyncService
                 Services = pending.Services ?? [],
                 Medications = pending.Medications ?? [],
                 GlassesDispensed = pending.GlassesDispensed,
+                TonometryRight = pending.TonometryRight,
+                TonometryLeft = pending.TonometryLeft,
+                RecommendedSurgery = pending.RecommendedSurgery,
+                SurgeryAccepted = pending.SurgeryAccepted,
+                SurgeryRefusalReason = pending.SurgeryRefusalReason,
                 Referred = pending.Referred,
                 CreatedBy = createdBy
             }, ct);
 
             StampCapture(eye, createdBy, pending.CapturedAtUtc);
             return (eye.Id, (string?)null);
+        }, cancellationToken);
+    }
+
+    private async Task<FieldSyncItemResultDto> UpsertServiceAsync(FieldPendingServiceDto pending, AppModule station, string deviceId, string? deviceLabel, string actor,
+        Dictionary<Guid, Guid> patientMap,
+        CancellationToken cancellationToken)
+    {
+        var (early, patientId) = await PrepareEncounterAsync(pending.ClientRecordId, pending.ServerPatientId, pending.ClientPatientRecordId, "this service", patientMap, cancellationToken);
+        if (early is not null)
+        {
+            return early;
+        }
+
+        var createdBy = CreatedBy(await CapturedByAsync(pending.CapturedBy, actor, cancellationToken), deviceId);
+        return await SaveWithReceiptAsync(pending.ClientRecordId, deviceId, deviceLabel, "Service", pending, pending.CapturedAtUtc, async ct =>
+        {
+            AuditEntity saved;
+            Guid savedId;
+            if (station == AppModule.Ancillary)
+            {
+                var given = ServiceForms.Clean(ServiceForms.Ancillary, pending.Answers, null, DateTime.UtcNow, out var problem);
+                if (problem is not null)
+                {
+                    throw new InvalidOperationException(problem);
+                }
+
+                bool? Answer(string key) => given.TryGetValue(key, out var value) ? value == ServiceForms.Yes : null;
+                var ancillary = await _ancillary.CreateAsync(new Ancillary
+                {
+                    PatientId = patientId,
+                    CondomsDispensed = given.TryGetValue(ServiceForms.Condoms, out var condoms) ? int.Parse(condoms) : null,
+                    DewormingGiven = Answer(ServiceForms.Dewormed),
+                    NetDispensed = Answer(ServiceForms.NetGiven),
+                    CreatedBy = createdBy
+                }, ct);
+                (saved, savedId) = (ancillary, ancillary.Id);
+
+                // A net order this closed at the pharmacy carries the same name and time.
+                if (await _db.PharmacyPrescriptions.FirstOrDefaultAsync(p => p.AncillaryId == ancillary.Id, ct) is { } order)
+                {
+                    order.DispensedBy = createdBy.Split('|')[0];
+                    order.DispensedDate = CaptureTime(pending.CapturedAtUtc) ?? order.DispensedDate;
+                }
+            }
+            else
+            {
+                var record = await _services.CreateAsync(new ServiceRecord
+                {
+                    PatientId = patientId,
+                    Module = station,
+                    Answers = pending.Answers,
+                    CreatedBy = createdBy
+                }, ct);
+                (saved, savedId) = (record, record.Id);
+            }
+
+            StampCapture(saved, createdBy, pending.CapturedAtUtc);
+            return (savedId, (string?)null);
         }, cancellationToken);
     }
 
@@ -724,6 +911,12 @@ public class FieldSyncService : IFieldSyncService
 
             return Ok(clientRecordId, serverId, clientNumber);
         }
+        catch (PossibleDuplicateException ex)
+        {
+            var held = Fail(clientRecordId, ex.Message);
+            held.PossibleMatches = ex.Matches;
+            return held;
+        }
         catch (Exception ex)
         {
             return Fail(clientRecordId, ex.Message);
@@ -731,6 +924,45 @@ public class FieldSyncService : IFieldSyncService
     }
 
     private static string CreatedBy(string actor, string deviceId) => $"{actor}|field:{deviceId}";
+
+    private Dictionary<string, HashSet<AppModule>>? _staffModules;
+
+    /// <summary>
+    /// Checks that the record belongs to someone's job: the person signed in on the tablet or, on a shared tablet,
+    /// the colleague who captured it. Returns null when it may be saved. A refused record stays on the tablet.
+    /// </summary>
+    private async Task<FieldSyncItemResultDto?> RefusalAsync(
+        Guid clientRecordId, string? capturedBy, Guid userId, CancellationToken cancellationToken, params AppModule[] anyOf)
+    {
+        if (_staffModules is null)
+        {
+            var tenantId = _tenant.TenantId;
+            var staff = await _db.Users.AsNoTracking()
+                .Include(u => u.Role).ThenInclude(r => r!.ModuleAccess)
+                .Include(u => u.ModuleAccess)
+                .Where(u => u.TenantId == tenantId && !u.Archived)
+                .ToListAsync(cancellationToken);
+            _staffModules = new(StringComparer.OrdinalIgnoreCase);
+            foreach (var user in staff)
+            {
+                _staffModules[user.UserName] = UserModuleResolver.Resolve(user).ToHashSet();
+                _staffModules[user.Id.ToString()] = _staffModules[user.UserName];
+            }
+        }
+
+        bool Holds(string? who) => !string.IsNullOrWhiteSpace(who)
+            && _staffModules.TryGetValue(who.Trim(), out var held) && anyOf.Any(held.Contains);
+
+        if (Holds(userId.ToString()) || Holds(capturedBy)
+            || await FindReceiptAsync(clientRecordId, cancellationToken) is not null)
+        {
+            return null;
+        }
+
+        var station = AppModuleCatalog.DisplayName(anyOf[0]);
+        return Fail(clientRecordId, $"This account is not allowed to save {station} records. "
+            + $"Sign in with an account that has {station}, then send it again.");
+    }
 
     /// <summary>
     /// A shared tablet may sync one person's work while someone else is signed in,
@@ -750,20 +982,22 @@ public class FieldSyncService : IFieldSyncService
     private static void StampCapture(AuditEntity entity, string createdBy, DateTime capturedAtUtc)
     {
         entity.CreatedBy = createdBy;
+        entity.CreatedDate = CaptureTime(capturedAtUtc) ?? entity.CreatedDate;
+    }
 
+    /// <summary>The tablet's own time for a record, or null when its clock was clearly wrong.</summary>
+    private static DateTime? CaptureTime(DateTime capturedAtUtc)
+    {
         if (capturedAtUtc == default)
         {
-            return;
+            return null;
         }
 
         var captured = capturedAtUtc.Kind == DateTimeKind.Local
             ? capturedAtUtc.ToUniversalTime()
             : DateTime.SpecifyKind(capturedAtUtc, DateTimeKind.Utc);
         var now = DateTime.UtcNow;
-        if (captured <= now + MaxClockAhead && captured >= now - MaxCaptureAge)
-        {
-            entity.CreatedDate = captured;
-        }
+        return captured <= now + MaxClockAhead && captured >= now - MaxCaptureAge ? captured : null;
     }
 
     private async Task<Guid?> ResolvePatientIdAsync(

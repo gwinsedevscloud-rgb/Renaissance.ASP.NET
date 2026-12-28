@@ -17,4 +17,14 @@
     <ServiceWorker Include="wwwroot\service-worker.js" PublishedContent="wwwroot\service-worker.published.js" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- One copy of the registration rules for the server, the web app and the tablet. -->
+    <Compile Include="..\..\backend\Renaissance.Application\Common\PatientRules.cs" Link="Services\PatientRules.cs" />
+    <!-- One copy of the BMI, blood pressure and lab ranges for the server, the web app and the tablet. -->
+    <Compile Include="..\..\backend\Renaissance.Application\Common\ClinicalRanges.cs" Link="Services\ClinicalRanges.cs" />
+    <!-- One copy of the service-point questions and medicine rules for the server, the web app and the tablet. -->
+    <Compile Include="..\..\backend\Renaissance.Application\Common\ServiceForms.cs" Link="Services\ServiceForms.cs" />
+    <Compile Include="..\..\backend\Renaissance.Application\Common\Medicines.cs" Link="Services\Medicines.cs" />
+  </ItemGroup>
+
 </Project>

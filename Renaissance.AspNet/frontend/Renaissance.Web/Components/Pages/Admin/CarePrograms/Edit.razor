@@ -1,6 +1,7 @@
 @page "/admin/care-programs/create"
 @page "/admin/care-programs/edit/{Id:guid}"
 @rendermode InteractiveServer
+@inject OutreachStateService Outreach
 @inject RenaissanceApiClient Api
 @inject NavigationManager Nav
 @inject NotificationService Notifications
@@ -74,30 +75,22 @@
                                  Icon="bi-signpost-split"
                                  IconBgClass="feature-icon-teal">
                         <div class="care-type-grid" role="radiogroup" aria-label="Program type">
-                            <button type="button"
-                                    class="care-type-card @(_form.ProgramType == CareProgramType.Primary ? "selected" : "")"
-                                    disabled="@_isEdit"
-                                    aria-pressed="@(_form.ProgramType == CareProgramType.Primary)"
-                                    @onclick="() => SetProgramType(CareProgramType.Primary)">
-                                <span class="care-type-icon feature-icon-teal"><i class="bi bi-hospital"></i></span>
-                                <span class="care-type-body">
-                                    <strong>Primary</strong>
-                                    <small>Full clinical flow — registration through pharmacy</small>
-                                </span>
-                                <span class="care-type-check"><i class="bi @(_form.ProgramType == CareProgramType.Primary ? "bi-check-circle-fill" : "bi-circle")"></i></span>
-                            </button>
-                            <button type="button"
-                                    class="care-type-card @(_form.ProgramType == CareProgramType.Secondary ? "selected" : "")"
-                                    disabled="@_isEdit"
-                                    aria-pressed="@(_form.ProgramType == CareProgramType.Secondary)"
-                                    @onclick="() => SetProgramType(CareProgramType.Secondary)">
-                                <span class="care-type-icon feature-icon-blue"><i class="bi bi-diagram-3"></i></span>
-                                <span class="care-type-body">
-                                    <strong>Secondary</strong>
-                                    <small>Registration-only or clinic linked from triage</small>
-                                </span>
-                                <span class="care-type-check"><i class="bi @(_form.ProgramType == CareProgramType.Secondary ? "bi-check-circle-fill" : "bi-circle")"></i></span>
-                            </button>
+                            @foreach (var option in TypeOptions)
+                            {
+                                var chosen = _form.ProgramType == option.Type;
+                                <button type="button" @key="option.Type"
+                                        class="care-type-card @(chosen ? "selected" : "")"
+                                        disabled="@_isEdit"
+                                        aria-pressed="@chosen"
+                                        @onclick="() => SetProgramType(option.Type)">
+                                    <span class="care-type-icon @option.IconBg"><i class="bi @option.Icon"></i></span>
+                                    <span class="care-type-body">
+                                        <strong>@option.Title</strong>
+                                        <small>@option.Note</small>
+                                    </span>
+                                    <span class="care-type-check"><i class="bi @(chosen ? "bi-check-circle-fill" : "bi-circle")"></i></span>
+                                </button>
+                            }
                         </div>
 
                         @if (_form.ProgramType == CareProgramType.Secondary)
@@ -121,7 +114,7 @@
                                         <i class="bi bi-eye"></i> Eye Clinic
                                     </button>
                                 </div>
-                                <div class="form-text mt-2">Clinic-linked programs receive patients referred from Triage during primary outreach.</div>
+                                <div class="form-text mt-2">Clinic-linked programs receive patients referred from Triage.</div>
                             </div>
                         }
                     </FormSection>
@@ -152,8 +145,18 @@
                                 <InputText class="form-control" @bind-Value="_form.TargetAgeGroup" placeholder="e.g. 5–17 years" />
                             </div>
                             <div class="col-md-6">
-                                <FormLabel Text="Target community" />
-                                <InputText class="form-control" @bind-Value="_form.TargetCommunity" placeholder="e.g. Local wards / camps" />
+                                <FormLabel Text="@(Outreach.ChoosesProgramme ? "Location" : "Target community")" Required="@NeedsLocation" />
+                                <InputText class="form-control" list="knownLocations" required="@NeedsLocation" @bind-Value="_form.TargetCommunity" placeholder="@(Outreach.ChoosesProgramme ? "e.g. Uruk community, or an oil and gas conference" : "e.g. Local wards / camps")" />
+                                <datalist id="knownLocations">
+                                    @foreach (var place in _knownLocations)
+                                    {
+                                        <option value="@place"></option>
+                                    }
+                                </datalist>
+                                @if (NeedsLocation)
+                                {
+                                    <div class="form-text">Pick the same name each time you return to a place, so its results are reported together.</div>
+                                }
                             </div>
                             <div class="col-md-6">
                                 <FormLabel Text="Targeted treatment" />
@@ -375,12 +378,29 @@
         _ => "bi-megaphone"
     };
 
+    private string SideLabel => Outreach.ChoosesProgramme ? "VF+ activity" : "Secondary";
+
+    private sealed record TypeOption(CareProgramType Type, string Title, string Note, string Icon, string IconBg);
+
+    private IEnumerable<TypeOption> TypeOptions => Outreach.ChoosesProgramme
+        ?
+        [
+            new(CareProgramType.Primary, "Health-in-Motion (HIM)", "Registration, triage, laboratory, consultation, dental, eyecare, pharmacy", "bi-heart-pulse", "feature-icon-teal"),
+            new(CareProgramType.VisionFirstPlus, "Vision First Plus (VF+)", "The HIM service points, plus ancillary and ophthalmology", "bi-eye", "feature-icon-teal"),
+            new(CareProgramType.Secondary, "VF+ activity", "Deworming, nets or a clinic, recorded on its own beside VF+", "bi-diagram-3", "feature-icon-blue")
+        ]
+        :
+        [
+            new(CareProgramType.Primary, "Primary", "Full clinical flow — registration through pharmacy", "bi-hospital", "feature-icon-teal"),
+            new(CareProgramType.Secondary, "Secondary", "Registration-only or clinic linked from triage", "bi-diagram-3", "feature-icon-blue")
+        ];
+
     private string PreviewTypeLabel => _form.LinkedClinicalModule switch
     {
-        AppModule.Dental => "Secondary · Dental Clinic",
-        AppModule.Optometrists => "Secondary · Eye Clinic",
-        _ when _form.ProgramType == CareProgramType.Secondary => "Secondary · Registration",
-        _ => "Primary outreach"
+        AppModule.Dental => $"{SideLabel} · Dental Clinic",
+        AppModule.Optometrists => $"{SideLabel} · Eye Clinic",
+        _ when _form.ProgramType == CareProgramType.Secondary => $"{SideLabel} · Registration",
+        _ => Outreach.ChoosesProgramme ? ProgrammeNames.Full(_form.ProgramType) : "Primary outreach"
     };
 
     private string SamplePatientId
@@ -401,15 +421,17 @@
             : "bi-signpost-split";
 
     private string HelpText => _form.LinkedClinicalModule.HasValue
-        ? "Patients register under the primary program, complete Triage, then are referred into this clinic queue."
+        ? $"Patients register under {(Outreach.ChoosesProgramme ? "HIM or VF+" : "the primary program")}, complete Triage, then are referred into this clinic queue."
         : _form.ProgramType == CareProgramType.Secondary
-            ? "Secondary registration programs collect name, age, gender, and status — they can run alongside primary outreach."
+            ? $"{(Outreach.ChoosesProgramme ? "These activities" : "Secondary registration programs")} collect name, age, gender, and status — they can run alongside {(Outreach.ChoosesProgramme ? "VF+" : "primary outreach")}."
+            : Outreach.ChoosesProgramme
+            ? "Staff added to this programme can choose it when they sign in. They then see only its patients and service points."
             : "Primary flow: Registration → Triage → Laboratory → Consultation → Pharmacy. Activate this program to enter outreach mode.";
 
     private IEnumerable<string> SetupTips => _form.LinkedClinicalModule.HasValue
         ?
         [
-            "Activate alongside a primary program",
+            Outreach.ChoosesProgramme ? "Activate alongside HIM or VF+" : "Activate alongside a primary program",
             "Refer from Triage after vitals",
             "Use Dental or Eye clinic queues"
         ]
@@ -418,7 +440,7 @@
             [
                 "Keep outreach code short and unique",
                 "Assign staff after creating the program",
-                "Can run with primary outreach"
+                Outreach.ChoosesProgramme ? "Can run with VF+" : "Can run with primary outreach"
             ]
             :
             [
@@ -432,7 +454,34 @@
         _isEdit = Id.HasValue;
 
         var uri = Nav.ToAbsoluteUri(Nav.Uri);
-        if (!_isEdit && uri.Query.Contains("type=secondary", StringComparison.OrdinalIgnoreCase))
+        if (Outreach.ChoosesProgramme)
+        {
+            try
+            {
+                var programs = await Api.GetCareProgramsAsync();
+                _usedCodes = programs.Select(p => p.OutreachCode).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                _knownLocations = programs
+                    .Where(p => p.ProgramType != CareProgramType.Secondary && !string.IsNullOrWhiteSpace(p.TargetCommunity))
+                    .Select(p => p.TargetCommunity!.Trim())
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Order()
+                    .ToList();
+            }
+            catch
+            {
+                // Only suggestions; the server refuses a code that is taken.
+            }
+        }
+
+        if (!_isEdit && Outreach.ChoosesProgramme && uri.Query.Contains("type=vfplus", StringComparison.OrdinalIgnoreCase))
+        {
+            StartProgramme(CareProgramType.VisionFirstPlus);
+        }
+        else if (!_isEdit && Outreach.ChoosesProgramme && (uri.Query.Contains("type=him", StringComparison.OrdinalIgnoreCase) || !uri.Query.Contains("type=")))
+        {
+            StartProgramme(CareProgramType.Primary);
+        }
+        else if (!_isEdit && uri.Query.Contains("type=secondary", StringComparison.OrdinalIgnoreCase))
         {
             _form.ProgramType = CareProgramType.Secondary;
             _form.Name = "Patient Deworming";
@@ -558,11 +607,47 @@
             return;
         }
 
+        if (Outreach.ChoosesProgramme && type != CareProgramType.Secondary)
+        {
+            StartProgramme(type);
+            return;
+        }
+
         _form.ProgramType = type;
         if (type == CareProgramType.Primary)
         {
             _form.LinkedClinicalModule = null;
         }
+    }
+
+    private string _suggestedCode = string.Empty;
+    private HashSet<string> _usedCodes = [];
+    private List<string> _knownLocations = [];
+
+    private bool NeedsLocation => Outreach.ChoosesProgramme && _form.ProgramType != CareProgramType.Secondary;
+
+    private void StartProgramme(CareProgramType type)
+    {
+        _form.ProgramType = type;
+        _form.LinkedClinicalModule = null;
+
+        // Suggest a name and an unused code, but never replace what was typed.
+        if (_form.Name is "" or "Health-in-Motion" or "Vision First Plus")
+        {
+            _form.Name = type == CareProgramType.VisionFirstPlus ? "Vision First Plus" : "Health-in-Motion";
+        }
+
+        if (_form.OutreachCode == _suggestedCode)
+        {
+            var code = type == CareProgramType.VisionFirstPlus ? "VFP" : "HIM";
+            _suggestedCode = _form.OutreachCode = Enumerable.Range(1, _usedCodes.Count + 1)
+                .Select(n => n == 1 ? code : $"{code}{n}")
+                .First(c => !_usedCodes.Contains(c));
+        }
+
+        // Numbers are given automatically unless the team chooses printed cards.
+        _form.PatientIdMode = PatientIdMode.AutoSerial;
+        _form.BatchSize = null;
     }
 
     private void SetIdMode(PatientIdMode mode)

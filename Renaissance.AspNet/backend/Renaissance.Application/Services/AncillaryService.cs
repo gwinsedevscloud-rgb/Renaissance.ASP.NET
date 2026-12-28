@@ -51,10 +51,17 @@ public class AncillaryService : IAncillaryService
             ancillary.Id = Guid.NewGuid();
         }
 
+        CheckCondoms(ancillary);
         ancillary.Services ??= new List<string>();
         AuditHelper.SetCreated(ancillary);
         _db.Ancillaries.Add(ancillary);
+        var orderClosed = await SettleNetOrderAsync(ancillary, ancillary.NetDispensed == true, cancellationToken);
         await _db.SaveChangesAsync(cancellationToken);
+        if (orderClosed)
+        {
+            await CompletePharmacyReferralAsync(ancillary, cancellationToken);
+        }
+
         await _referrals.CompleteActiveForPatientModuleAsync(
             ancillary.PatientId, AppModule.Ancillary, ancillary.CreatedBy ?? "system", cancellationToken);
         return ancillary;
@@ -68,13 +75,109 @@ public class AncillaryService : IAncillaryService
             return null;
         }
 
+        RecordChangedException.ThrowIfChanged(ancillary, incoming.UpdatedDate);
+
         ancillary.PatientId = incoming.PatientId;
         ancillary.Services = incoming.Services ?? new List<string>();
         ancillary.PregnancyStatus = incoming.PregnancyStatus;
+        ancillary.CondomsDispensed = incoming.CondomsDispensed;
+        ancillary.DewormingGiven = incoming.DewormingGiven;
+        ancillary.NetDispensed = incoming.NetDispensed;
+        CheckCondoms(ancillary);
         AuditHelper.SetUpdated(ancillary);
+        var orderClosed = await SettleNetOrderAsync(ancillary, ancillary.NetDispensed == true, cancellationToken);
 
         await _db.SaveChangesAsync(cancellationToken);
+        if (orderClosed)
+        {
+            await CompletePharmacyReferralAsync(ancillary, cancellationToken);
+        }
+
         return ancillary;
+    }
+
+    /// <summary>
+    /// A net given here fulfils the net ordered in the consultation, so the pharmacy stops waiting for it.
+    /// When the answer is corrected to "No", the order waits at the pharmacy again. Returns true when an order was closed.
+    /// </summary>
+    private async Task<bool> SettleNetOrderAsync(Ancillary ancillary, bool given, CancellationToken cancellationToken)
+    {
+        var settled = await _db.PharmacyPrescriptions
+            .Where(p => p.AncillaryId == ancillary.Id && !p.Archived)
+            .ToListAsync(cancellationToken);
+        if (given && settled.Any(p => p.PatientId == ancillary.PatientId))
+        {
+            return false;
+        }
+
+        foreach (var order in settled)
+        {
+            order.AncillaryId = null;
+            order.Status = DispensationStatus.PENDING;
+            order.Dispensed = false;
+            order.QuantityDispensed = null;
+            order.DispensationNote = null;
+            AuditHelper.SetUpdated(order);
+            await MarkConsultationAsync(order, false, cancellationToken);
+        }
+
+        if (!given)
+        {
+            return false;
+        }
+
+        var waiting = await _db.PharmacyPrescriptions
+            .Where(p => p.PatientId == ancillary.PatientId && !p.Archived
+                        && p.DrugCategory == Medicines.Net && p.Status == DispensationStatus.PENDING)
+            .OrderByDescending(p => p.CreatedDate)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (waiting is null)
+        {
+            return false;
+        }
+
+        waiting.AncillaryId = ancillary.Id;
+        waiting.Status = DispensationStatus.DISPENSED;
+        waiting.Dispensed = true;
+        waiting.QuantityDispensed = 1;
+        waiting.DispensationNote = Medicines.GivenAtAncillary;
+        AuditHelper.SetUpdated(waiting);
+        await MarkConsultationAsync(waiting, true, cancellationToken);
+        return true;
+    }
+
+    private async Task MarkConsultationAsync(PharmacyPrescription order, bool given, CancellationToken cancellationToken)
+    {
+        // Orders made before prescriptions were linked to a consultation belong to the latest one that asked for a net.
+        var consultation = await _db.Consultations
+            .Where(c => c.PatientId == order.PatientId && !c.Archived && c.ItnOrder == true
+                        && (order.ConsultationId == null || c.Id == order.ConsultationId))
+            .OrderByDescending(c => c.CreatedDate)
+            .FirstOrDefaultAsync(cancellationToken);
+        if (consultation is not null && (consultation.ItnDispense == true) != given)
+        {
+            consultation.ItnDispense = given;
+            AuditHelper.SetUpdated(consultation);
+        }
+    }
+
+    private async Task CompletePharmacyReferralAsync(Ancillary ancillary, CancellationToken cancellationToken)
+    {
+        var stillWaiting = await _db.PharmacyPrescriptions.AnyAsync(
+            p => p.PatientId == ancillary.PatientId && !p.Archived && p.Status == DispensationStatus.PENDING, cancellationToken);
+        if (!stillWaiting)
+        {
+            await _referrals.CompleteActiveForPatientModuleAsync(
+                ancillary.PatientId, AppModule.Pharmacy, ancillary.UpdatedBy ?? "system", cancellationToken);
+        }
+    }
+
+    private static void CheckCondoms(Ancillary ancillary)
+    {
+        if (ancillary.CondomsDispensed is < 0 or > 500)
+        {
+            throw new InvalidOperationException("Condoms given must be between 0 and 500.");
+        }
     }
 
     public async Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken = default)
@@ -85,6 +188,7 @@ public class AncillaryService : IAncillaryService
             return false;
         }
 
+        await SettleNetOrderAsync(ancillary, false, cancellationToken);
         _db.Ancillaries.Remove(ancillary);
         await _db.SaveChangesAsync(cancellationToken);
         return true;

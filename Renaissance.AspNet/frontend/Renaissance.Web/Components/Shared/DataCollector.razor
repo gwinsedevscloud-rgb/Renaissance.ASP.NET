@@ -1,0 +1,73 @@
+@* Who attended to the patient and when. MedReach only. *@
+@inject StaffDirectoryService Staff
+@inject OutreachStateService Outreach
+@inject AuthStateService Auth
+
+@if (Compact)
+{
+    @if (!string.IsNullOrEmpty(_line))
+    {
+        <span class="pd-record-meta">@_line</span>
+    }
+}
+else if (Outreach.ChoosesProgramme)
+{
+    <div class="data-collector" role="note">
+        <i class="bi bi-person-check" aria-hidden="true"></i>
+        @if (Record is null)
+        {
+            <span>Data collector: <strong>@Auth.User?.FullName</strong></span>
+            <span class="text-muted">The date and time are added when you save.</span>
+        }
+        else
+        {
+            <span>Data collector: <strong>@(_name ?? "Not recorded")</strong></span>
+            <span class="text-muted">@Moment(Record.CreatedDate)</span>
+            @if (_changed is not null)
+            {
+                <span class="text-muted">Last changed by @_changed, @Moment(Record.UpdatedDate)</span>
+            }
+        }
+    </div>
+}
+
+@code {
+    /// <summary>The saved record; leave empty on a new form.</summary>
+    [Parameter] public AuditEntity? Record { get; set; }
+
+    /// <summary>One line under a record in a list.</summary>
+    [Parameter] public bool Compact { get; set; }
+
+    private string? _name;
+    private string? _changed;
+    private string? _line;
+    private AuditEntity? _shown;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Record is null || ReferenceEquals(Record, _shown))
+        {
+            return;
+        }
+
+        _shown = Record;
+
+        // Medicine is credited to whoever gave it, not whoever prescribed it.
+        var given = Record as PharmacyPrescription is { Status: DispensationStatus.DISPENSED } p ? p : null;
+        var at = given?.DispensedDate ?? Record.CreatedDate;
+        if (!Outreach.ChoosesProgramme)
+        {
+            _line = Moment(at);
+            return;
+        }
+
+        _name = await Staff.NameAsync(given?.DispensedBy ?? Record.CreatedBy);
+        _line = _name is null ? Moment(at) : $"{(given is not null ? "Given by" : Record is PharmacyPrescription ? "Prescribed by" : "By")} {_name} · {Moment(at)}";
+        if (Record.UpdatedDate - Record.CreatedDate > TimeSpan.FromMinutes(1))
+        {
+            _changed = await Staff.NameAsync(Record.UpdatedBy);
+        }
+    }
+
+    private static string Moment(DateTime? utc) => utc is { } at ? NigeriaTime.From(at).ToString("d MMM yyyy, h:mm tt") : string.Empty;
+}

@@ -47,6 +47,7 @@ public class ReferralNotificationDto
 {
     public Guid ReferralId { get; set; }
     public Guid PatientId { get; set; }
+    public Guid? CareProgramId { get; set; }
     public string PatientFullName { get; set; } = string.Empty;
     public string ClientNumber { get; set; } = string.Empty;
     public AppModule SourceModule { get; set; }

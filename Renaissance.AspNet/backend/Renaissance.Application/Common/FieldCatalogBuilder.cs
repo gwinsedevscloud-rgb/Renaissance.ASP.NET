@@ -7,7 +7,7 @@ namespace Renaissance.Application.Common;
 /// </summary>
 public static class FieldCatalogBuilder
 {
-    public static FieldCatalogDto Build()
+    public static FieldCatalogDto Build(bool medReach = false)
     {
         var catalog = new FieldCatalogDto
         {
@@ -196,6 +196,12 @@ public static class FieldCatalogBuilder
             ("Timolol eye drops", "0.5%", "Twice daily", "30 days"),
             ("Latanoprost eye drops", "0.005%", "Once daily at night", "30 days")
         ]);
+
+        if (medReach)
+        {
+            catalog.DentalDispensedItems.Insert(1, ServiceForms.Toothpaste);
+            catalog.LabTests.Add(new() { Name = ServiceForms.Haemoglobin });
+        }
 
         return catalog;
     }

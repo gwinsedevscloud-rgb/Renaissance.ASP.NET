@@ -1,5 +1,6 @@
 using System.Text.Json;
 using MedReach.Field.Models;
+using Renaissance.Application.Common;
 
 namespace MedReach.Field.Services;
 
@@ -37,7 +38,11 @@ public sealed class FieldStockService
     public int Left(FieldStockDto item) => Math.Max(0, item.QuantityOnHand - _unsent.GetValueOrDefault(item.Name));
 
     public FieldStockDto? Find(string? name)
-        => Items.FirstOrDefault(i => string.Equals(i.Name, name?.Trim(), StringComparison.OrdinalIgnoreCase));
+        => Items.FirstOrDefault(i => string.Equals(i.Name, name?.Trim(), StringComparison.OrdinalIgnoreCase))
+            // The drug list has one name for nets, whatever the stock calls them.
+            ?? (_cache.UsesDrugList && Medicines.Same(name, Medicines.NetName) ? Net : null);
+
+    public FieldStockDto? Net => Items.FirstOrDefault(i => i.Category == FieldStockCategory.Net);
 
     public bool IsOut(string? name) => Find(name) is { } item && Left(item) == 0;
 
@@ -66,7 +71,8 @@ public sealed class FieldStockService
 
         try
         {
-            if (await _api.GetStockLevelsAsync() is { } levels)
+            var programId = _cache.Chosen?.Program.Id;
+            if (await _api.GetStockLevelsAsync(programId) is { } levels && _cache.Chosen?.Program.Id == programId)
             {
                 await _cache.SaveStockAsync(levels);
                 Changed?.Invoke();
@@ -85,12 +91,13 @@ public sealed class FieldStockService
         {
             if (!string.IsNullOrWhiteSpace(name))
             {
+                name = Find(name)?.Name ?? name;
                 unsent[name.Trim()] = unsent.GetValueOrDefault(name.Trim()) + quantity;
             }
         }
 
         var perRegistration = Items.Where(i => i.GivePerRegistration).Select(i => i.Name).ToList();
-        var pending = (await _queue.GetAllAsync())
+        var pending = (await _queue.GetProgrammeItemsAsync())
             .Where(x => string.Equals(x.Status, "pending", StringComparison.OrdinalIgnoreCase));
 
         foreach (var item in pending)
@@ -102,7 +109,7 @@ public sealed class FieldStockService
 
             if (item.Pharmacy is { MarkDispensed: true } pharmacy)
             {
-                Add(pharmacy.DrugName, pharmacy.QuantityDispensed ?? 1);
+                Add(pharmacy.Substituted ? pharmacy.SubstituteDrug : pharmacy.DrugName, pharmacy.QuantityDispensed ?? 1);
             }
 
             Add(item.Laboratory?.TestName);
@@ -111,6 +118,24 @@ public sealed class FieldStockService
             if (item.Eye?.GlassesDispensed == true)
             {
                 Add("Glasses");
+            }
+
+            if (item.Service is { Module: ServiceForms.AncillaryModule } given)
+            {
+                if (int.TryParse(given.Answers.GetValueOrDefault(ServiceForms.Condoms), out var condoms))
+                {
+                    Add(Items.FirstOrDefault(i => ServiceForms.IsCondom(i.Name))?.Name, condoms);
+                }
+
+                if (given.Answers.GetValueOrDefault(ServiceForms.Dewormed) == ServiceForms.Yes)
+                {
+                    Add(Items.FirstOrDefault(i => ServiceForms.IsDewormer(i.Name))?.Name);
+                }
+
+                if (given.Answers.GetValueOrDefault(ServiceForms.NetGiven) == ServiceForms.Yes)
+                {
+                    Add(Net?.Name);
+                }
             }
         }
 

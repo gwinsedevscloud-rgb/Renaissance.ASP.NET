@@ -1064,3 +1064,64 @@ button.home-welcome-stat.is-open {
   .rx-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rx-give { width: 100%; }
 }
+
+/* Service-point forms, substitutes and the drug list */
+.service-yesno { display: flex; gap: 0.5rem; }
+.service-yesno .btn { min-width: 4.5rem; min-height: 44px; }
+.rx-substitute { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin-top: 0.6rem; }
+.drug-search { max-width: 260px; }
+.drug-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; padding: 0.55rem 0; border-bottom: 1px solid var(--ren-border, #e2e8e4); }
+.drug-row:last-child { border-bottom: 0; }
+.drug-row-text { flex: 1 1 200px; min-width: 0; }
+.drug-row.is-off .drug-row-text { opacity: 0.6; }
+
+/* Who recorded a form, and when */
+.data-collector {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem 0.6rem;
+  margin: 1rem 0;
+  padding: 0.6rem 0.85rem;
+  border: 1px solid var(--ren-border, #e2e8e4);
+  border-radius: 0.6rem;
+  font-size: var(--fs-sm);
+}
+
+/* Health-in-Motion report */
+.him-report { --so-accent: var(--ecews-primary, #0f766e); }
+.him-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem; margin-bottom: 1.25rem; }
+.him-filters .form-label { margin-bottom: 0.3rem; }
+.him-filter-wide { flex: 1 1 240px; }
+.him-filter-buttons { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.him-heading { margin: 1.5rem 0 0.75rem; font-size: var(--fs-lg); font-weight: 700; }
+.him-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 1rem; }
+.him-wide { grid-column: 1 / -1; }
+.him-card { margin: 0; padding: 1rem 1.15rem; min-width: 0; }
+.him-card-title { margin: 0 0 0.6rem; font-size: var(--fs-md, 1rem); font-weight: 700; }
+.him-note { margin: -0.35rem 0 0.75rem; font-size: var(--fs-xs); color: var(--ren-text-muted); }
+.him-day-count { font-size: var(--fs-xs); font-weight: 700; }
+.him-table td, .him-table th { font-variant-numeric: tabular-nums; }
+
+@media (max-width: 575.98px) {
+  .him-filters > div { flex: 1 1 100%; }
+  .him-filters > div:nth-child(2), .him-filters > div:nth-child(3) { flex: 1 1 40%; }
+}
+
+@media print {
+  body:has(.him-report) .ren-sidebar,
+  body:has(.him-report) .ren-mobile-bar,
+  body:has(.him-report) .ren-footer,
+  body:has(.him-report) .stock-banner,
+  .him-report .btn,
+  .him-filters { display: none !important; }
+  body:has(.him-report) .ren-app-shell,
+  body:has(.him-report) .ren-app-shell * { print-color-adjust: exact; -webkit-print-color-adjust: exact; animation: none !important; }
+  body:has(.him-report),
+  body:has(.him-report) .ren-app-shell,
+  body:has(.him-report) .ren-main { min-height: 0 !important; padding-bottom: 0 !important; margin-bottom: 0 !important; }
+  .him-kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0.5rem; }
+  .him-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .him-card, .him-report .kpi-card { break-inside: avoid; box-shadow: none; }
+  .him-heading { break-after: avoid; }
+}

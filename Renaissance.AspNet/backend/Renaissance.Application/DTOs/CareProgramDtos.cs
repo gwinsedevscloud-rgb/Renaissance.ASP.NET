@@ -183,8 +183,35 @@ public class RegisterOutreachPatientRequest
     public string? Religion { get; set; }
     public string? Occupation { get; set; }
     public string? Education { get; set; }
+    public decimal? MonthlyIncome { get; set; }
     public string? Address { get; set; }
     public string? PhoneNumber { get; set; }
+    /// <summary>Patients already shown to the staff member as possible matches, who are different people.</summary>
+    public List<Guid> NotSameAs { get; set; } = [];
+    /// <summary>
+    /// Captured earlier on a tablet, so an incomplete record is still kept. Set by the server only.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool FromTablet { get; set; }
+}
+
+/// <summary>A registered patient who looks like the one being registered.</summary>
+public class PatientMatchDto
+{
+    public Guid Id { get; set; }
+    public string ClientNumber { get; set; } = string.Empty;
+    public string FullName { get; set; } = string.Empty;
+    public int Age { get; set; }
+    public string AgeUnit { get; set; } = string.Empty;
+    public string Sex { get; set; } = string.Empty;
+    public string? PhoneNumber { get; set; }
+    public DateTime? RegisteredAt { get; set; }
+}
+
+public class PossibleDuplicateDto
+{
+    public string Message { get; set; } = string.Empty;
+    public List<PatientMatchDto> Matches { get; set; } = [];
 }
 
 public class OutreachStatusDto
@@ -194,6 +221,22 @@ public class OutreachStatusDto
     public CareProgramSummaryDto? ActiveProgram { get; set; }
     public List<CareProgramSummaryDto> ActiveSecondaryPrograms { get; set; } = [];
     public IReadOnlyList<AppModule> FlowModules { get; set; } = [];
+    /// <summary>True when this organization's users pick the programme they are working on (HIM or VF+).</summary>
+    public bool ChoosesProgramme { get; set; }
+    /// <summary>The running full programmes this user may work on. Filled only when <see cref="ChoosesProgramme"/>.</summary>
+    public List<ProgrammeOptionDto> Programmes { get; set; } = [];
+}
+
+public class ProgrammeOptionDto
+{
+    public CareProgramSummaryDto Program { get; set; } = new();
+    public IReadOnlyList<AppModule> FlowModules { get; set; } = [];
+    /// <summary>False for clinic staff who treat this programme's patients but do not register them.</summary>
+    public bool CanRegister { get; set; }
+    /// <summary>What this outreach can give out. Filled only for tablets, which need it offline.</summary>
+    public List<StockItemDto> StockLevels { get; set; } = [];
+    /// <summary>The outreach's drug list, also only for tablets.</summary>
+    public List<Common.ListedDrug> Drugs { get; set; } = [];
 }
 
 public class CareProgramSummaryDto

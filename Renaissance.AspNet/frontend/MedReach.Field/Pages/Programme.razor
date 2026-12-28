@@ -1,0 +1,80 @@
+@page "/programme"
+@using MedReach.Field.Models
+@using MedReach.Field.Services
+@inject AuthSessionService Auth
+@inject OutreachCacheService Cache
+@inject NavigationManager Nav
+
+<PageTitle>Choose programme - MedReach Field</PageTitle>
+
+<div class="field-programme">
+    <header>
+        <h1>Which programme are you working on?</h1>
+        <p>This tablet will show only its patients and service points. It also works offline.</p>
+    </header>
+
+    <div class="field-programme-grid">
+        @foreach (var (type, option) in Cards)
+        {
+            var current = option is not null && option == Cache.Chosen;
+
+            <section class="field-programme-card @(option is null ? "is-off" : null) @(current ? "is-current" : null)" @key="@(option?.Program.Id ?? (object)type)">
+                <h2><span aria-hidden="true"><i class="bi @ProgrammeNames.Icon(type)"></i></span>@ProgrammeNames.Full(type)</h2>
+                @if (option is not null)
+                {
+                    <ul class="field-programme-facts">
+                        <li><i class="bi bi-megaphone" aria-hidden="true"></i> @option.Program.Name</li>
+                        <li><i class="bi bi-geo-alt" aria-hidden="true"></i> @(string.IsNullOrWhiteSpace(option.Program.TargetCommunity) ? "Location not set" : option.Program.TargetCommunity)</li>
+                        <li><i class="bi bi-calendar3" aria-hidden="true"></i> @option.Program.StartDate.ToString("d MMM") – @option.Program.EndDate.ToString("d MMM yyyy")</li>
+                    </ul>
+                    <ul class="field-programme-points" aria-label="Service points">
+                        @foreach (var module in option.FlowModules)
+                        {
+                            <li>@ProgrammeNames.ServicePoint(module)</li>
+                        }
+                    </ul>
+                    <button type="button" class="field-btn field-btn-primary" aria-label="@($"Work on {option.Program.Name}")" @onclick="() => ChooseAsync(option.Program.Id)">
+                        @(current ? "Continue with" : "Work on") @ProgrammeNames.Short(type)
+                        <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                    </button>
+                }
+                else
+                {
+                    <p>Not started yet, or you have not been added to it. Ask your administrator, then refresh from Sync.</p>
+                }
+            </section>
+        }
+    </div>
+</div>
+
+@code {
+    private static readonly FieldCareProgramType[] Types = [FieldCareProgramType.Primary, FieldCareProgramType.VisionFirstPlus];
+
+    // One card for each running outreach, and one for a programme with none.
+    private IEnumerable<(FieldCareProgramType Type, ProgrammeOptionDto? Option)> Cards => Types.SelectMany(type =>
+        Cache.Programmes.Where(p => p.Program.ProgramType == type).DefaultIfEmpty().Select(p => (type, p)));
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Auth.IsAuthenticated)
+        {
+            await Auth.LoadAsync();
+        }
+
+        if (Cache.Cached is null)
+        {
+            await Cache.LoadAsync();
+        }
+
+        if (!Auth.IsAuthenticated || Cache.Programmes.Count == 0)
+        {
+            Nav.NavigateTo("");
+        }
+    }
+
+    private async Task ChooseAsync(Guid programId)
+    {
+        await Cache.ChooseAsync(programId);
+        Nav.NavigateTo("");
+    }
+}

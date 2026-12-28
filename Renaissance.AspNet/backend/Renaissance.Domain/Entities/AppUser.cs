@@ -11,6 +11,13 @@ public class AppUser : AuditEntity
     public Guid RoleId { get; set; }
     public bool IsActive { get; set; } = true;
 
+    /// <summary>The password was given by someone else or is a weak one: nothing else works until it is changed.</summary>
+    public bool MustChangePassword { get; set; }
+
+    /// <summary>Wrong passwords in a row since the last good sign-in.</summary>
+    public int FailedLoginCount { get; set; }
+    public DateTime? LockoutEndUtc { get; set; }
+
     public Tenant? Tenant { get; set; }
     public AppRole? Role { get; set; }
     public ICollection<UserModuleAccess> ModuleAccess { get; set; } = new List<UserModuleAccess>();

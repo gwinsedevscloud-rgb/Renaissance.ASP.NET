@@ -18,4 +18,11 @@ public class Optometrist : AuditEntity
     public List<string> Medications { get; set; } = [];
     public bool? GlassesDispensed { get; set; }
     public bool? Referred { get; set; }
+    /// <summary>Eye pressure in mmHg.</summary>
+    public decimal? TonometryRight { get; set; }
+    public decimal? TonometryLeft { get; set; }
+    /// <summary>The surgery recommended (Vision First Plus), or null when none was.</summary>
+    public string? RecommendedSurgery { get; set; }
+    public bool? SurgeryAccepted { get; set; }
+    public string? SurgeryRefusalReason { get; set; }
 }

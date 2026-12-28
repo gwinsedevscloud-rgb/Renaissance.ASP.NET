@@ -49,7 +49,11 @@ public partial class RenaissanceDbContext
             var dispensed = prescription.Status == DispensationStatus.DISPENSED;
             var wasDispensed = !added
                 && entry.OriginalValues.GetValue<DispensationStatus>(nameof(PharmacyPrescription.Status)) == DispensationStatus.DISPENSED;
-            if (dispensed && !wasDispensed)
+            if (dispensed && !wasDispensed && prescription is { AncillaryId: not null, DispensedBy: not null })
+            {
+                // Handed out at Ancillary before it was ordered: the name and time come from that record.
+            }
+            else if (dispensed && !wasDispensed)
             {
                 prescription.DispensedBy = user;
                 prescription.DispensedDate = DateTime.UtcNow;

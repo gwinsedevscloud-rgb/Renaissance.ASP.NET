@@ -10,7 +10,8 @@ public enum CareProgramStatus
 public enum CareProgramType
 {
     Primary = 0,
-    Secondary = 1
+    Secondary = 1,
+    VisionFirstPlus = 2
 }
 
 public enum PatientIdMode
@@ -141,7 +142,7 @@ public class RegisterOutreachPatientRequest
     public string? ProgramPatientIdCode { get; set; }
     public Guid? CareProgramId { get; set; }
     public string FullName { get; set; } = string.Empty;
-    public int Age { get; set; }
+    public int? Age { get; set; }
     public string AgeUnit { get; set; } = "Years";
     public string Sex { get; set; } = string.Empty;
     public string? MaritalStatus { get; set; }
@@ -149,8 +150,10 @@ public class RegisterOutreachPatientRequest
     public string? Religion { get; set; }
     public string? Occupation { get; set; }
     public string? Education { get; set; }
+    public decimal? MonthlyIncome { get; set; }
     public string? Address { get; set; }
     public string? PhoneNumber { get; set; }
+    public List<Guid> NotSameAs { get; set; } = [];
 }
 
 public class OutreachStatusDto
@@ -160,6 +163,16 @@ public class OutreachStatusDto
     public CareProgramSummaryDto? ActiveProgram { get; set; }
     public List<CareProgramSummaryDto> ActiveSecondaryPrograms { get; set; } = [];
     public List<AppModule> FlowModules { get; set; } = [];
+    /// <summary>True when this organization's users pick the programme they are working on (HIM or VF+).</summary>
+    public bool ChoosesProgramme { get; set; }
+    public List<ProgrammeOptionDto> Programmes { get; set; } = [];
+}
+
+public class ProgrammeOptionDto
+{
+    public CareProgramSummaryDto Program { get; set; } = new();
+    public List<AppModule> FlowModules { get; set; } = [];
+    public bool CanRegister { get; set; }
 }
 
 public class CareProgramSummaryDto
@@ -241,11 +254,45 @@ public class RegisterSecondaryOutreachRequest
     public string Status { get; set; } = "Dewormed";
 }
 
+/// <summary>MedReach's report across every programme and location.</summary>
+public class ConsolidatedReportDto
+{
+    public Renaissance.Web.ViewModels.StakeholdersDashboardViewModel Overview { get; set; } = new();
+    public List<LocationSummaryDto> Locations { get; set; } = [];
+    public List<ReportOutreachDto> Outreaches { get; set; } = [];
+}
+
+public class LocationSummaryDto
+{
+    public string? Location { get; set; }
+    public bool OutsideOutreach { get; set; }
+    public int Outreaches { get; set; }
+    public int HimPatients { get; set; }
+    public int VisionFirstPatients { get; set; }
+    public int Patients { get; set; }
+    public int PatientsThisMonth { get; set; }
+    public int Visits { get; set; }
+    public int ActivityRegistrations { get; set; }
+}
+
+public class ReportOutreachDto
+{
+    public Guid Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public CareProgramType ProgramType { get; set; }
+    public CareProgramStatus Status { get; set; }
+    public string? Location { get; set; }
+    public DateTime StartDate { get; set; }
+    public DateTime EndDate { get; set; }
+}
+
 public class OutreachStakeholdersDashboardDto
 {
     public Guid ProgramId { get; set; }
     public string ProgramName { get; set; } = string.Empty;
     public string ProgramType { get; set; } = string.Empty;
+    public string? Location { get; set; }
+    public string Status { get; set; } = string.Empty;
     public DateTime StartDate { get; set; }
     public DateTime EndDate { get; set; }
     public int TotalRegistrations { get; set; }

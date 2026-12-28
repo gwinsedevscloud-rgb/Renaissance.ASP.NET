@@ -13,9 +13,11 @@ public sealed class StockStateService
 
     private readonly RenaissanceApiClient _api;
     private readonly AuthStateService _auth;
+    private readonly OutreachStateService _outreach;
 
-    public StockStateService(RenaissanceApiClient api, AuthStateService auth)
+    public StockStateService(RenaissanceApiClient api, AuthStateService auth, OutreachStateService outreach)
     {
+        _outreach = outreach;
         _api = api;
         _auth = auth;
     }
@@ -44,7 +46,7 @@ public sealed class StockStateService
 
         try
         {
-            Levels = await _api.GetStockLevelsAsync();
+            Levels = await _api.GetStockLevelsAsync(programId: _outreach.Chosen?.Program.Id);
             Alerts = await _api.GetStockAlertsAsync();
         }
         catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException)

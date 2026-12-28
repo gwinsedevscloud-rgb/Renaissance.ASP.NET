@@ -22,8 +22,14 @@ public static class HospitalModuleCatalog
         AppModule.Dental,
         AppModule.Ancillary,
         AppModule.Optometrists,
-        AppModule.Ophthalmologists
+        AppModule.Ophthalmologists,
+        AppModule.CancerCare,
+        AppModule.PostEyeSurgery,
+        AppModule.Ecg
     ];
+
+    /// <summary>Service points only MedReach has. Other organizations never see them.</summary>
+    public static readonly AppModule[] MedReachModules = [AppModule.CancerCare, AppModule.PostEyeSurgery, AppModule.Ecg];
 
     public static readonly AppModule[] OptionalModules = [AppModule.Stakeholders];
 
@@ -35,7 +41,10 @@ public static class HospitalModuleCatalog
         AppModule.Dental,
         AppModule.Ancillary,
         AppModule.Optometrists,
-        AppModule.Ophthalmologists
+        AppModule.Ophthalmologists,
+        AppModule.CancerCare,
+        AppModule.PostEyeSurgery,
+        AppModule.Ecg
     ];
 
     public static readonly AppModule[] ReferralSourceModules =

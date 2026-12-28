@@ -1,3 +1,5 @@
+using Renaissance.Application.Common;
+
 namespace Renaissance.Web.Models;
 
 public enum AppModule
@@ -16,7 +18,10 @@ public enum AppModule
     Administration = 12,
     CarePrograms = 13,
     SecondaryOutreach = 14,
-    Tenants = 15
+    Tenants = 15,
+    CancerCare = 16,
+    PostEyeSurgery = 17,
+    Ecg = 18
 }
 
 public class LoginRequest
@@ -34,6 +39,8 @@ public class LoginResponse
 
 public class CurrentUserDto
 {
+    /// <summary>Nothing else can be opened until the password is changed.</summary>
+    public bool MustChangePassword { get; set; }
     public Guid Id { get; set; }
     public Guid? TenantId { get; set; }
     public string? TenantName { get; set; }
@@ -165,6 +172,7 @@ public static class ModuleNav
         new(AppModule.Ancillary, "Ancillary", "/ancillary", "bi-bandaid", "Ancillary services"),
         new(AppModule.Optometrists, "Optometrists", "/optometrists", "bi-eye", "Optometry exams"),
         new(AppModule.Ophthalmologists, "Ophthalmologists", "/ophthalmologists", "bi-eye-fill", "Ophthalmology care"),
+        .. ServiceForms.All.Select(f => new ModuleNavItem(Enum.Parse<AppModule>(f.Module), f.Title, $"/service/{f.Slug}", f.Icon, f.Intro)),
         new(AppModule.ClientDashboard, "Patient Dashboard", "/patients", "bi-grid-1x2", "Per-patient clinical hub"),
         new(AppModule.Stakeholders, "Stakeholders", "/stakeholders", "bi-graph-up-arrow", "KPIs and analytics"),
         new(AppModule.CarePrograms, "Care Programs", "/admin/care-programs", "bi-megaphone", "Outreach programs and patient ID batches"),
@@ -176,7 +184,8 @@ public static class ModuleNav
     public static IReadOnlyList<ModuleNavItem> Clinical { get; } =
         All.Where(m => m.Module is AppModule.Triage or AppModule.Consultations or AppModule.Pharmacy
             or AppModule.Laboratory or AppModule.Dental or AppModule.Ancillary
-            or AppModule.Optometrists or AppModule.Ophthalmologists).ToList();
+            or AppModule.Optometrists or AppModule.Ophthalmologists
+            or AppModule.CancerCare or AppModule.PostEyeSurgery or AppModule.Ecg).ToList();
 
     public static string DisplayName(AppModule module)
         => All.FirstOrDefault(m => m.Module == module)?.Label ?? module.ToString();
@@ -203,7 +212,14 @@ public static class ModuleNav
         if (path.StartsWith("ancillary", StringComparison.OrdinalIgnoreCase)) return AppModule.Ancillary;
         if (path.StartsWith("optometrists", StringComparison.OrdinalIgnoreCase)) return AppModule.Optometrists;
         if (path.StartsWith("ophthalmologists", StringComparison.OrdinalIgnoreCase)) return AppModule.Ophthalmologists;
-        if (path.StartsWith("stakeholders", StringComparison.OrdinalIgnoreCase)) return AppModule.Stakeholders;
+        if (path.StartsWith("service/", StringComparison.OrdinalIgnoreCase))
+        {
+            // An address without a form is closed to everyone but administrators, who are told it was not found.
+            var form = ServiceForms.FindSlug(path.Split('/', '?')[1]);
+            return form is null ? AppModule.Administration : Enum.Parse<AppModule>(form.Module);
+        }
+
+        if (path.StartsWith("stakeholders", StringComparison.OrdinalIgnoreCase) || path.StartsWith("him-report", StringComparison.OrdinalIgnoreCase)) return AppModule.Stakeholders;
         if (path.StartsWith("admin/care-programs", StringComparison.OrdinalIgnoreCase)) return AppModule.CarePrograms;
         if (path.StartsWith("admin/tenants", StringComparison.OrdinalIgnoreCase)) return AppModule.Tenants;
         if (path.StartsWith("secondary-outreach", StringComparison.OrdinalIgnoreCase)) return AppModule.SecondaryOutreach;

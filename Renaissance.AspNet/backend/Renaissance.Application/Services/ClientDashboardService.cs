@@ -63,6 +63,10 @@ public class ClientDashboardService : IClientDashboardService
                 .Where(o => o.PatientId == patientId && !o.Archived)
                 .OrderByDescending(o => o.CreatedDate)
                 .ToListAsync(cancellationToken),
+            ServiceRecords = await _db.ServiceRecords.AsNoTracking()
+                .Where(r => r.PatientId == patientId && !r.Archived)
+                .OrderByDescending(r => r.CreatedDate)
+                .ToListAsync(cancellationToken),
             HasPendingPharmacy = await _db.PharmacyPrescriptions.AsNoTracking()
                 .AnyAsync(p => p.PatientId == patientId && !p.Archived && p.Status == DispensationStatus.PENDING, cancellationToken)
         };
