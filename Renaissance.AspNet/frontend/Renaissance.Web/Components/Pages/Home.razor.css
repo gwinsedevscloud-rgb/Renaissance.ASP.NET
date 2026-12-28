@@ -226,7 +226,9 @@
 .home-flow-count.is-done { background: var(--ecews-green-soft); color: var(--ecews-green-dark); }
 
 /* ----- Concurrent outreach ----- */
-.home-flow + .home-outreach-panel-head { padding-top: 0.75rem; border-top: 1px solid #dfebe4; }
+.home-flow + .home-outreach-panel-head,
+.home-main-outreach + .home-outreach-panel-head { padding-top: 0.75rem; border-top: 1px solid #dfebe4; }
+.home-main-outreach + .home-outreach-panel-head { margin-top: 0.85rem; }
 
 .home-outreach-bar-row.is-draft .home-outreach-bar-icon,
 .home-outreach-bar-row.is-draft .home-outreach-bar-track { opacity: 0.55; }
@@ -270,7 +272,7 @@
   /* Steps run down the page instead of being squeezed across it. */
   .home-flow { flex-direction: column; gap: 0.5rem; }
   .home-flow a { flex-direction: row; gap: 0.7rem; }
-  .home-flow-count { margin-left: auto; white-space: nowrap; }
+  .home-flow .home-flow-count { margin-left: auto; white-space: nowrap; }
   .home-flow li:not(:last-child)::before { top: 2.4rem; left: calc(1.2rem - 1px); width: 2px; height: 0.5rem; }
   .home-flow li:not(:last-child)::after { display: none; }
 }

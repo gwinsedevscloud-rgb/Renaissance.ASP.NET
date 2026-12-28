@@ -91,28 +91,96 @@
                         }
                     </div>
 
-                    <ol class="home-flow" aria-label="Patient flow">
-                        @foreach (var step in FlowSteps)
-                        {
-                            var open = Auth.HasModule(step.Module);
-                            var waiting = open ? Referrals.GetPendingCount(step.Module) : 0;
+                    @* Where a programme is chosen, the chart below shows the service points instead. *@
+                    @if (Outreach.Chosen is null)
+                    {
+                        <ol class="home-flow" aria-label="Patient flow">
+                            @foreach (var step in FlowSteps)
+                            {
+                                var open = Auth.HasModule(step.Module);
+                                var waiting = open ? Referrals.GetPendingCount(step.Module) : 0;
 
-                            <li @key="step.Module" class="@(waiting > 0 ? "has-waiting" : null)">
-                                <a href="@(open ? step.Href : null)">
-                                    <span class="home-flow-icon" aria-hidden="true"><i class="bi @step.Icon"></i></span>
-                                    <span class="home-flow-label">@(step.Module == AppModule.Clients ? "Registration" : Outreach.ModuleLabel(step.Module))</span>
-                                    @if (step.Module == AppModule.Clients)
+                                <li @key="step.Module" class="@(waiting > 0 ? "has-waiting" : null)">
+                                    <a href="@(open ? step.Href : null)">
+                                        <span class="home-flow-icon" aria-hidden="true"><i class="bi @step.Icon"></i></span>
+                                        <span class="home-flow-label">@(step.Module == AppModule.Clients ? "Registration" : Outreach.ModuleLabel(step.Module))</span>
+                                        @if (step.Module == AppModule.Clients)
+                                        {
+                                            <span class="home-flow-count is-done" title="Patients registered">@main.RegisteredCount</span>
+                                        }
+                                        @if (waiting > 0)
+                                        {
+                                            <span class="home-flow-count @(Referrals.GetUrgentCount(step.Module) > 0 ? "is-urgent" : null)" title="Includes the longest wait">@WaitingText(step.Module)</span>
+                                        }
+                                    </a>
+                                </li>
+                            }
+                        </ol>
+                    }
+                }
+
+                @if (ServicePoints.Count > 0)
+                {
+                    var registered = MainProgram?.RegisteredCount ?? 0;
+
+                    <div class="home-outreach-panel-head">
+                        <div class="home-modules-heading">
+                            <span class="home-modules-eyebrow">Patients seen</span>
+                        </div>
+                    </div>
+
+                    <div class="home-outreach-chart-layout is-services">
+                        <div class="home-outreach-donut-block" role="img" aria-label="@($"{_seen.Total} of {registered} registered patients seen")">
+                            <div class="home-outreach-donut" style="@DonutStyle([.. ServicePoints.Where(m => m.Module != AppModule.Clients).Select(m => (ServiceColor(m.Module), SeenAt(m.Module)))])">
+                                <div class="home-outreach-donut-hole">
+                                    <strong>@_seen.Total</strong>
+                                    <span>of @registered seen</span>
+                                    @if (_seenProgram is not null && registered > _seen.Total)
                                     {
-                                        <span class="home-flow-count is-done" title="Patients registered">@main.RegisteredCount</span>
+                                        <small>@(registered - _seen.Total) not seen yet</small>
                                     }
-                                    @if (waiting > 0)
-                                    {
-                                        <span class="home-flow-count @(Referrals.GetUrgentCount(step.Module) > 0 ? "is-urgent" : null)" title="Includes the longest wait">@WaitingText(step.Module)</span>
-                                    }
-                                </a>
-                            </li>
-                        }
-                    </ol>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="home-outreach-bars" role="list">
+                            @for (var i = 0; i < ServicePoints.Count; i++)
+                            {
+                                var point = ServicePoints[i];
+                                var seen = SeenAt(point.Module);
+                                var share = Percent(seen, registered);
+                                var open = Auth.HasModule(point.Module);
+                                var waiting = open ? Referrals.GetPendingCount(point.Module) : 0;
+
+                                <div role="listitem" @key="point.Module">
+                                    <a class="home-outreach-bar-row text-decoration-none"
+                                       href="@(open ? point.Href : null)"
+                                       style="--home-stagger: @i; --bar-pct: @(share)%; --sec-accent: @ServiceColor(point.Module); --sec-soft: color-mix(in srgb, @ServiceColor(point.Module) 14%, #fff)"
+                                       title="@($"{seen} of {registered} registered patients")">
+                                        <span class="home-outreach-bar-icon" aria-hidden="true">
+                                            <i class="bi @point.Icon"></i>
+                                        </span>
+                                        <span class="home-outreach-bar-main">
+                                            <span class="home-outreach-bar-label">
+                                                <span class="home-outreach-bar-name">@Outreach.ModuleLabel(point.Module)</span>
+                                                @if (waiting > 0)
+                                                {
+                                                    <span class="home-flow-count @(Referrals.GetUrgentCount(point.Module) > 0 ? "is-urgent" : null)" title="Includes the longest wait">@WaitingText(point.Module)</span>
+                                                }
+                                            </span>
+                                            <span class="home-outreach-bar-track">
+                                                <span class="home-outreach-bar-fill"></span>
+                                            </span>
+                                        </span>
+                                        <span class="home-outreach-bar-stats">
+                                            <strong>@seen</strong>
+                                            <span>@share%</span>
+                                        </span>
+                                    </a>
+                                </div>
+                            }
+                        </div>
+                    </div>
                 }
 
                 @if (ShownSecondary.Count > 0)
@@ -174,57 +242,6 @@
                                             {
                                                 <span class="home-outreach-draft">Not started</span>
                                             }
-                                        </span>
-                                    </a>
-                                </div>
-                            }
-                        </div>
-                    </div>
-                }
-                else if (ServicePoints.Count > 0)
-                {
-                    <div class="home-outreach-panel-head">
-                        <div class="home-modules-heading">
-                            <span class="home-modules-eyebrow">Patients seen</span>
-                        </div>
-                    </div>
-
-                    <div class="home-outreach-chart-layout is-services">
-                        <div class="home-outreach-donut-block" role="img" aria-label="@_seen.Total patients seen">
-                            <div class="home-outreach-donut" style="@DonutStyle([.. ServicePoints.Select(m => (ServiceColor(m.Module), SeenAt(m.Module)))])">
-                                <div class="home-outreach-donut-hole">
-                                    <strong>@_seen.Total</strong>
-                                    <span>seen</span>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="home-outreach-bars" role="list">
-                            @for (var i = 0; i < ServicePoints.Count; i++)
-                            {
-                                var point = ServicePoints[i];
-                                var seen = SeenAt(point.Module);
-                                var share = Percent(seen, MainProgram?.RegisteredCount ?? 0);
-
-                                <div role="listitem" @key="point.Module">
-                                    <a class="home-outreach-bar-row text-decoration-none"
-                                       href="@(Auth.HasModule(point.Module) ? point.Href : null)"
-                                       style="--home-stagger: @i; --bar-pct: @(share)%; --sec-accent: @ServiceColor(point.Module); --sec-soft: color-mix(in srgb, @ServiceColor(point.Module) 14%, #fff)"
-                                       title="@($"{seen} of {MainProgram?.RegisteredCount ?? 0} registered patients")">
-                                        <span class="home-outreach-bar-icon" aria-hidden="true">
-                                            <i class="bi @point.Icon"></i>
-                                        </span>
-                                        <span class="home-outreach-bar-main">
-                                            <span class="home-outreach-bar-label">
-                                                <span class="home-outreach-bar-name">@Outreach.ModuleLabel(point.Module)</span>
-                                            </span>
-                                            <span class="home-outreach-bar-track">
-                                                <span class="home-outreach-bar-fill"></span>
-                                            </span>
-                                        </span>
-                                        <span class="home-outreach-bar-stats">
-                                            <strong>@seen</strong>
-                                            <span>@share%</span>
                                         </span>
                                     </a>
                                 </div>
@@ -313,11 +330,11 @@
             .Select(module => ModuleNav.All.FirstOrDefault(m => m.Module == module))
             .OfType<ModuleNavItem>();
 
-    /// <summary>The chosen programme's service points, charted when it has no side activities to show.</summary>
-    private List<ModuleNavItem> ServicePoints
-        => Outreach.Chosen is null ? [] : FlowSteps.Where(s => s.Module != AppModule.Clients).ToList();
+    /// <summary>Registration and the service points of the chosen programme.</summary>
+    private List<ModuleNavItem> ServicePoints => Outreach.Chosen is null ? [] : FlowSteps.ToList();
 
-    private int SeenAt(AppModule module) => _seen.Services.GetValueOrDefault(module);
+    private int SeenAt(AppModule module)
+        => module == AppModule.Clients ? MainProgram?.RegisteredCount ?? 0 : _seen.Services.GetValueOrDefault(module);
 
     protected override async Task OnInitializedAsync()
     {
@@ -368,15 +385,16 @@
         {
             _accessibleSecondary = await Api.GetAccessibleSecondaryProgramsAsync();
             Outreach.Apply(await Api.GetOutreachStatusAsync());
-            if (Outreach.Chosen?.Program.Id is { } chosen && ShownSecondary.Count == 0)
+            if (Outreach.Chosen?.Program.Id is { } chosen)
             {
                 if (chosen != _seenProgram)
                 {
                     _seen = new();
+                    _seenProgram = null;
                 }
 
-                _seenProgram = chosen;
                 _seen = await Api.GetPeopleSeenAsync(chosen);
+                _seenProgram = chosen;
             }
         }
         catch
@@ -476,6 +494,7 @@
 
     private static string ServiceColor(AppModule module) => module switch
     {
+        AppModule.Clients => "#475569",
         AppModule.Triage => "#d9583b",
         AppModule.Laboratory => "#0369a1",
         AppModule.Consultations => "var(--ecews-green)",
