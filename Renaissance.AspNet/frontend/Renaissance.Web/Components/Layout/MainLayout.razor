@@ -481,8 +481,15 @@
 
         var clinical = ModuleNav.Clinical.Where(m => Auth.HasModule(m.Module));
         _clinical = Outreach.FilterModules(clinical).ToList();
+        var registering = false;
+        if (Outreach.Chosen is not null && Auth.HasModule(AppModule.Clients))
+        {
+            _clinical.Insert(0, Registration);
+            registering = path.StartsWith("patients/register-outreach", StringComparison.OrdinalIgnoreCase);
+        }
+
         _homeActive = string.IsNullOrEmpty(path);
-        _clientsActive = path.StartsWith("patients", StringComparison.OrdinalIgnoreCase)
+        _clientsActive = !registering && path.StartsWith("patients", StringComparison.OrdinalIgnoreCase)
             || path.StartsWith("patient-dashboard", StringComparison.OrdinalIgnoreCase)
             || path.StartsWith("client-dashboard", StringComparison.OrdinalIgnoreCase);
         _clinicalActive = _clinical.Any(m => path.StartsWith(m.Href.TrimStart('/'), StringComparison.OrdinalIgnoreCase));
@@ -504,6 +511,9 @@
             _adminOpen = true;
         }
     }
+
+    /// <summary>The first service point of HIM and VF+. "Patients" in the menu stays the full list.</summary>
+    private static readonly ModuleNavItem Registration = new(AppModule.Clients, "Registration", "/patients/register-outreach", "bi-person-plus", "Register a new patient");
 
     // Running the organization and reading reports do not belong to one programme.
     private static bool NeedsProgramme(string path)

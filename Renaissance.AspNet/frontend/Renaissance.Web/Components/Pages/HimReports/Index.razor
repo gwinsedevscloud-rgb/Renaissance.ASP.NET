@@ -104,37 +104,10 @@
             <section class="@Panel("people")">
                 <h2 class="him-heading">People registered</h2>
                 <div class="him-grid">
-                    <div class="him-card him-grow">
-                        <h3 class="him-card-title">Registrations per day</h3>
-                        @if (r.RegistrationsByDay.Count == 0)
-                        {
-                            <p class="him-none">Nobody was registered in this period.</p>
-                        }
-                        else
-                        {
-                            var days = r.RegistrationsByDay.TakeLast(MaxDays).ToList();
-                            var most = days.Max(d => d.Count);
-                            @if (r.RegistrationsByDay.Count > MaxDays)
-                            {
-                                <p class="him-note">The last @MaxDays days that had registrations</p>
-                            }
-                            <div class="him-days">
-                                @for (var i = 0; i < days.Count; i++)
-                                {
-                                    var day = days[i];
-                                    <div class="him-day" title="@day.Date.ToString("d MMM yyyy"): @day.Count" @key="day.Date">
-                                        <span class="him-day-track">
-                                            <span class="him-day-bar" style="height: @(Math.Max(3, 100 * day.Count / most))%; animation-delay: @(i * 40)ms"><b>@day.Count</b></span>
-                                        </span>
-                                        <span class="him-day-label">@day.Date.ToString("d MMM")</span>
-                                    </div>
-                                }
-                            </div>
-                        }
-                    </div>
+                    <ReportDays Days="r.RegistrationsByDay" />
                     @if (r.Registration.FirstOrDefault(b => b.Title == "Gender") is { } gender)
                     {
-                        @Ring(gender)
+                        <ReportRing Data="gender" />
                     }
                 </div>
                 <div class="him-grid is-pairs">
@@ -250,8 +223,6 @@
 </div>
 
 @code {
-    private const int MaxDays = 14;
-
     private static readonly (string Key, string Label, string Icon)[] Sections =
     [
         ("people", "People", "bi-people"),
@@ -291,8 +262,15 @@
         }
     }
 
+    /// <summary>The outreach to open on, for example from the summary on Home.</summary>
+    [SupplyParameterFromQuery(Name = "outreach")]
+    public Guid? OpenOn { get; set; }
+
     protected override Task OnInitializedAsync()
-        => Outreach.ChoosesProgramme ? LoadAsync() : Task.CompletedTask;
+    {
+        _outreachId = OpenOn;
+        return Outreach.ChoosesProgramme ? LoadAsync() : Task.CompletedTask;
+    }
 
     private Task SetDatesAsync(DateTime? day)
     {
@@ -399,45 +377,7 @@
         }
     </div>;
 
-    private static RenderFragment Ring(ReportBreakdown data) => @<div class="him-card him-ring-card">
-        <h3 class="him-card-title">@data.Title</h3>
-        @if (data.People == 0)
-        {
-            <p class="him-none">Nobody was registered in this period.</p>
-        }
-        else
-        {
-            var start = 0d;
-            <div class="him-ring-body">
-                <div class="him-ring">
-                    <svg viewBox="0 0 42 42" aria-hidden="true">
-                        @foreach (var row in data.Rows)
-                        {
-                            <circle class="@RingClass(row.Label)" cx="21" cy="21" r="16" pathLength="100"
-                                    stroke-dasharray="@Number(row.Percent) 100" stroke-dashoffset="@Number(-start)" />
-                            start += row.Percent;
-                        }
-                    </svg>
-                    <span><strong>@data.People.ToString("N0")</strong>registered</span>
-                </div>
-                <ul class="him-legend">
-                    @foreach (var row in data.Rows)
-                    {
-                        <li><i class="@RingClass(row.Label)"></i><span>@row.Label</span><strong>@row.Count.ToString("N0")</strong><small>@row.Percent.ToString("0.#")%</small></li>
-                    }
-                </ul>
-            </div>
-        }
-    </div>;
-
-    private static string RingClass(string label) => label.ToLowerInvariant() switch
-    {
-        "female" => "is-female",
-        "male" => "is-male",
-        _ => "is-other"
-    };
-
-    private static string Number(double value) => value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+    internal static string Number(double value) => value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
 
     private static RenderFragment AgeTable(string title, List<ReportAgeRow> rows, string first, string second, string? total) => @<div class="him-card">
         <h3 class="him-card-title">@title</h3>

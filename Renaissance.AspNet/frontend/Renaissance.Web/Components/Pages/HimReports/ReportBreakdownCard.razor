@@ -44,7 +44,7 @@
     internal static string Width(double percent)
         => Math.Clamp(percent, percent > 0 ? 2 : 0, 100).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
 
-    private static string Level(string label) => label switch
+    internal static string Level(string label) => label switch
     {
         "Normal" => "is-normal",
         "Low" or "Underweight" => "is-low",

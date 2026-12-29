@@ -1,0 +1,41 @@
+<div class="him-card him-ring-card">
+    <h3 class="him-card-title">@Data.Title</h3>
+    @if (Data.People == 0)
+    {
+        <p class="him-none">Nobody was registered in this period.</p>
+    }
+    else
+    {
+        var start = 0d;
+        <div class="him-ring-body">
+            <div class="him-ring">
+                <svg viewBox="0 0 42 42" aria-hidden="true">
+                    @foreach (var row in Data.Rows)
+                    {
+                        <circle class="@RingClass(row.Label)" cx="21" cy="21" r="16" pathLength="100"
+                                stroke-dasharray="@Index.Number(row.Percent) 100" stroke-dashoffset="@Index.Number(-start)" />
+                        start += row.Percent;
+                    }
+                </svg>
+                <span><strong>@Data.People.ToString("N0")</strong>registered</span>
+            </div>
+            <ul class="him-legend">
+                @foreach (var row in Data.Rows)
+                {
+                    <li><i class="@RingClass(row.Label)"></i><span>@row.Label</span><strong>@row.Count.ToString("N0")</strong><small>@row.Percent.ToString("0.#")%</small></li>
+                }
+            </ul>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ReportBreakdown Data { get; set; } = null!;
+
+    private static string RingClass(string label) => label.ToLowerInvariant() switch
+    {
+        "female" => "is-female",
+        "male" => "is-male",
+        _ => "is-other"
+    };
+}

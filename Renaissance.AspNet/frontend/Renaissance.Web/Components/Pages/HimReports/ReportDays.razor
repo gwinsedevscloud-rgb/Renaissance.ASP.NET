@@ -1,0 +1,34 @@
+<div class="him-card him-grow">
+    <h3 class="him-card-title">Registrations per day</h3>
+    @if (Days.Count == 0)
+    {
+        <p class="him-none">Nobody was registered in this period.</p>
+    }
+    else
+    {
+        var shown = Days.TakeLast(Max).ToList();
+        var most = shown.Max(d => d.Count);
+        @if (Days.Count > Max)
+        {
+            <p class="him-note">The last @Max days that had registrations</p>
+        }
+        <div class="him-days">
+            @for (var i = 0; i < shown.Count; i++)
+            {
+                var day = shown[i];
+                <div class="him-day" title="@day.Date.ToString("d MMM yyyy"): @day.Count" @key="day.Date">
+                    <span class="him-day-track">
+                        <span class="him-day-bar" style="height: @(Math.Max(3, 100 * day.Count / most))%; animation-delay: @(i * 40)ms"><b>@day.Count</b></span>
+                    </span>
+                    <span class="him-day-label">@day.Date.ToString("d MMM")</span>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public List<DailyCountDto> Days { get; set; } = null!;
+
+    [Parameter] public int Max { get; set; } = 14;
+}

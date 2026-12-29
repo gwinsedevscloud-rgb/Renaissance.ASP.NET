@@ -253,8 +253,15 @@
         </div>
     }
 
+    @* The report covers HIM only, so it is left out while working on VF+. *@
+    @if (Outreach.ChoosesProgramme && Auth.HasModule(AppModule.Stakeholders) && MainProgram?.ProgramType is null or CareProgramType.Primary)
+    {
+        <Renaissance.Web.Components.Pages.HimReports.HomeSummary ProgramId="MainProgram?.Id" ProgramName="@MainProgram?.Name" />
+    }
+
     @{
-        var allModules = ModuleNav.All
+        // MedReach opens its service points from the menu and the chart above.
+        var allModules = Outreach.ChoosesProgramme ? [] : ModuleNav.All
             .Where(m => Auth.HasModule(m.Module) && m.Module != AppModule.ClientDashboard);
         var modules = Outreach.FilterModules(allModules).ToList();
     }

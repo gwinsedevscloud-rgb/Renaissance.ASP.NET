@@ -1,0 +1,150 @@
+@inject RenaissanceApiClient Api
+@inject ReferralRealtimeService Referrals
+@implements IDisposable
+
+@* The Health-in-Motion report in brief, for Home. The figures are the full report's own. *@
+<section class="him-report him-brief" aria-labelledby="himBriefTitle">
+    <header class="him-brief-head">
+        <div>
+            <h2 id="himBriefTitle" class="home-modules-eyebrow">HIM report</h2>
+            <p>@(ProgramName ?? "All HIM outreaches") · All time</p>
+        </div>
+        <a class="btn btn-outline-primary him-brief-more" href="@FullReport">View full report <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+    </header>
+
+    @if (_report is { } r)
+    {
+        <div class="him-summary">
+            <div class="him-hero">
+                <span class="him-hero-label">People reached</span>
+                <strong>@r.PeopleReached.ToString("N0")</strong>
+                <span class="him-hero-sub">Registered or attended to</span>
+                <i class="bi bi-heart-pulse" aria-hidden="true"></i>
+            </div>
+            <dl class="him-stats">
+                @Stat("bi-clipboard2-check", r.Attended, "Received a service")
+                @Stat("bi-journal-text", r.ServiceRecords, "Service records")
+                @Stat("bi-capsule", r.Pharmacy.Given, "Medicines given")
+                @Stat("bi-arrow-left-right", r.Referred, "Referred")
+            </dl>
+        </div>
+
+        <div class="him-brief-grid">
+            <ReportDays Days="r.RegistrationsByDay" Max="7" />
+            @if (r.Registration.FirstOrDefault(b => b.Title == "Gender") is { } gender)
+            {
+                <ReportRing Data="gender" />
+            }
+            <div class="him-card">
+                <h3 class="him-card-title">Health results</h3>
+                @if (r.Indicators.Where(b => b.People > 0).Take(3).ToList() is { Count: > 0 } results)
+                {
+                    <ul class="him-brief-results">
+                        @foreach (var result in results)
+                        {
+                            <li @key="result.Title">
+                                <span>@result.Title</span>
+                                <strong>@Finding(result)</strong>
+                                <span class="him-stack" aria-hidden="true">
+                                    @foreach (var row in result.Rows.Where(x => x.Count > 0))
+                                    {
+                                        <span class="@ReportBreakdownCard.Level(row.Label)" style="flex-grow: @row.Count" title="@row.Label: @row.Count"></span>
+                                    }
+                                </span>
+                            </li>
+                        }
+                    </ul>
+                }
+                else
+                {
+                    <p class="him-none">No results recorded yet.</p>
+                }
+            </div>
+        </div>
+    }
+    else if (_failed)
+    {
+        <p class="him-none">The summary could not be loaded. It will try again shortly.</p>
+    }
+    else
+    {
+        <LoadingState />
+    }
+</section>
+
+@code {
+    // Reading the whole report is heavier than the counts above it, so it follows them at a slower pace.
+    private static readonly TimeSpan RefreshAfter = TimeSpan.FromMinutes(1);
+
+    private HimReport? _report;
+    private Guid? _shown;
+    private DateTime _loadedAt;
+    private bool _loading;
+    private bool _failed;
+
+    /// <summary>The HIM outreach in use, or null for all of them.</summary>
+    [Parameter] public Guid? ProgramId { get; set; }
+
+    [Parameter] public string? ProgramName { get; set; }
+
+    private string FullReport => ProgramId is { } id ? $"/him-report?outreach={id}" : "/him-report";
+
+    protected override void OnInitialized() => Referrals.ModuleCountsChanged += OnCountsChanged;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedAt == default || _shown != ProgramId)
+        {
+            _report = null;
+            await LoadAsync();
+        }
+    }
+
+    private void OnCountsChanged() => _ = InvokeAsync(async () =>
+    {
+        if (!_loading && DateTime.UtcNow - _loadedAt > RefreshAfter)
+        {
+            await LoadAsync();
+            StateHasChanged();
+        }
+    });
+
+    private async Task LoadAsync()
+    {
+        var wanted = ProgramId;
+        _shown = wanted;
+        _loading = true;
+        _loadedAt = DateTime.UtcNow;
+        try
+        {
+            var report = await Api.GetHimReportAsync(wanted, null, null);
+            if (wanted == _shown)
+            {
+                _report = report;
+                _failed = false;
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException)
+        {
+            // Figures already on screen stay there until the next try.
+            _failed = true;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private static string Finding(ReportBreakdown result)
+    {
+        var outside = result.Rows.Where(r => r.Label != "Normal").Sum(r => r.Count);
+        return outside == 0 ? "All normal" : $"{outside:N0} of {result.People:N0} not normal";
+    }
+
+    private static RenderFragment Stat(string icon, int value, string label) => @<div>
+        <dt><i class="bi @icon" aria-hidden="true"></i>@label</dt>
+        <dd>@value.ToString("N0")</dd>
+    </div>;
+
+    public void Dispose() => Referrals.ModuleCountsChanged -= OnCountsChanged;
+}

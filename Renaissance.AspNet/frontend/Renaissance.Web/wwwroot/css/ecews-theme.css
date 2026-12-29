@@ -1279,6 +1279,29 @@ button.home-welcome-stat.is-open {
 .him-lines dt { font-weight: 500; }
 .him-lines dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
 
+/* The report in brief, on Home */
+.him-brief { margin-top: 1.5rem; }
+.him-brief-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.9rem; }
+.him-brief-head h2 { margin: 0 0 0.15rem; }
+.him-brief-head p { margin: 0; font-size: var(--fs-sm); color: var(--ren-text-muted); }
+.him-brief-more { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; }
+.him-brief-more .bi { transition: transform 0.2s ease; }
+.him-brief-more:hover .bi { transform: translateX(4px); }
+.him-brief .him-summary { margin-bottom: 1rem; }
+.him-brief .him-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.him-brief-grid { display: flex; flex-wrap: wrap; gap: 1rem; }
+.him-brief-grid > .him-card { flex: 1 1 19rem; }
+.him-brief .him-day-track { height: 7.5rem; }
+.him-brief .him-ring { width: 7.5rem; }
+.him-brief .him-ring > span strong { font-size: 1.35rem; }
+.him-brief .him-ring-body { gap: 1rem; }
+.him-brief .him-ring-body .him-legend { flex-basis: 9rem; }
+.him-brief .him-legend li { gap: 0.45rem; }
+.him-brief-results { display: grid; gap: 0.9rem; margin: 0; padding: 0; list-style: none; }
+.him-brief-results li { display: grid; grid-template-columns: 1fr auto; gap: 0.35rem 0.75rem; font-size: var(--fs-sm); }
+.him-brief-results strong { font-size: var(--fs-xs); font-weight: 600; color: var(--ren-text-muted); align-self: center; }
+.him-brief-results .him-stack { grid-column: 1 / -1; height: 0.6rem; margin: 0; }
+
 @keyframes him-rise { from { opacity: 0; transform: translateY(12px); } }
 @keyframes him-grow-up { from { transform: scaleY(0); } }
 @keyframes him-grow-right { from { transform: scaleX(0); } }
@@ -1292,14 +1315,14 @@ button.home-welcome-stat.is-open {
 
 @media (max-width: 991.98px) {
   .him-summary { grid-template-columns: 1fr; }
-  .him-stats { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 1.1rem 0; }
+  .him-stats, .him-brief .him-stats { grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 1.1rem 0; }
   .him-stats > div + div { border-left: 0; }
 }
 
 @media (max-width: 575.98px) {
   .him-filters > div { flex: 1 1 100%; }
   .him-filters > div:nth-child(2), .him-filters > div:nth-child(3) { flex: 1 1 40%; }
-  .him-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .him-stats, .him-brief .him-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .him-card { padding: 1.1rem; }
   .him-grid.is-pairs > * { flex-basis: 100%; }
   .him-tabs { flex-wrap: wrap; gap: 0.4rem; border-bottom: 0; }

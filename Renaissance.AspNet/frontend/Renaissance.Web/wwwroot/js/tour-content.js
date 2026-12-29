@@ -22,6 +22,7 @@
         nav('/', 'Home', 'Your starting page: shortcuts and the queue of referrals waiting for you.'),
         nav('/patients', 'Patients', 'Register new patients, search for existing ones and open a patient dashboard.'),
         menu('.ren-side-toggle[title="Modules"]', 'Modules', 'The clinical stations. Open the group to choose yours.'),
+        nav('/patients/register-outreach', 'Registration', 'Add a new patient. This is where every visit starts.', 'Modules'),
         nav('/triage', 'Triage', 'Record vital signs and risk flags when a patient arrives.', 'Modules'),
         nav('/consultations', 'Consultations', 'Record diagnosis, treatment and referrals.', 'Modules'),
         nav('/pharmacy', 'Pharmacy', 'Prescribe and dispense medicines.', 'Modules'),
@@ -80,7 +81,7 @@
         { match: /^$/, steps: appTour },
         {
             match: /^patients$/, steps: [
-                step('a[href="/patients/register-outreach"], a[href="/patients/create"]', 'Register a patient',
+                step('.ren-main a[href="/patients/register-outreach"], .ren-main a[href="/patients/create"]', 'Register a patient',
                     'Start here for someone new. Search first so you do not create the same person twice.'),
                 step('.clients-search', 'Search', 'Search by card or patient ID, phone, name or outreach program.'),
                 step('a[href^="/patient-dashboard/"]', 'Patient dashboard', 'Opens everything recorded for this patient.'),
