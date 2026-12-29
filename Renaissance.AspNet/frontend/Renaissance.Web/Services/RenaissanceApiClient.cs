@@ -986,11 +986,11 @@ public class RenaissanceApiClient
     public Task<ProgrammeSetup> GetProgrammeSetupAsync(Guid programId, CancellationToken ct = default)
         => GetRequiredAsync<ProgrammeSetup>($"api/care-programs/{programId}/setup", ct);
 
-    public Task<ProgrammeSetup> SaveServicePointsAsync(Guid programId, IEnumerable<AppModule> points, CancellationToken ct = default)
-        => SaveSetupAsync(HttpMethod.Put, programId, "service-points", new { ServicePoints = points.ToList() }, ct);
+    public Task<ProgrammeSetup> SaveServicePointsAsync(Guid programId, IEnumerable<AppModule> points, bool draft = false, CancellationToken ct = default)
+        => SaveSetupAsync(HttpMethod.Put, programId, $"service-points{Draft(draft)}", new { ServicePoints = points.ToList() }, ct);
 
-    public Task<ProgrammeSetup> SaveSetupItemsAsync(Guid programId, List<SetupItem> items, bool lab, CancellationToken ct = default)
-        => SaveSetupAsync(HttpMethod.Put, programId, lab ? "lab-tests" : "items", items, ct);
+    public Task<ProgrammeSetup> SaveSetupItemsAsync(Guid programId, List<SetupItem> items, bool lab, bool draft = false, CancellationToken ct = default)
+        => SaveSetupAsync(HttpMethod.Put, programId, (lab ? "lab-tests" : "items") + Draft(draft), items, ct);
 
     public Task<ProgrammeSetup> FinishSetupAsync(Guid programId, bool start, CancellationToken ct = default)
         => SaveSetupAsync(HttpMethod.Post, programId, "finish", new { Start = start }, ct);
@@ -1000,6 +1000,9 @@ public class RenaissanceApiClient
         using var response = await _http.PutAsync($"api/care-programs/{programId}/setup/step/{step}", null, ct);
         await EnsureSuccessWithMessageAsync(response, ct);
     }
+
+    /// <summary>A draft keeps an unfinished step as it is.</summary>
+    private static string? Draft(bool draft) => draft ? "?draft=true" : null;
 
     private async Task<ProgrammeSetup> SaveSetupAsync(HttpMethod method, Guid programId, string part, object body, CancellationToken ct)
     {

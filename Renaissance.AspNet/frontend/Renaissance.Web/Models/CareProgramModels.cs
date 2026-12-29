@@ -67,6 +67,8 @@ public class CareProgramStaffMemberDto
 public class SaveCareProgramRequest
 {
     public bool Guided { get; set; }
+    /// <summary>Saved unfinished in the guided setup, to continue later. The location may still be missing.</summary>
+    public bool Draft { get; set; }
     public string Name { get; set; } = string.Empty;
     public CareProgramType ProgramType { get; set; } = CareProgramType.Primary;
     public AppModule? LinkedClinicalModule { get; set; }

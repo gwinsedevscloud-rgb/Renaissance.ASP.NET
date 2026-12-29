@@ -71,7 +71,11 @@ public partial class CareProgramService : ICareProgramService
     {
         ValidateRequest(request);
         EnsureTypeAllowed(request.ProgramType);
-        EnsureLocation(request.ProgramType, request.TargetCommunity);
+        if (!(request.Draft && request.Guided))
+        {
+            EnsureLocation(request.ProgramType, request.TargetCommunity);
+        }
+
         await EnsureCodeFreeAsync(request.ProgramType, request.OutreachCode, null, cancellationToken);
 
         var program = new CareProgram
@@ -115,7 +119,6 @@ public partial class CareProgramService : ICareProgramService
     {
         ValidateRequest(request);
         EnsureTypeAllowed(request.ProgramType);
-        EnsureLocation(request.ProgramType, request.TargetCommunity);
         await EnsureCodeFreeAsync(request.ProgramType, request.OutreachCode, id, cancellationToken);
 
         var program = await TenantPrograms().FirstOrDefaultAsync(p => p.Id == id, cancellationToken);
@@ -127,6 +130,11 @@ public partial class CareProgramService : ICareProgramService
         if (program.Status == CareProgramStatus.Active)
         {
             throw new InvalidOperationException("End the active program before editing its configuration.");
+        }
+
+        if (!request.Draft || program.SetupStep == 0)
+        {
+            EnsureLocation(request.ProgramType, request.TargetCommunity);
         }
 
         if (program.StartDate.Date != request.StartDate.Date || program.EndDate.Date != request.EndDate.Date)
@@ -207,6 +215,11 @@ public partial class CareProgramService : ICareProgramService
         if (!await _outreach.IsOutreachModuleEnabledAsync(cancellationToken))
         {
             throw new InvalidOperationException("Outreach module is disabled by Super Admin.");
+        }
+
+        if (program.SetupStep is > 0 and < CareProgram.SetupComplete)
+        {
+            throw new InvalidOperationException("Finish setting up this outreach before you start it.");
         }
 
         if (program.EndDate.Date < DateTime.UtcNow.Date)

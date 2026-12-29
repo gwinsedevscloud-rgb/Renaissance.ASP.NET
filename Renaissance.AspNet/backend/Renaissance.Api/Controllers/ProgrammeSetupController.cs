@@ -19,16 +19,16 @@ public class ProgrammeSetupController(IProgrammeSetupService setup) : Controller
         => RunAsync(() => setup.GetAsync(programId, cancellationToken));
 
     [HttpPut("service-points")]
-    public Task<ActionResult<ProgrammeSetupDto>> SavePoints(Guid programId, [FromBody] SaveServicePointsRequest request, CancellationToken cancellationToken)
-        => RunAsync(() => setup.SaveServicePointsAsync(programId, request.ServicePoints, Actor, cancellationToken));
+    public Task<ActionResult<ProgrammeSetupDto>> SavePoints(Guid programId, [FromBody] SaveServicePointsRequest request, [FromQuery] bool draft, CancellationToken cancellationToken)
+        => RunAsync(() => setup.SaveServicePointsAsync(programId, request.ServicePoints, draft, Actor, cancellationToken));
 
     [HttpPut("items")]
-    public Task<ActionResult<ProgrammeSetupDto>> SaveItems(Guid programId, [FromBody] List<SetupItemDto> items, CancellationToken cancellationToken)
-        => RunAsync(() => setup.SaveItemsAsync(programId, items, Actor, cancellationToken));
+    public Task<ActionResult<ProgrammeSetupDto>> SaveItems(Guid programId, [FromBody] List<SetupItemDto> items, [FromQuery] bool draft, CancellationToken cancellationToken)
+        => RunAsync(() => setup.SaveItemsAsync(programId, items, draft, Actor, cancellationToken));
 
     [HttpPut("lab-tests")]
-    public Task<ActionResult<ProgrammeSetupDto>> SaveLabTests(Guid programId, [FromBody] List<SetupItemDto> tests, CancellationToken cancellationToken)
-        => RunAsync(() => setup.SaveLabTestsAsync(programId, tests, Actor, cancellationToken));
+    public Task<ActionResult<ProgrammeSetupDto>> SaveLabTests(Guid programId, [FromBody] List<SetupItemDto> tests, [FromQuery] bool draft, CancellationToken cancellationToken)
+        => RunAsync(() => setup.SaveLabTestsAsync(programId, tests, draft, Actor, cancellationToken));
 
     [HttpPut("step/{step:int}")]
     public Task<ActionResult<bool>> Reach(Guid programId, int step, CancellationToken cancellationToken)

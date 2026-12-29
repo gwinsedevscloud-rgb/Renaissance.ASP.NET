@@ -5,6 +5,7 @@
 @inject AuthStateService Auth
 @inject NavigationManager Nav
 @inject OutreachStateService Outreach
+@inject NotificationService Notifications
 
 <PageTitle>Set up an outreach - MedReach</PageTitle>
 
@@ -16,7 +17,7 @@
 
 <div class="setup-page">
     <header class="setup-head">
-        <a href="/admin/care-programs" class="setup-exit"><i class="bi bi-arrow-left" aria-hidden="true"></i> Care programs</a>
+        <button type="button" class="setup-exit" disabled="@_busy" @onclick="ExitAsync"><i class="bi bi-arrow-left" aria-hidden="true"></i> Care programs</button>
         <span class="setup-badge"><i class="bi @ProgrammeNames.Icon(_form.ProgramType)" aria-hidden="true"></i> @ProgrammeNames.Full(_form.ProgramType)</span>
     </header>
 
@@ -81,6 +82,12 @@
             <span class="setup-foot-gap"></span>
             @if (_step != Step.Preview)
             {
+                @if (IsDraft)
+                {
+                    <button type="button" class="btn btn-outline-primary" disabled="@_busy" @onclick="SaveDraftAsync">
+                        <i class="bi bi-bookmark" aria-hidden="true"></i> Save as draft
+                    </button>
+                }
                 <button type="button" class="btn btn-primary" disabled="@_busy" @onclick="NextAsync">
                     @if (_busy) { <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> }
                     Save and continue <i class="bi bi-arrow-right" aria-hidden="true"></i>
@@ -102,6 +109,21 @@
     }
 </div>
 
+@if (_copyFirst)
+{
+    <div class="cp-overlay">
+        <div class="cp-welcome setup-copy-first" role="dialog" aria-modal="true" aria-labelledby="copy-first-title">
+            <h2 id="copy-first-title">Copy the new passwords first</h2>
+            <p>@(_step == Step.Preview ? "They" : "Your draft is saved. The new passwords") are not shown again after you leave. You can set another one later under Users.</p>
+            <SetupLogins Program="_data!.Program" Passwords="_passwords" />
+            <div class="day-share-actions">
+                <button type="button" class="btn btn-outline-secondary" @onclick="() => _copyFirst = false">Stay here</button>
+                <button type="button" class="btn btn-primary" @onclick="Leave">I have them, leave</button>
+            </div>
+        </div>
+    </div>
+}
+
 @code {
     public enum Step { Program = 1, Points, Staff, Drugs, Lab, Preview, Done }
 
@@ -113,6 +135,7 @@
     private bool _busy;
     private bool _focus;
     private string? _error;
+    private bool _copyFirst;
     private ProgrammeSetup? _data;
     private SaveCareProgramRequest _form = new();
     private HashSet<AppModule> _points = [];
@@ -142,7 +165,9 @@
 
     private int Reached => _data?.Program.SetupStep ?? 0;
 
-    private bool IsDone(Step step) => step < Step.Preview && (int)step <= Reached;
+    private bool IsDone(Step step) => step < Step.Preview && (int)step <= Reached
+        // A draft can be saved before the location is known.
+        && (step != Step.Program || !string.IsNullOrWhiteSpace(_data!.Program.TargetCommunity));
 
     // Any step that was saved can be opened again, and the one after it.
     private bool CanOpen(Step step) => step == Step.Program || (_data is not null && (!IsDraft || Shown.TakeWhile(s => s != step).All(IsDone)));
@@ -285,7 +310,7 @@
 
     private Task BackAsync() => GoAsync(Shown[Math.Max(0, Shown.IndexOf(_step) - 1)]);
 
-    /// <summary>Leaves the step without saving. What was typed but not saved is put back as it was.</summary>
+    /// <summary>Opens another step. Going forward needs this one finished; going back keeps it as it is.</summary>
     private async Task GoAsync(Step step)
     {
         if (step == _step)
@@ -295,10 +320,13 @@
 
         await RunAsync(async () =>
         {
-            // Moving forward keeps the work; moving back should not be blocked by a half-filled form.
             if (step > _step && _step != Step.Preview)
             {
                 await SaveAsync();
+            }
+            else if (IsDraft)
+            {
+                await KeepAsync();
             }
             else
             {
@@ -320,11 +348,84 @@
         }
     });
 
+    /// <summary>Keeps this step however far it is, then goes back to the list to continue another time.</summary>
+    private Task SaveDraftAsync() => RunAsync(async () =>
+    {
+        await KeepAsync();
+        LeaveOrAsk();
+    });
+
+    // The first page of a new outreach is only kept when asked for, so looking around leaves nothing behind.
+    private Task ExitAsync()
+    {
+        if (_loading || _data is null || !IsDraft || _step == Step.Program)
+        {
+            LeaveOrAsk();
+            return Task.CompletedTask;
+        }
+
+        return SaveDraftAsync();
+    }
+
+    private void LeaveOrAsk()
+    {
+        if (_passwords.Count > 0)
+        {
+            _copyFirst = true;
+            return;
+        }
+
+        Leave();
+    }
+
+    private void Leave()
+    {
+        if (_data is null)
+        {
+            Nav.NavigateTo("/admin/care-programs");
+            return;
+        }
+
+        if (IsDraft)
+        {
+            Notifications.ShowSuccess($"{_data.Program.Name} is saved as a draft. Choose Continue setup when you are ready.");
+        }
+
+        Nav.NavigateTo($"/admin/care-programs?program={_data.Program.Id}");
+    }
+
+    private async Task KeepAsync()
+    {
+        switch (_step)
+        {
+            case Step.Program:
+                _form.Draft = true;
+                var program = _data is null
+                    ? await Api.CreateCareProgramAsync(_form)
+                    : await Api.UpdateCareProgramAsync(_data.Program.Id, _form);
+                Use(await Api.GetProgrammeSetupAsync(program.Id));
+                break;
+            case Step.Points when _points.Any(p => p != AppModule.Clients):
+                Use(await Api.SaveServicePointsAsync(Id!.Value, _points, draft: true));
+                break;
+            case Step.Drugs:
+                Use(await Api.SaveSetupItemsAsync(Id!.Value, _items, lab: false, draft: true));
+                break;
+            case Step.Lab:
+                Use(await Api.SaveSetupItemsAsync(Id!.Value, _tests, lab: true, draft: true));
+                break;
+            default:
+                await ReloadAsync();
+                break;
+        }
+    }
+
     private async Task SaveAsync()
     {
         switch (_step)
         {
             case Step.Program:
+                _form.Draft = false;
                 var program = _data is null
                     ? await Api.CreateCareProgramAsync(_form)
                     : await Api.UpdateCareProgramAsync(_data.Program.Id, _form);

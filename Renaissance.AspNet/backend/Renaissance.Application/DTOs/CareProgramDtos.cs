@@ -43,6 +43,8 @@ public class SaveCareProgramRequest
 {
     /// <summary>Created in the guided setup: only the medicines and tests entered there can be used.</summary>
     public bool Guided { get; set; }
+    /// <summary>Saved unfinished in the guided setup, to continue later. The location may still be missing.</summary>
+    public bool Draft { get; set; }
     public string Name { get; set; } = string.Empty;
     public CareProgramType ProgramType { get; set; } = CareProgramType.Primary;
     public AppModule? LinkedClinicalModule { get; set; }

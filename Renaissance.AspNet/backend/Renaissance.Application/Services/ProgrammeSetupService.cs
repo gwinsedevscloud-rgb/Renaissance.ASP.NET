@@ -10,9 +10,10 @@ namespace Renaissance.Application.Services;
 public interface IProgrammeSetupService
 {
     Task<ProgrammeSetupDto> GetAsync(Guid programId, CancellationToken cancellationToken = default);
-    Task<ProgrammeSetupDto> SaveServicePointsAsync(Guid programId, List<AppModule> points, string actor, CancellationToken cancellationToken = default);
-    Task<ProgrammeSetupDto> SaveItemsAsync(Guid programId, List<SetupItemDto> items, string actor, CancellationToken cancellationToken = default);
-    Task<ProgrammeSetupDto> SaveLabTestsAsync(Guid programId, List<SetupItemDto> tests, string actor, CancellationToken cancellationToken = default);
+    // A draft keeps a step that is not finished yet, so that it can be continued later.
+    Task<ProgrammeSetupDto> SaveServicePointsAsync(Guid programId, List<AppModule> points, bool draft, string actor, CancellationToken cancellationToken = default);
+    Task<ProgrammeSetupDto> SaveItemsAsync(Guid programId, List<SetupItemDto> items, bool draft, string actor, CancellationToken cancellationToken = default);
+    Task<ProgrammeSetupDto> SaveLabTestsAsync(Guid programId, List<SetupItemDto> tests, bool draft, string actor, CancellationToken cancellationToken = default);
     /// <summary>Marks a step that is saved elsewhere, such as staff, as done.</summary>
     Task ReachAsync(Guid programId, int step, string actor, CancellationToken cancellationToken = default);
     Task<ProgrammeSetupDto> FinishAsync(Guid programId, bool start, string actor, CancellationToken cancellationToken = default);
@@ -106,7 +107,7 @@ public class ProgrammeSetupService(IApplicationDbContext db, ITenantContext tena
         };
     }
 
-    public async Task<ProgrammeSetupDto> SaveServicePointsAsync(Guid programId, List<AppModule> points, string actor, CancellationToken cancellationToken = default)
+    public async Task<ProgrammeSetupDto> SaveServicePointsAsync(Guid programId, List<AppModule> points, bool draft, string actor, CancellationToken cancellationToken = default)
     {
         var program = await RequireAsync(programId, cancellationToken);
         if (program.Status == CareProgramStatus.Ended)
@@ -121,16 +122,20 @@ public class ProgrammeSetupService(IApplicationDbContext db, ITenantContext tena
         }
 
         program.ServicePoints = chosen;
-        Reach(program, PointsStep);
+        if (!draft)
+        {
+            Reach(program, PointsStep);
+        }
+
         AuditHelper.SetUpdated(program, actor);
         await db.SaveChangesAsync(cancellationToken);
         return await GetAsync(programId, cancellationToken);
     }
 
-    public async Task<ProgrammeSetupDto> SaveItemsAsync(Guid programId, List<SetupItemDto> items, string actor, CancellationToken cancellationToken = default)
+    public async Task<ProgrammeSetupDto> SaveItemsAsync(Guid programId, List<SetupItemDto> items, bool draft, string actor, CancellationToken cancellationToken = default)
     {
         var program = await RequireDraftAsync(programId, cancellationToken);
-        Check(program, items, lab: false);
+        Check(program, items, lab: false, draft);
 
         var wanted = items.Where(i => i.Kind != StockCategory.Other).ToList();
         var listed = await db.ProgramDrugs.Where(d => d.CareProgramId == programId).ToListAsync(cancellationToken);
@@ -158,12 +163,12 @@ public class ProgrammeSetupService(IApplicationDbContext db, ITenantContext tena
         }
 
         await SaveStockAsync(program, items, lab: false, actor, cancellationToken);
-        Reach(program, ItemsStep);
+        Mark(program, ItemsStep, items, draft);
         await db.SaveChangesAsync(cancellationToken);
         return await GetAsync(programId, cancellationToken);
     }
 
-    public async Task<ProgrammeSetupDto> SaveLabTestsAsync(Guid programId, List<SetupItemDto> tests, string actor, CancellationToken cancellationToken = default)
+    public async Task<ProgrammeSetupDto> SaveLabTestsAsync(Guid programId, List<SetupItemDto> tests, bool draft, string actor, CancellationToken cancellationToken = default)
     {
         var program = await RequireDraftAsync(programId, cancellationToken);
         foreach (var test in tests)
@@ -171,9 +176,9 @@ public class ProgrammeSetupService(IApplicationDbContext db, ITenantContext tena
             test.Kind = StockCategory.LabItem;
         }
 
-        Check(program, tests, lab: true);
+        Check(program, tests, lab: true, draft);
         await SaveStockAsync(program, tests, lab: true, actor, cancellationToken);
-        Reach(program, LabStep);
+        Mark(program, LabStep, tests, draft);
         await db.SaveChangesAsync(cancellationToken);
         return await GetAsync(programId, cancellationToken);
     }
@@ -208,6 +213,22 @@ public class ProgrammeSetupService(IApplicationDbContext db, ITenantContext tena
             throw new InvalidOperationException("Laboratory is one of the service points, but no test was added. Add tests, or take Laboratory off.");
         }
 
+        if (string.IsNullOrWhiteSpace(program.TargetCommunity))
+        {
+            throw new InvalidOperationException("Enter the location of this outreach on the first page.");
+        }
+
+        // Nothing saved as a draft may slip through unfinished.
+        var drugs = await db.ProgramDrugs.AsNoTracking().Where(d => d.CareProgramId == programId && d.IsActive).ToListAsync(cancellationToken);
+        foreach (var item in held)
+        {
+            var drug = drugs.FirstOrDefault(d => Medicines.Same(d.Name, item.Name));
+            if (Missing(item.Category, item.Name, drug?.Dosage, drug?.Frequency, item.QuantityReceived) is { } missing)
+            {
+                throw new InvalidOperationException(missing);
+            }
+        }
+
         // The dates may have moved after the quantities were entered.
         var dates = DaySplit.Dates(program.StartDate, program.EndDate);
         foreach (var item in held)
@@ -227,6 +248,26 @@ public class ProgrammeSetupService(IApplicationDbContext db, ITenantContext tena
     }
 
     private static void Reach(CareProgram program, int step) => program.SetupStep = Math.Max(program.SetupStep, step);
+
+    /// <summary>A finished step counts as done. One left unfinished is opened again when the setup is continued.</summary>
+    private static void Mark(CareProgram program, int step, List<SetupItemDto> items, bool draft)
+    {
+        if (!draft)
+        {
+            Reach(program, step);
+        }
+        else if (items.Count == 0 || items.Any(i => Missing(i.Kind, i.Name, i.Dosage, i.Frequency, i.Quantity) is not null))
+        {
+            program.SetupStep = Math.Min(program.SetupStep, step - 1);
+        }
+    }
+
+    /// <summary>What an item still needs before the outreach can carry it, or null.</summary>
+    private static string? Missing(StockCategory kind, string name, string? dosage, string? frequency, int quantity)
+        => kind == StockCategory.Medicine && (string.IsNullOrWhiteSpace(dosage) || string.IsNullOrWhiteSpace(frequency))
+                ? $"Enter the prescription for {name}: the dose and how often it is taken."
+            : quantity < 1 ? $"Enter how many of {name} the outreach has."
+            : null;
 
     private async Task SaveStockAsync(CareProgram program, List<SetupItemDto> items, bool lab, string actor, CancellationToken cancellationToken)
     {
@@ -293,7 +334,7 @@ public class ProgrammeSetupService(IApplicationDbContext db, ITenantContext tena
     }
 
     /// <summary>Tidies what was typed and refuses what cannot be used. Empty day plans are shared evenly.</summary>
-    private static void Check(CareProgram program, List<SetupItemDto> items, bool lab)
+    private static void Check(CareProgram program, List<SetupItemDto> items, bool lab, bool draft)
     {
         if (items.Count > MaxItems)
         {
@@ -340,15 +381,16 @@ public class ProgrammeSetupService(IApplicationDbContext db, ITenantContext tena
             if (item.Kind == StockCategory.Medicine)
             {
                 item.Category = item.Category.Length == 0 ? "Other" : item.Category;
-                if (item.Dosage.Length == 0 || item.Frequency.Length == 0)
-                {
-                    throw new InvalidOperationException($"Enter the prescription for {item.Name}: the dose and how often it is taken.");
-                }
             }
 
-            if (item.Quantity is < 1 or > MaxQuantity)
+            if (!draft && Missing(item.Kind, item.Name, item.Dosage, item.Frequency, item.Quantity) is { } missing)
             {
-                throw new InvalidOperationException($"Enter how many of {item.Name} the outreach has.");
+                throw new InvalidOperationException(missing);
+            }
+
+            if (item.Quantity is < 0 or > MaxQuantity)
+            {
+                throw new InvalidOperationException($"The quantity of {item.Name} is not right.");
             }
 
             if (item.LowStockLevel is < 0 or > MaxQuantity || item.Days.Any(d => d < 0))

@@ -1,5 +1,4 @@
 @* Step 7: well done, with the logins to hand out. *@
-@inject IJSRuntime Js
 @inject RenaissanceApiClient Api
 @inject OutreachStateService Outreach
 @inject AuthStateService Auth
@@ -30,26 +29,7 @@
         <a class="btn btn-outline-secondary" href="/admin/care-programs">Back to care programs</a>
     </div>
 
-    @if (P.Staff.Count > 0)
-    {
-        <section class="setup-logins">
-            <header>
-                <h2>Sign-in details</h2>
-                <button type="button" class="btn btn-sm btn-outline-primary" @onclick="CopyAsync"><i class="bi @(_copied ? "bi-check-lg" : "bi-clipboard")" aria-hidden="true"></i> @(_copied ? "Copied" : "Copy all")</button>
-            </header>
-            <p class="setup-note">Organization code <code>@Organization</code>. The part after @@ is the outreach code. Tablets use it to find the outreach computer when there is no internet.@(Passwords.Count > 0 ? " New passwords are not shown again after you leave this page." : null)</p>
-            <ul class="setup-people">
-                @foreach (var person in P.Staff)
-                {
-                    <li @key="person.UserId">
-                        <span class="setup-who"><strong>@person.FullName</strong><small>@person.RoleName</small></span>
-                        <code>@person.UserName@@@P.OutreachCode</code>
-                        <span class="setup-pass">@if (Passwords.TryGetValue(person.UserId, out var password)) { <code>@password</code> } else { <small>Own password</small> }</span>
-                    </li>
-                }
-            </ul>
-        </section>
-    }
+    <SetupLogins Program="P" Passwords="Passwords" />
 </div>
 
 @code {
@@ -58,20 +38,11 @@
     [Parameter] public EventCallback OnChanged { get; set; }
 
     private bool _busy;
-    private bool _copied;
     private string? _error;
 
     private CareProgramDto P => Data!.Program;
 
     private bool Running => P.Status == CareProgramStatus.Active;
-
-    private string Organization => Auth.User?.OrganizationCode ?? "medreach";
-
-    private async Task CopyAsync()
-    {
-        var lines = P.Staff.Select(s => $"{s.FullName} ({s.RoleName})\t{s.UserName}@{P.OutreachCode}\t{Passwords.GetValueOrDefault(s.UserId, "own password")}");
-        _copied = await Js.InvokeAsync<bool>("renaissanceCopy", $"{P.Name}\nOrganization code: {Organization}\n\n{string.Join('\n', lines)}");
-    }
 
     private Task StartAsync() => RunAsync(async () =>
     {

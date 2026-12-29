@@ -21,6 +21,10 @@
     {
         <div class="alert alert-danger" role="alert">@_error</div>
     }
+    else if (_message is not null)
+    {
+        <div class="alert alert-success" role="status">@_message</div>
+    }
 
     @if (_loading)
     {
@@ -107,6 +111,7 @@
     private Guid? _busyId;
     private Guid? _askId;
     private string? _error;
+    private string? _message;
     private ElementReference _dialog;
 
     private IEnumerable<CareProgramDto> Main => _programs.Where(p => p.ProgramType != CareProgramType.Secondary);
@@ -211,6 +216,7 @@
             @if (program.Status == CareProgramStatus.Draft && program.SetupStep is > 0 and < Finished)
             {
                 <div class="cp-progress" role="img" aria-label="@($"{Math.Min(program.SetupStep, 6)} of 6 steps done")"><span style="width:@(Math.Min(program.SetupStep, 6) * 100 / 6)%"></span></div>
+                <p class="cp-count">Draft · next: <strong>@NextStep(program)</strong></p>
             }
             else
             {
@@ -245,6 +251,15 @@
             </div>
         </article>;
 
+    /// <summary>Where the setup continues.</summary>
+    private static string NextStep(CareProgramDto program)
+        => string.IsNullOrWhiteSpace(program.TargetCommunity) ? "Program details"
+            : program.SetupStep < 2 ? "Service points"
+            : program.SetupStep < 3 ? "Staff"
+            : program.SetupStep < 4 && program.FlowModules.Contains(AppModule.Pharmacy) ? "Pharmacy"
+            : program.SetupStep < 5 && program.FlowModules.Contains(AppModule.Laboratory) ? "Laboratory"
+            : "Check and finish";
+
     private static string Dates(CareProgramDto program)
         => program.StartDate.Date == program.EndDate.Date
             ? program.StartDate.ToString("d MMM yyyy")
@@ -252,6 +267,7 @@
 
     private async Task LoadAsync()
     {
+        _message = Notifications.TakeMessage();
         try
         {
             _programs = await Api.GetCareProgramsAsync();
