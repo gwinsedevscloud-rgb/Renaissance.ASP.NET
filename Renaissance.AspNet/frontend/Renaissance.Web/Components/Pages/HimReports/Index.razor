@@ -51,10 +51,10 @@
             <input id="himTo" type="date" class="form-control" @bind="_to" @bind:after="LoadAsync" />
         </div>
         <div class="him-filter-buttons">
-            <button type="button" class="btn btn-outline-secondary" @onclick="() => SetDatesAsync(NigeriaTime.Today)">Today</button>
-            <button type="button" class="btn btn-outline-secondary" @onclick="() => SetDatesAsync(null)">All time</button>
-            <button type="button" class="btn btn-outline-secondary" disabled="@_loading" @onclick="LoadAsync">
-                <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Refresh
+            <button type="button" class="him-chip" aria-pressed="@Pressed(_from is not null && _from == NigeriaTime.Today && _to == _from)" @onclick="() => SetDatesAsync(NigeriaTime.Today)">Today</button>
+            <button type="button" class="him-chip" aria-pressed="@Pressed(_from is null && _to is null)" @onclick="() => SetDatesAsync(null)">All time</button>
+            <button type="button" class="him-chip him-refresh @(_loading ? "is-loading" : null)" disabled="@_loading" aria-label="Refresh" title="Refresh" @onclick="LoadAsync">
+                <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
             </button>
         </div>
     </div>
@@ -74,158 +74,194 @@
     else
     {
         var r = _report;
-        <div class="kpi-grid him-kpis">
-            @Kpi("bi-people-fill", r.PeopleReached, "People reached", "Registered or attended to")
-            @Kpi("bi-person-plus-fill", r.Registered, "Registered", null)
-            @Kpi("bi-clipboard2-check-fill", r.Attended, "Received a service", null)
-            @Kpi("bi-journal-text", r.ServiceRecords, "Service records", null)
-            @Kpi("bi-capsule", r.Pharmacy.Given, "Medicines given", null)
-            @Kpi("bi-arrow-left-right", r.Referred, "Referred", null)
-        </div>
+        <div class="him-results @(_loading ? "is-loading" : null)">
+            <section class="him-summary" aria-label="Summary">
+                <div class="him-hero">
+                    <span class="him-hero-label">People reached</span>
+                    <strong>@r.PeopleReached.ToString("N0")</strong>
+                    <span class="him-hero-sub">Registered or attended to</span>
+                    <i class="bi bi-heart-pulse" aria-hidden="true"></i>
+                </div>
+                <dl class="him-stats">
+                    @Stat("bi-person-plus", r.Registered, "Registered")
+                    @Stat("bi-clipboard2-check", r.Attended, "Received a service")
+                    @Stat("bi-journal-text", r.ServiceRecords, "Service records")
+                    @Stat("bi-capsule", r.Pharmacy.Given, "Medicines given")
+                    @Stat("bi-arrow-left-right", r.Referred, "Referred")
+                </dl>
+            </section>
 
-        <h2 class="him-heading">Registration</h2>
-        <div class="him-grid">
-            <div class="section-card him-card him-wide">
-                <h3 class="him-card-title">Registrations per day</h3>
-                @if (r.RegistrationsByDay.Count == 0)
+            <div class="him-tabs" role="group" aria-label="Report sections">
+                @foreach (var (key, label, icon) in Sections)
                 {
-                    <p class="so-empty mb-0">Nobody was registered in this period.</p>
+                    <button type="button" class="him-tab" aria-pressed="@Pressed(_section == key)" @onclick="() => _section = key">
+                        <i class="bi @icon" aria-hidden="true"></i>@label
+                    </button>
                 }
-                else
-                {
-                    var days = r.RegistrationsByDay.TakeLast(MaxDays).ToList();
-                    var most = days.Max(d => d.Count);
-                    @if (r.RegistrationsByDay.Count > MaxDays)
-                    {
-                        <p class="him-note">The last @MaxDays days that had registrations</p>
-                    }
-                    <div class="so-trend">
-                        @foreach (var day in days)
+            </div>
+
+            @* Every section stays on the page so that printing includes them all. *@
+            <section class="@Panel("people")">
+                <h2 class="him-heading">People registered</h2>
+                <div class="him-grid">
+                    <div class="him-card him-grow">
+                        <h3 class="him-card-title">Registrations per day</h3>
+                        @if (r.RegistrationsByDay.Count == 0)
                         {
-                            <div class="so-trend-col" title="@day.Date.ToString("d MMM yyyy"): @day.Count">
-                                <span class="him-day-count">@day.Count</span>
-                                <div class="so-trend-bar-wrap">
-                                    <span class="so-trend-bar" style="--bar-h: @(Math.Max(4, 100 * day.Count / most))%"></span>
-                                </div>
-                                <span class="so-trend-label">@day.Date.ToString("d MMM")</span>
+                            <p class="him-none">Nobody was registered in this period.</p>
+                        }
+                        else
+                        {
+                            var days = r.RegistrationsByDay.TakeLast(MaxDays).ToList();
+                            var most = days.Max(d => d.Count);
+                            @if (r.RegistrationsByDay.Count > MaxDays)
+                            {
+                                <p class="him-note">The last @MaxDays days that had registrations</p>
+                            }
+                            <div class="him-days">
+                                @for (var i = 0; i < days.Count; i++)
+                                {
+                                    var day = days[i];
+                                    <div class="him-day" title="@day.Date.ToString("d MMM yyyy"): @day.Count" @key="day.Date">
+                                        <span class="him-day-track">
+                                            <span class="him-day-bar" style="height: @(Math.Max(3, 100 * day.Count / most))%; animation-delay: @(i * 40)ms"><b>@day.Count</b></span>
+                                        </span>
+                                        <span class="him-day-label">@day.Date.ToString("d MMM")</span>
+                                    </div>
+                                }
                             </div>
                         }
                     </div>
-                }
-            </div>
-            @AgeTable("Age and gender", r.AgeAndSex, "Male", "Female", "Total")
-            @foreach (var breakdown in r.Registration)
-            {
-                <ReportBreakdownCard Data="breakdown" @key="breakdown.Title" />
-            }
-        </div>
+                    @if (r.Registration.FirstOrDefault(b => b.Title == "Gender") is { } gender)
+                    {
+                        @Ring(gender)
+                    }
+                </div>
+                <div class="him-grid is-pairs">
+                    @AgeTable("Age and gender", r.AgeAndSex, "Male", "Female", "Total")
+                    @foreach (var breakdown in r.Registration.Where(b => b.Title != "Gender"))
+                    {
+                        <ReportBreakdownCard Data="breakdown" @key="breakdown.Title" />
+                    }
+                </div>
+            </section>
 
-        <h2 class="him-heading">Service utilisation</h2>
-        <div class="section-card him-card">
-            <div class="table-responsive">
-                <table class="table stakeholders-table him-table mb-0">
-                    <thead>
-                        <tr>
-                            <th scope="col">Service point</th>
-                            <th scope="col" class="text-end">People</th>
-                            <th scope="col" class="text-end">% of people reached</th>
-                            <th scope="col" class="text-end">Male</th>
-                            <th scope="col" class="text-end">Female</th>
-                            <th scope="col" class="text-end">Records</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var service in r.Services)
-                        {
-                            <tr>
-                                <th scope="row">@service.Name</th>
-                                <td class="text-end"><strong>@service.Patients.ToString("N0")</strong></td>
-                                <td class="text-end">@service.Percent.ToString("0.#")%</td>
-                                <td class="text-end">@service.Male.ToString("N0")</td>
-                                <td class="text-end">@service.Female.ToString("N0")</td>
-                                <td class="text-end">@service.Records.ToString("N0")</td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
-        </div>
-
-        <h2 class="him-heading">Key indicators</h2>
-        <div class="him-grid">
-            @foreach (var breakdown in r.Indicators)
-            {
-                <ReportBreakdownCard Data="breakdown" @key="breakdown.Title" />
-            }
-        </div>
-
-        <h2 class="him-heading">Tests, prevention and pharmacy</h2>
-        <div class="him-grid">
-            <div class="section-card him-card him-wide">
-                <h3 class="him-card-title">Laboratory tests</h3>
-                @if (r.Tests.Count == 0)
-                {
-                    <p class="so-empty mb-0">No tests recorded yet.</p>
-                }
-                else
-                {
+            <section class="@Panel("services")">
+                <h2 class="him-heading">Service utilisation</h2>
+                <div class="him-card">
+                    <h3 class="him-card-title">People seen at each service point</h3>
                     <div class="table-responsive">
-                        <table class="table stakeholders-table him-table mb-0">
+                        <table class="him-table">
                             <thead>
                                 <tr>
-                                    <th scope="col">Test</th>
-                                    <th scope="col" class="text-end">Tested</th>
-                                    <th scope="col" class="text-end">Positive</th>
-                                    <th scope="col" class="text-end">Negative</th>
-                                    <th scope="col" class="text-end">Other result</th>
-                                    <th scope="col" class="text-end">% positive</th>
+                                    <th scope="col">Service point</th>
+                                    <th scope="col">Share of people reached</th>
+                                    <th scope="col" class="him-n">People</th>
+                                    <th scope="col" class="him-n">Male</th>
+                                    <th scope="col" class="him-n">Female</th>
+                                    <th scope="col" class="him-n">Records</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                @foreach (var test in r.Tests)
+                                @foreach (var service in r.Services)
                                 {
-                                    <tr>
-                                        <th scope="row">@test.Name</th>
-                                        <td class="text-end">@test.Tested.ToString("N0")</td>
-                                        <td class="text-end"><strong>@test.Positive.ToString("N0")</strong></td>
-                                        <td class="text-end">@test.Negative.ToString("N0")</td>
-                                        <td class="text-end">@test.Unclear.ToString("N0")</td>
-                                        <td class="text-end">@(test.Positive + test.Negative == 0 ? "—" : $"{test.PositivePercent:0.#}%")</td>
+                                    <tr class="@(service.Records == 0 ? "is-zero" : null)" @key="service.Name">
+                                        <th scope="row"><span class="him-icon"><i class="bi @ServiceIcon(service.Name)" aria-hidden="true"></i></span>@service.Name</th>
+                                        <td class="him-share"><div><span class="him-track"><span style="width: @Width(service.Percent)%"></span></span><span>@service.Percent.ToString("0.#")%</span></div></td>
+                                        <td class="him-n"><strong>@service.Patients.ToString("N0")</strong></td>
+                                        <td class="him-n">@service.Male.ToString("N0")</td>
+                                        <td class="him-n">@service.Female.ToString("N0")</td>
+                                        <td class="him-n">@service.Records.ToString("N0")</td>
                                     </tr>
                                 }
                             </tbody>
                         </table>
                     </div>
-                }
-            </div>
-            @AgeTable("Deworming and nets by age", r.Prevention, "Dewormed", "Nets given", null)
-            <div class="section-card him-card">
-                <h3 class="him-card-title">Pharmacy and condoms</h3>
-                <table class="table stakeholders-table him-table mb-0">
-                    <tbody>
-                        @Line("Medicines prescribed", r.Pharmacy.Prescribed)
-                        @Line("Given", r.Pharmacy.Given)
-                        @Line("Given as a substitute", r.Pharmacy.Substituted)
-                        @Line("Could not be given", r.Pharmacy.NotGiven)
-                        @Line("Still waiting", r.Pharmacy.Waiting)
-                        @Line("Condoms given", r.CondomsGiven)
-                    </tbody>
-                </table>
-            </div>
-        </div>
+                </div>
+            </section>
 
-        <h2 class="him-heading">Diagnoses and treatment</h2>
-        <div class="him-grid">
-            @foreach (var breakdown in r.Conditions)
-            {
-                <ReportBreakdownCard Data="breakdown" @key="breakdown.Title" />
-            }
+            <section class="@Panel("health")">
+                <h2 class="him-heading">Key health indicators</h2>
+                @Cards(r.Indicators, true)
+            </section>
+
+            <section class="@Panel("tests")">
+                <h2 class="him-heading">Tests, prevention and pharmacy</h2>
+                <div class="him-card">
+                    <h3 class="him-card-title">Laboratory tests</h3>
+                    @if (r.Tests.All(t => t.Tested == 0))
+                    {
+                        <p class="him-none">No test results recorded yet for @string.Join(", ", r.Tests.Select(t => t.Name)).</p>
+                    }
+                    else
+                    {
+                        <div class="table-responsive">
+                            <table class="him-table">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">Test</th>
+                                        <th scope="col">Positive rate</th>
+                                        <th scope="col" class="him-n">Tested</th>
+                                        <th scope="col" class="him-n">Positive</th>
+                                        <th scope="col" class="him-n">Negative</th>
+                                        <th scope="col" class="him-n">Other result</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var test in r.Tests)
+                                    {
+                                        var read = test.Positive + test.Negative > 0;
+                                        <tr class="@(test.Tested == 0 ? "is-zero" : null)" @key="test.Name">
+                                            <th scope="row">@test.Name</th>
+                                            <td class="him-share"><div><span class="him-track is-positive @(read ? null : "is-none")"><span style="width: @Width(test.PositivePercent)%"></span></span><span>@(read ? $"{test.PositivePercent:0.#}%" : "—")</span></div></td>
+                                            <td class="him-n"><strong>@test.Tested.ToString("N0")</strong></td>
+                                            <td class="him-n">@test.Positive.ToString("N0")</td>
+                                            <td class="him-n">@test.Negative.ToString("N0")</td>
+                                            <td class="him-n">@test.Unclear.ToString("N0")</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </div>
+                <div class="him-grid">
+                    @AgeTable("Deworming and nets by age", r.Prevention, "Dewormed", "Nets given", null)
+                    <div class="him-card">
+                        <h3 class="him-card-title">Pharmacy and condoms</h3>
+                        <dl class="him-lines">
+                            @Line("Medicines prescribed", r.Pharmacy.Prescribed)
+                            @Line("Given", r.Pharmacy.Given)
+                            @Line("Given as a substitute", r.Pharmacy.Substituted)
+                            @Line("Could not be given", r.Pharmacy.NotGiven)
+                            @Line("Still waiting", r.Pharmacy.Waiting)
+                            @Line("Condoms given", r.CondomsGiven)
+                        </dl>
+                    </div>
+                </div>
+            </section>
+
+            <section class="@Panel("diagnoses")">
+                <h2 class="him-heading">Diagnoses and treatment</h2>
+                @Cards(r.Conditions, false)
+            </section>
         </div>
     }
 </div>
 
 @code {
     private const int MaxDays = 14;
+
+    private static readonly (string Key, string Label, string Icon)[] Sections =
+    [
+        ("people", "People", "bi-people"),
+        ("services", "Services", "bi-hospital"),
+        ("health", "Health results", "bi-heart-pulse"),
+        ("tests", "Tests and medicines", "bi-droplet-half"),
+        ("diagnoses", "Diagnoses", "bi-clipboard2-pulse")
+    ];
+
+    private string _section = "people";
 
     private HimReport? _report;
     private List<ReportOutreachDto> _outreaches = [];
@@ -332,45 +368,102 @@
         }
     }
 
-    private static RenderFragment Kpi(string icon, int value, string label, string? sub) => @<div class="kpi-card">
-        <div class="kpi-icon feature-icon-teal"><i class="bi @icon" aria-hidden="true"></i></div>
-        <div class="kpi-value">@value.ToString("N0")</div>
-        <div class="kpi-label">@label</div>
-        @if (sub is not null)
+    private string Panel(string key) => _section == key ? "him-panel is-open" : "him-panel";
+
+    private static string Pressed(bool on) => on ? "true" : "false";
+
+    private static string Width(double percent) => ReportBreakdownCard.Width(percent);
+
+    private static string ServiceIcon(string name)
+        => ModuleNav.All.FirstOrDefault(m => ProgrammeNames.ServicePoint(m.Module) == name)?.Icon ?? "bi-hospital";
+
+    private static RenderFragment Stat(string icon, int value, string label) => @<div>
+        <dt><i class="bi @icon" aria-hidden="true"></i>@label</dt>
+        <dd>@value.ToString("N0")</dd>
+    </div>;
+
+    private static RenderFragment Line(string label, int value) => @<div class="@(value == 0 ? "is-zero" : null)">
+        <dt>@label</dt>
+        <dd>@value.ToString("N0")</dd>
+    </div>;
+
+    /// <summary>Cards with figures first; the ones without are named in one line, not shown as empty boxes.</summary>
+    private static RenderFragment Cards(List<ReportBreakdown> all, bool ranges) => @<div class="him-grid">
+        @foreach (var breakdown in all.Where(b => b.People > 0))
         {
-            <div class="kpi-sub">@sub</div>
+            <ReportBreakdownCard Data="breakdown" Ranges="ranges" @key="breakdown.Title" />
+        }
+        @if (all.Where(b => b.People == 0).Select(b => b.Title).ToList() is { Count: > 0 } empty)
+        {
+            <p class="him-none him-pending"><i class="bi bi-hourglass" aria-hidden="true"></i><span><strong>Nothing recorded yet:</strong> @string.Join(", ", empty)</span></p>
         }
     </div>;
 
-    private static RenderFragment Line(string label, int value) => @<tr>
-        <th scope="row">@label</th>
-        <td class="text-end"><strong>@value.ToString("N0")</strong></td>
-    </tr>;
+    private static RenderFragment Ring(ReportBreakdown data) => @<div class="him-card him-ring-card">
+        <h3 class="him-card-title">@data.Title</h3>
+        @if (data.People == 0)
+        {
+            <p class="him-none">Nobody was registered in this period.</p>
+        }
+        else
+        {
+            var start = 0d;
+            <div class="him-ring-body">
+                <div class="him-ring">
+                    <svg viewBox="0 0 42 42" aria-hidden="true">
+                        @foreach (var row in data.Rows)
+                        {
+                            <circle class="@RingClass(row.Label)" cx="21" cy="21" r="16" pathLength="100"
+                                    stroke-dasharray="@Number(row.Percent) 100" stroke-dashoffset="@Number(-start)" />
+                            start += row.Percent;
+                        }
+                    </svg>
+                    <span><strong>@data.People.ToString("N0")</strong>registered</span>
+                </div>
+                <ul class="him-legend">
+                    @foreach (var row in data.Rows)
+                    {
+                        <li><i class="@RingClass(row.Label)"></i><span>@row.Label</span><strong>@row.Count.ToString("N0")</strong><small>@row.Percent.ToString("0.#")%</small></li>
+                    }
+                </ul>
+            </div>
+        }
+    </div>;
 
-    private static RenderFragment AgeTable(string title, List<ReportAgeRow> rows, string first, string second, string? total) => @<div class="section-card him-card">
+    private static string RingClass(string label) => label.ToLowerInvariant() switch
+    {
+        "female" => "is-female",
+        "male" => "is-male",
+        _ => "is-other"
+    };
+
+    private static string Number(double value) => value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+
+    private static RenderFragment AgeTable(string title, List<ReportAgeRow> rows, string first, string second, string? total) => @<div class="him-card">
         <h3 class="him-card-title">@title</h3>
-        <table class="table stakeholders-table him-table mb-0">
+        <table class="him-table him-ages">
             <thead>
                 <tr>
                     <th scope="col">Age</th>
-                    <th scope="col" class="text-end">@first</th>
-                    <th scope="col" class="text-end">@second</th>
+                    <th scope="col" class="him-left">@first</th>
+                    <th scope="col">@second</th>
                     @if (total is not null)
                     {
-                        <th scope="col" class="text-end">@total</th>
+                        <th scope="col" class="him-n">@total</th>
                     }
                 </tr>
             </thead>
             <tbody>
                 @foreach (var row in rows)
                 {
-                    <tr>
+                    var most = Math.Max(1, rows.Max(x => Math.Max(x.First, x.Second)));
+                    <tr @key="row.AgeGroup">
                         <th scope="row">@row.AgeGroup</th>
-                        <td class="text-end">@row.First.ToString("N0")</td>
-                        <td class="text-end">@row.Second.ToString("N0")</td>
+                        <td class="him-left"><div>@if (row.First > 0) { <span class="him-age-bar is-first" style="width: @Number(75d * row.First / most)%"></span> }<span>@row.First.ToString("N0")</span></div></td>
+                        <td><div>@if (row.Second > 0) { <span class="him-age-bar" style="width: @Number(75d * row.Second / most)%"></span> }<span>@row.Second.ToString("N0")</span></div></td>
                         @if (total is not null)
                         {
-                            <td class="text-end"><strong>@row.Total.ToString("N0")</strong></td>
+                            <td class="him-n"><strong>@row.Total.ToString("N0")</strong></td>
                         }
                     </tr>
                 }
@@ -378,11 +471,11 @@
             <tfoot>
                 <tr>
                     <th scope="row">Total</th>
-                    <td class="text-end"><strong>@rows.Sum(r => r.First).ToString("N0")</strong></td>
-                    <td class="text-end"><strong>@rows.Sum(r => r.Second).ToString("N0")</strong></td>
+                    <td class="him-left">@rows.Sum(r => r.First).ToString("N0")</td>
+                    <td>@rows.Sum(r => r.Second).ToString("N0")</td>
                     @if (total is not null)
                     {
-                        <td class="text-end"><strong>@rows.Sum(r => r.Total).ToString("N0")</strong></td>
+                        <td class="him-n">@rows.Sum(r => r.Total).ToString("N0")</td>
                     }
                 </tr>
             </tfoot>
