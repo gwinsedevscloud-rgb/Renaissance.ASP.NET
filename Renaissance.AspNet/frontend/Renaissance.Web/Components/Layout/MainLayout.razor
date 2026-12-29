@@ -175,9 +175,13 @@
                         <a class="ren-side-sublink" href="/admin/users" @onclick="CloseSidebar" title="Users">
                             <span class="ren-side-sublink-label"><i class="bi bi-people"></i>Users</span>
                         </a>
-                        <a class="ren-side-sublink" href="/admin/roles" @onclick="CloseSidebar" title="Roles & modules">
-                            <span class="ren-side-sublink-label"><i class="bi bi-key"></i>Roles &amp; modules</span>
-                        </a>
+                        @* MedReach opens it from the Roles button on the Users page. *@
+                        @if (!Outreach.ChoosesProgramme)
+                        {
+                            <a class="ren-side-sublink" href="/admin/roles" @onclick="CloseSidebar" title="Roles & modules">
+                                <span class="ren-side-sublink-label"><i class="bi bi-key"></i>Roles &amp; modules</span>
+                            </a>
+                        }
                         @if (Auth.HasModule(AppModule.CarePrograms))
                         {
                             <a class="ren-side-sublink" href="/admin/care-programs" @onclick="CloseSidebar" title="Care programs">

@@ -3,6 +3,7 @@
 @inject NavigationManager Nav
 @inject OutreachCacheService Cache
 @inject FieldQueueService Queue
+@inject WaitingListService Waiting
 @inject NotificationService Notifications
 @inject FieldStockService Stock
 @inject BackgroundSyncWorker BgSync
@@ -61,7 +62,7 @@ else
             return;
         }
 
-        _patients = await Queue.GetLocalPatientsAsync();
+        _patients = await Waiting.GetPatientsAsync();
         await LoadStockAsync(true);
     }
 

@@ -340,6 +340,18 @@ public sealed class FieldApiClient
             : null;
     }
 
+    /// <summary>Patients waiting for this person at the given outreach.</summary>
+    public async Task<List<WaitingPatientDto>> GetWaitingAsync(Guid programId, CancellationToken ct = default)
+    {
+        await EnsureFreshTokenAsync(ct);
+        ApplyAuth();
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"api/field-sync/waiting?deviceId={await _device.GetOrCreateAsync()}");
+        request.Headers.Add("X-Programme-Id", programId.ToString());
+        using var response = await _http.SendAsync(request, ct);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<List<WaitingPatientDto>>(JsonOptions.Default, ct) ?? [];
+    }
+
     public async Task<FieldSyncPullDto?> PullAsync(CancellationToken ct = default)
     {
         await EnsureFreshTokenAsync(ct);
@@ -744,7 +756,7 @@ public sealed class FieldQueueService
             .ToList();
     }
 
-    private static bool LinksToPatient(QueueItem item, Guid clientPatientRecordId, Guid? serverPatientId)
+    internal static bool LinksToPatient(QueueItem item, Guid clientPatientRecordId, Guid? serverPatientId)
     {
         Guid? clientLink = item.Type switch
         {

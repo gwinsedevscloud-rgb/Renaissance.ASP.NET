@@ -5,6 +5,7 @@
 @inject NavigationManager Nav
 @inject OutreachCacheService Cache
 @inject FieldQueueService Queue
+@inject WaitingListService Waiting
 @inject NotificationService Notifications
 @inject FieldStockService Stock
 
@@ -344,7 +345,7 @@
 
         if (Auth.IsAuthenticated)
         {
-            _patients = await Queue.GetLocalPatientsAsync();
+            _patients = await Waiting.GetPatientsAsync();
             await Stock.LoadAsync();
         }
     }

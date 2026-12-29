@@ -15,6 +15,7 @@
         step('.field-welcome-actions a[href="register"]', 'Register patient', 'Start here for each new person.'),
         step('.field-welcome-queue', 'Waiting to sync', 'How many records on this tablet have not reached the server yet.'),
         step('.field-progress-card', 'Progress', 'What has been captured: synced, pending and failed.'),
+        step('.field-waiting', 'Waiting for you', 'Patients to attend to at your service points. Tap a name to open the form with that patient chosen.'),
         step('.field-module[href="triage"]', 'Triage', 'Vital signs and risk flags.'),
         step('.field-module[href="laboratory"]', 'Laboratory', 'Tests and results.'),
         step('.field-module[href="consultation"]', 'Consultation', 'Diagnosis and treatment.'),

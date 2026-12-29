@@ -1,0 +1,220 @@
+@using MedReach.Field.Models
+@using MedReach.Field.Services
+@inject WaitingListService Waiting
+@inject ConnectivityService Connectivity
+@inject BackgroundSyncWorker BgSync
+@implements IDisposable
+
+@if (_stations.Count > 0)
+{
+    <section class="field-waiting" aria-labelledby="waitingTitle">
+        <div class="field-section-head">
+            <div>
+                <h2 id="waitingTitle">Waiting for you</h2>
+                <p aria-live="polite">@Summary</p>
+            </div>
+            <button type="button" class="field-waiting-refresh @(_busy ? "is-busy" : null)" disabled="@(_busy || !Connectivity.IsOnline)" aria-label="Refresh the list" title="Refresh" @onclick="RefreshAsync">
+                <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+            </button>
+        </div>
+
+        @if (_stations.Count > 1)
+        {
+            <div class="field-waiting-tabs" role="group" aria-label="Service point">
+                <button type="button" aria-pressed="@Pressed(Shown is null)" @onclick="() => _module = null">All <b>@_rows.Count</b></button>
+                @foreach (var station in _stations)
+                {
+                    <button type="button" aria-pressed="@Pressed(Shown == station)" @key="station.Module" @onclick="() => _module = station.Module">
+                        <i class="bi @station.Icon" aria-hidden="true"></i>@station.Label <b>@_rows.Count(r => r.Station.Module == station.Module)</b>
+                    </button>
+                }
+            </div>
+        }
+
+        @if (Rows.Count == 0)
+        {
+            <div class="field-waiting-empty">
+                <i class="bi bi-check2-circle" aria-hidden="true"></i>
+                <p>@EmptyText</p>
+            </div>
+        }
+        else
+        {
+            <ul class="field-waiting-list">
+                @foreach (var row in _all ? Rows : Rows.Take(FirstRows))
+                {
+                    <li @key="(row.Station.Module, row.Key)">
+                        <a class="field-waiting-row @(row.Urgent ? "is-urgent" : null)" href="@($"{row.Station.Href}?patient={row.Key}")">
+                            <span class="field-waiting-icon" aria-hidden="true"><i class="bi @row.Station.Icon"></i></span>
+                            <span class="field-waiting-who">
+                                <strong>@row.Name</strong>
+                                <span>@Details(row)</span>
+                            </span>
+                            <span class="field-waiting-when">
+                                @if (row.Urgent)
+                                {
+                                    <em>Urgent</em>
+                                }
+                                <strong>@Wait(row.SinceUtc)</strong>
+                                <span>@(row.AttendedBy is { } by ? $"With {by}" : Shown is null && _stations.Count > 1 ? $"For {row.Station.Label}" : $"From {row.From}")</span>
+                            </span>
+                            <i class="bi bi-chevron-right" aria-hidden="true"></i>
+                        </a>
+                    </li>
+                }
+            </ul>
+            @if (!_all && Rows.Count > FirstRows)
+            {
+                <button type="button" class="field-waiting-more" @onclick="() => _all = true">Show all @Rows.Count patients</button>
+            }
+        }
+
+        @if ((Shown ?? (_stations.Count == 1 ? _stations[0] : null)) is { } open)
+        {
+            <a class="field-waiting-open" href="@open.Href">Patient not on the list? Open @open.Label</a>
+        }
+    </section>
+}
+
+@code {
+    private const int FirstRows = 20;
+    private static readonly TimeSpan RefreshEvery = TimeSpan.FromSeconds(30);
+
+    private readonly CancellationTokenSource _cts = new();
+    private List<WaitingStation> _stations = [];
+    private List<WaitingRow> _rows = [];
+    private FieldAppModule? _module;
+    private Guid? _loadedFor;
+    private bool _all;
+    private bool _busy;
+    private bool _failed;
+
+    /// <summary>The programme in use; the list starts again when it changes.</summary>
+    [Parameter] public Guid? ProgramId { get; set; }
+
+    private WaitingStation? Shown => _stations.FirstOrDefault(s => s.Module == _module);
+
+    private List<WaitingRow> Rows => Shown is { } station ? _rows.Where(r => r.Station.Module == station.Module).ToList() : _rows;
+
+    private string Summary
+    {
+        get
+        {
+            var people = _rows.Count == 1 ? "1 patient" : $"{_rows.Count} patients";
+            if (Waiting.UpdatedAtUtc is not { } at)
+            {
+                return _busy ? "Checking…" : $"{people} · Connect to the server to see patients registered elsewhere";
+            }
+
+            var updated = at.ToLocalTime();
+            var when = updated.Date == DateTime.Today ? updated.ToString("h:mm tt") : updated.ToString("d MMM, h:mm tt");
+            return !Connectivity.IsOnline || _failed ? $"{people} · Server not reached. Last updated {when}" : $"{people} · Updated {when}";
+        }
+    }
+
+    private string EmptyText => Waiting.UpdatedAtUtc is null
+        ? "Nobody registered on this tablet is waiting."
+        : Shown is { } station ? $"Nobody is waiting at {station.Label}." : "Nobody is waiting for you right now.";
+
+    protected override void OnInitialized()
+    {
+        Connectivity.Changed += OnChanged;
+        BgSync.Changed += OnChanged;
+        _ = RunAsync();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedFor == ProgramId)
+        {
+            return;
+        }
+
+        _loadedFor = ProgramId;
+        _module = null;
+        // What is on the tablet shows at once; the server may take a while or not answer.
+        await ShowAsync();
+        StateHasChanged();
+        await RefreshAsync();
+    }
+
+    private async Task ShowAsync()
+    {
+        _rows = await Waiting.GetAsync();
+        _stations = Waiting.Stations;
+    }
+
+    private async Task RefreshAsync()
+    {
+        if (_busy)
+        {
+            return;
+        }
+
+        _busy = true;
+        StateHasChanged();
+        try
+        {
+            _failed = !await Waiting.RefreshAsync(_cts.Token);
+            await ShowAsync();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task RunAsync()
+    {
+        using var timer = new PeriodicTimer(RefreshEvery);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(_cts.Token))
+            {
+                await InvokeAsync(RefreshShownAsync);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Left the page.
+        }
+    }
+
+    private void OnChanged() => _ = InvokeAsync(RefreshShownAsync);
+
+    private async Task RefreshShownAsync()
+    {
+        if (_cts.IsCancellationRequested)
+        {
+            return;
+        }
+
+        await RefreshAsync();
+        StateHasChanged();
+    }
+
+    private static string Pressed(bool on) => on ? "true" : "false";
+
+    private static string Details(WaitingRow row)
+    {
+        var age = row.Age > 0 ? $"{row.Age} {row.AgeUnit.ToLowerInvariant()}" : null;
+        return string.Join(" · ", new[] { row.Number, row.Sex, age }.Where(x => !string.IsNullOrWhiteSpace(x)));
+    }
+
+    private static string Wait(DateTime since)
+    {
+        var wait = DateTime.UtcNow - since;
+        return wait.TotalMinutes < 1 ? "Just now"
+            : wait.TotalHours < 1 ? $"{(int)wait.TotalMinutes} min"
+            : wait.TotalDays < 1 ? $"{(int)wait.TotalHours} h {wait.Minutes} min"
+            : (int)wait.TotalDays == 1 ? "1 day" : $"{(int)wait.TotalDays} days";
+    }
+
+    public void Dispose()
+    {
+        Connectivity.Changed -= OnChanged;
+        BgSync.Changed -= OnChanged;
+        _cts.Cancel();
+        _cts.Dispose();
+    }
+}

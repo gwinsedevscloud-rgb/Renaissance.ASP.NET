@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Renaissance.Api.Authorization;
+using Renaissance.Application.Common;
 using Renaissance.Application.DTOs;
 using Renaissance.Application.Services;
 using Renaissance.Domain.Enums;
@@ -13,9 +14,35 @@ public class FieldSyncController : ControllerBase
 {
     private readonly IFieldSyncService _sync;
 
-    public FieldSyncController(IFieldSyncService sync)
+    private readonly IUserModuleAccessService _access;
+
+    public FieldSyncController(IFieldSyncService sync, IUserModuleAccessService access)
     {
         _sync = sync;
+        _access = access;
+    }
+
+    /// <summary>Patients waiting at the service points this person is assigned to.</summary>
+    [HttpGet("waiting")]
+    [RequireModule(AppModule.Clients)]
+    public async Task<ActionResult<List<FieldWaitingPatientDto>>> Waiting([FromQuery] string deviceId, CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue("sub"), out var userId))
+        {
+            return Unauthorized();
+        }
+
+        try
+        {
+            var modules = (await _access.GetAccessibleModulesAsync(userId, cancellationToken))
+                .Where(m => m == AppModule.Triage || HospitalModuleCatalog.ReferralTargetModules.Contains(m))
+                .ToList();
+            return Ok(await _sync.GetWaitingAsync(deviceId, User.Identity?.Name ?? "field", modules, cancellationToken));
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
     }
 
     /// <summary>Download outreach config + clinical catalogs for offline caching.</summary>

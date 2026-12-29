@@ -13,7 +13,7 @@
     </select>
     @if (!string.IsNullOrWhiteSpace(Hint))
     {
-        <div class="form-text">@Hint</div>
+        <div class="form-text">@(Patients.Any(p => p.Status == "waiting") ? "Patients waiting for you come first, then those registered on this tablet." : Hint)</div>
     }
 </div>
 
@@ -25,9 +25,25 @@
     [Parameter] public EventCallback<string> SelectedKeyChanged { get; set; }
     [Parameter] public EventCallback<(Guid? ClientId, Guid? ServerId, string DisplayName)> PatientChanged { get; set; }
 
-    private async Task OnChanged(ChangeEventArgs e)
+    /// <summary>The patient tapped on the waiting list.</summary>
+    [SupplyParameterFromQuery(Name = "patient")] public string? Opened { get; set; }
+
+    private string? _chosenFromList;
+
+    protected override async Task OnParametersSetAsync()
     {
-        var value = e.Value?.ToString() ?? string.Empty;
+        // Once only, so the form is free for the next patient after saving.
+        if (Guid.TryParse(Opened, out var id) && _chosenFromList != Opened && Patients.Any(p => p.ClientRecordId == id))
+        {
+            _chosenFromList = Opened;
+            await SelectAsync(id.ToString());
+        }
+    }
+
+    private Task OnChanged(ChangeEventArgs e) => SelectAsync(e.Value?.ToString() ?? string.Empty);
+
+    private async Task SelectAsync(string value)
+    {
         SelectedKey = value;
         await SelectedKeyChanged.InvokeAsync(value);
 

@@ -4,6 +4,7 @@
 @inject AuthSessionService Auth
 @inject NavigationManager Nav
 @inject FieldQueueService Queue
+@inject WaitingListService Waiting
 @inject NotificationService Notifications
 
 <PageTitle>Triage - MedReach</PageTitle>
@@ -146,7 +147,7 @@
 
         if (Auth.IsAuthenticated)
         {
-            _patients = await Queue.GetLocalPatientsAsync();
+            _patients = await Waiting.GetPatientsAsync();
         }
     }
 

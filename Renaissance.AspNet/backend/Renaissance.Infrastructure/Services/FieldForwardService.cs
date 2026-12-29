@@ -144,15 +144,12 @@ public class FieldForwardService : IFieldForwardService
         var failures = new List<FieldForwardItemDto>();
 
         // Patients first across the batch, then encounters, so cloud receipts exist before linked visits.
-        foreach (var group in pending.GroupBy(x => x.DeviceId))
+        // A visit may be recorded on a different tablet from the one that registered the patient.
+        foreach (var stage in pending.GroupBy(x => x.RecordType switch { "Patient" => 0, "Secondary" => 1, _ => 2 }).OrderBy(g => g.Key))
         {
-            var deviceItems = group.ToList();
-            var patients = deviceItems.Where(x => x.RecordType == "Patient").ToList();
-            var secondaries = deviceItems.Where(x => x.RecordType == "Secondary").ToList();
-            var encounters = deviceItems.Where(x => x.RecordType is not ("Patient" or "Secondary")).ToList();
-
-            foreach (var chunk in new[] { patients, secondaries, encounters }.Where(c => c.Count > 0))
+            foreach (var group in stage.GroupBy(x => x.DeviceId))
             {
+                var chunk = group.ToList();
                 var push = BuildPushRequest(group.Key, chunk);
                 FieldSyncPushResultDto? result;
                 try

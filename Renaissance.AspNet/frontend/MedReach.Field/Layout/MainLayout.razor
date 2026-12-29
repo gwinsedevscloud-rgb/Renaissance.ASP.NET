@@ -4,6 +4,7 @@
 @inject AuthSessionService Auth
 @inject ConnectivityService Connectivity
 @inject OutreachCacheService Cache
+@inject WaitingListService Waiting
 @inject BackgroundSyncWorker BgSync
 @inject NotificationService Notifications
 @inject BrandLogoService Brand
@@ -338,6 +339,7 @@
 
     private async Task LogoutAsync()
     {
+        await Waiting.ClearAsync();
         await Auth.ClearAsync();
         Nav.NavigateTo("login");
     }

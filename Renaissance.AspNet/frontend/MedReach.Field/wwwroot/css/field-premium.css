@@ -3383,3 +3383,42 @@ body:has(.field-login) #app {
   border-radius: 0.6rem;
   font-size: var(--fs-sm);
 }
+
+/* Patients waiting for the signed-in person */
+.field-waiting-refresh { flex: none; width: 2.75rem; height: 2.75rem; border: 1px solid var(--field-line); border-radius: 0.8rem; background: #fff; color: var(--field-green-dark); }
+.field-waiting-refresh:disabled { opacity: 0.55; }
+.field-waiting-refresh .bi { display: inline-block; }
+.field-waiting-refresh.is-busy .bi { animation: field-waiting-spin 0.8s linear infinite; }
+.field-waiting-tabs { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-bottom: 0.8rem; }
+.field-waiting-tabs button { display: inline-flex; align-items: center; gap: 0.45rem; min-height: 2.75rem; padding: 0 0.85rem; border: 1px solid var(--field-line); border-radius: 999px; background: #fff; color: #3d5248; font-size: var(--fs-sm); font-weight: 600; }
+.field-waiting-tabs b { min-width: 1.5rem; padding: 0.1rem 0.4rem; border-radius: 999px; background: #eef3f0; font-size: var(--fs-xs); text-align: center; }
+.field-waiting-tabs button[aria-pressed="true"] { border-color: var(--field-green); background: var(--field-green); color: #fff; }
+.field-waiting-tabs button[aria-pressed="true"] b { background: rgba(255, 255, 255, 0.22); }
+.field-waiting-list { display: grid; gap: 0.55rem; margin: 0; padding: 0; list-style: none; }
+.field-waiting-list li { animation: field-waiting-in 0.35s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.field-waiting-row { display: flex; align-items: center; gap: 0.85rem; min-height: 4.4rem; padding: 0.75rem 0.95rem; border: 1px solid var(--field-line); border-radius: 1rem; background: #fff; color: var(--field-green-deep); text-decoration: none; transition: border-color 0.2s ease, box-shadow 0.2s ease; }
+.field-waiting-row:hover, .field-waiting-row:focus-visible { border-color: var(--field-green); color: var(--field-green-deep); box-shadow: 0 6px 18px rgba(11, 143, 78, 0.12); }
+.field-waiting-row.is-urgent { border-color: #e9b4b4; background: #fff7f7; }
+.field-waiting-icon { display: grid; place-items: center; flex: none; width: 2.6rem; height: 2.6rem; border-radius: 0.8rem; background: #e6f5ec; color: var(--field-green-dark); font-size: 1.15rem; }
+.field-waiting-row.is-urgent .field-waiting-icon { background: #fbe3e3; color: #a62626; }
+.field-waiting-who, .field-waiting-when { display: grid; gap: 0.1rem; min-width: 0; }
+.field-waiting-who { flex: 1; }
+.field-waiting-who strong { overflow-wrap: anywhere; }
+.field-waiting-who span, .field-waiting-when span { font-size: var(--fs-xs); color: #5b6d63; }
+.field-waiting-when { flex: none; max-width: 45%; text-align: right; font-size: var(--fs-sm); }
+.field-waiting-when em { justify-self: end; padding: 0.05rem 0.5rem; border-radius: 999px; background: #c93b3b; color: #fff; font-size: var(--fs-xs); font-style: normal; font-weight: 700; }
+.field-waiting-row > .bi { flex: none; color: #8a9a91; }
+.field-waiting-empty { display: flex; align-items: center; gap: 0.8rem; padding: 1.2rem; border: 1px dashed #c9d8cf; border-radius: 1rem; background: #fff; color: #3d5248; }
+.field-waiting-empty .bi { font-size: 1.5rem; color: var(--field-green); }
+.field-waiting-empty p { margin: 0; }
+.field-waiting-more { width: 100%; min-height: 2.75rem; margin-top: 0.55rem; border: 1px solid var(--field-line); border-radius: 1rem; background: #fff; color: var(--field-green-dark); font-size: var(--fs-sm); font-weight: 600; }
+.field-waiting-open { display: inline-flex; align-items: center; min-height: 2.75rem; color: var(--field-green-dark); font-size: var(--fs-sm); font-weight: 600; }
+@media (max-width: 575.98px) {
+  .field-waiting-tabs { flex-wrap: nowrap; margin-inline: -1rem; padding: 0 1rem 0.3rem; overflow-x: auto; }
+  .field-waiting-tabs button { flex: none; }
+}
+@keyframes field-waiting-spin { to { transform: rotate(360deg); } }
+@keyframes field-waiting-in { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) {
+  .field-waiting-list li, .field-waiting-refresh.is-busy .bi { animation: none; }
+}

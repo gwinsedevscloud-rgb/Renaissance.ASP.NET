@@ -1,4 +1,5 @@
 using Renaissance.Application.DTOs;
+using Renaissance.Domain.Enums;
 
 namespace Renaissance.Application.Services;
 
@@ -15,6 +16,13 @@ public interface IFieldSyncService
         string actor,
         Guid userId,
         bool isSystemAdmin,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Patients waiting at the given service points, urgent first, then by longest wait. Approved tablets only.</summary>
+    Task<List<FieldWaitingPatientDto>> GetWaitingAsync(
+        string deviceId,
+        string actor,
+        IReadOnlyList<AppModule> modules,
         CancellationToken cancellationToken = default);
 
     Task<List<FieldDeviceDto>> ListDevicesAsync(CancellationToken cancellationToken = default);

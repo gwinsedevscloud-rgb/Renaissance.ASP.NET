@@ -442,6 +442,27 @@ public sealed class QueueItem
     public FieldPendingServiceDto? Service { get; set; }
 }
 
+/// <summary>A patient waiting at a service point, as the server lists them.</summary>
+public sealed class WaitingPatientDto
+{
+    public Guid PatientId { get; set; }
+    /// <summary>The id given by the tablet that registered the patient, if one did.</summary>
+    public Guid? TabletRecordId { get; set; }
+    public string FullName { get; set; } = string.Empty;
+    public string ClientNumber { get; set; } = string.Empty;
+    public int Age { get; set; }
+    public string AgeUnit { get; set; } = "Years";
+    public string Sex { get; set; } = string.Empty;
+    public FieldAppModule Module { get; set; }
+    public FieldAppModule FromModule { get; set; }
+    public bool Urgent { get; set; }
+    public string? AttendedBy { get; set; }
+    public DateTime WaitingSinceUtc { get; set; }
+
+    /// <summary>What this tablet's records use for the patient, so the cloud can match them later.</summary>
+    public Guid RecordId => TabletRecordId ?? PatientId;
+}
+
 public sealed class LocalPatientOption
 {
     public Guid ClientRecordId { get; set; }

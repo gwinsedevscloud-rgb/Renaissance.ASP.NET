@@ -1,4 +1,5 @@
 using Renaissance.Application.Common;
+using Renaissance.Domain.Enums;
 
 namespace Renaissance.Application.DTOs;
 
@@ -18,6 +19,28 @@ public class FieldSyncPullDto
     public FieldCatalogDto Catalog { get; set; } = new();
     /// <summary>Stock as of this download, so a tablet can warn and block while offline.</summary>
     public List<StockItemDto> StockLevels { get; set; } = [];
+}
+
+/// <summary>A patient waiting at a service point, as shown on a tablet's Home.</summary>
+public class FieldWaitingPatientDto
+{
+    public Guid PatientId { get; set; }
+    /// <summary>
+    /// The id given by the tablet that registered the patient. Visits must carry it, because that is how the
+    /// cloud finds the patient when a LAN laptop uploads. Null for patients registered on the website.
+    /// </summary>
+    public Guid? TabletRecordId { get; set; }
+    public string FullName { get; set; } = string.Empty;
+    public string ClientNumber { get; set; } = string.Empty;
+    public int Age { get; set; }
+    public string AgeUnit { get; set; } = "Years";
+    public string Sex { get; set; } = string.Empty;
+    public AppModule Module { get; set; }
+    public AppModule FromModule { get; set; }
+    public bool Urgent { get; set; }
+    /// <summary>The colleague already attending to the patient, if any.</summary>
+    public string? AttendedBy { get; set; }
+    public DateTime WaitingSinceUtc { get; set; }
 }
 
 public class FieldCatalogDto

@@ -39,6 +39,7 @@ public class FieldSyncService : IFieldSyncService
     private readonly IAncillaryService _ancillary;
     private readonly IServiceRecordService _services;
     private readonly IDrugListService _drugs;
+    private readonly IReferralService _referrals;
 
     public FieldSyncService(
         IApplicationDbContext db,
@@ -56,8 +57,10 @@ public class FieldSyncService : IFieldSyncService
         IOutreachStockService stock,
         IAncillaryService ancillary,
         IServiceRecordService services,
-        IDrugListService drugs)
+        IDrugListService drugs,
+        IReferralService referrals)
     {
+        _referrals = referrals;
         _stock = stock;
         _ancillary = ancillary;
         _services = services;
@@ -228,6 +231,50 @@ public class FieldSyncService : IFieldSyncService
             .ToDictionaryAsync(x => x.DeviceId, x => x.Count, cancellationToken);
 
         return devices.Select(d => ToDeviceDto(d, counts.GetValueOrDefault(d.DeviceId))).ToList();
+    }
+
+    public async Task<List<FieldWaitingPatientDto>> GetWaitingAsync(
+        string deviceId,
+        string actor,
+        IReadOnlyList<AppModule> modules,
+        CancellationToken cancellationToken = default)
+    {
+        await TouchDeviceAsync(deviceId.Trim(), null, actor, pull: false, push: false, requireAuthorized: true, cancellationToken);
+
+        var waiting = new List<ReferralQueueItemDto>();
+        foreach (var module in modules)
+        {
+            waiting.AddRange(await _referrals.GetQueueAsync(module, cancellationToken));
+        }
+
+        var patientIds = waiting.Select(w => w.PatientId).Distinct().ToList();
+        var tabletIds = (await _db.FieldSyncReceipts.AsNoTracking()
+                .Where(r => r.RecordType == "Patient" && patientIds.Contains(r.ServerId))
+                .OrderBy(r => r.SyncedAtUtc)
+                .Select(r => new { r.ServerId, r.ClientRecordId })
+                .ToListAsync(cancellationToken))
+            .GroupBy(r => r.ServerId)
+            .ToDictionary(g => g.Key, g => g.First().ClientRecordId);
+
+        return waiting
+            .OrderBy(w => w.Priority)
+            .ThenBy(w => w.CreatedDate)
+            .Select(w => new FieldWaitingPatientDto
+            {
+                PatientId = w.PatientId,
+                TabletRecordId = tabletIds.TryGetValue(w.PatientId, out var id) ? id : null,
+                FullName = w.PatientFullName,
+                ClientNumber = w.ClientNumber,
+                Age = w.PatientAge ?? 0,
+                AgeUnit = w.PatientAgeUnit ?? "Years",
+                Sex = w.PatientSex ?? string.Empty,
+                Module = w.TargetModule,
+                FromModule = w.SourceModule,
+                Urgent = w.Priority != ReferralPriority.Routine,
+                AttendedBy = w.Status == ReferralStatus.InProgress ? w.AttendedBy : null,
+                WaitingSinceUtc = DateTime.SpecifyKind(w.CreatedDate ?? DateTime.UtcNow, DateTimeKind.Utc)
+            })
+            .ToList();
     }
 
     public async Task<FieldDeviceDto> RegisterDeviceAsync(
@@ -473,7 +520,7 @@ public class FieldSyncService : IFieldSyncService
         Dictionary<Guid, Guid> patientMap,
         CancellationToken cancellationToken)
     {
-        var (early, patientId) = await PrepareEncounterAsync(pending.ClientRecordId, pending.ServerPatientId, pending.ClientPatientRecordId, "triage", patientMap, cancellationToken);
+        var (early, patientId) = await PrepareEncounterAsync(deviceId, pending.ClientRecordId, pending.ServerPatientId, pending.ClientPatientRecordId, "triage", patientMap, cancellationToken);
         if (early is not null)
         {
             return early;
@@ -509,7 +556,7 @@ public class FieldSyncService : IFieldSyncService
         Dictionary<Guid, Guid> patientMap,
         CancellationToken cancellationToken)
     {
-        var (early, patientId) = await PrepareEncounterAsync(pending.ClientRecordId, pending.ServerPatientId, pending.ClientPatientRecordId, "laboratory", patientMap, cancellationToken);
+        var (early, patientId) = await PrepareEncounterAsync(deviceId, pending.ClientRecordId, pending.ServerPatientId, pending.ClientPatientRecordId, "laboratory", patientMap, cancellationToken);
         if (early is not null)
         {
             return early;
@@ -542,7 +589,7 @@ public class FieldSyncService : IFieldSyncService
         Dictionary<Guid, Guid> patientMap,
         CancellationToken cancellationToken)
     {
-        var (early, patientId) = await PrepareEncounterAsync(pending.ClientRecordId, pending.ServerPatientId, pending.ClientPatientRecordId, "consultation", patientMap, cancellationToken);
+        var (early, patientId) = await PrepareEncounterAsync(deviceId, pending.ClientRecordId, pending.ServerPatientId, pending.ClientPatientRecordId, "consultation", patientMap, cancellationToken);
         if (early is not null)
         {
             return early;
@@ -586,7 +633,7 @@ public class FieldSyncService : IFieldSyncService
         Dictionary<Guid, Guid> patientMap,
         CancellationToken cancellationToken)
     {
-        var (early, patientId) = await PrepareEncounterAsync(pending.ClientRecordId, pending.ServerPatientId, pending.ClientPatientRecordId, "pharmacy", patientMap, cancellationToken);
+        var (early, patientId) = await PrepareEncounterAsync(deviceId, pending.ClientRecordId, pending.ServerPatientId, pending.ClientPatientRecordId, "pharmacy", patientMap, cancellationToken);
         if (early is not null)
         {
             return early;
@@ -662,7 +709,7 @@ public class FieldSyncService : IFieldSyncService
         Dictionary<Guid, Guid> patientMap,
         CancellationToken cancellationToken)
     {
-        var (early, patientId) = await PrepareEncounterAsync(pending.ClientRecordId, pending.ServerPatientId, pending.ClientPatientRecordId, "dental", patientMap, cancellationToken);
+        var (early, patientId) = await PrepareEncounterAsync(deviceId, pending.ClientRecordId, pending.ServerPatientId, pending.ClientPatientRecordId, "dental", patientMap, cancellationToken);
         if (early is not null)
         {
             return early;
@@ -694,7 +741,7 @@ public class FieldSyncService : IFieldSyncService
         Dictionary<Guid, Guid> patientMap,
         CancellationToken cancellationToken)
     {
-        var (early, patientId) = await PrepareEncounterAsync(pending.ClientRecordId, pending.ServerPatientId, pending.ClientPatientRecordId, "eye clinic", patientMap, cancellationToken);
+        var (early, patientId) = await PrepareEncounterAsync(deviceId, pending.ClientRecordId, pending.ServerPatientId, pending.ClientPatientRecordId, "eye clinic", patientMap, cancellationToken);
         if (early is not null)
         {
             return early;
@@ -732,7 +779,7 @@ public class FieldSyncService : IFieldSyncService
         Dictionary<Guid, Guid> patientMap,
         CancellationToken cancellationToken)
     {
-        var (early, patientId) = await PrepareEncounterAsync(pending.ClientRecordId, pending.ServerPatientId, pending.ClientPatientRecordId, "this service", patientMap, cancellationToken);
+        var (early, patientId) = await PrepareEncounterAsync(deviceId, pending.ClientRecordId, pending.ServerPatientId, pending.ClientPatientRecordId, "this service", patientMap, cancellationToken);
         if (early is not null)
         {
             return early;
@@ -836,6 +883,7 @@ public class FieldSyncService : IFieldSyncService
     /// Returns a result to send back immediately, or the server patient id to continue with.
     /// </summary>
     private async Task<(FieldSyncItemResultDto? Early, Guid PatientId)> PrepareEncounterAsync(
+        string deviceId,
         Guid clientRecordId,
         Guid? serverPatientId,
         Guid? clientPatientRecordId,
@@ -855,9 +903,66 @@ public class FieldSyncService : IFieldSyncService
         }
 
         var patientId = await ResolvePatientIdAsync(serverPatientId, clientPatientRecordId, patientMap, cancellationToken);
-        return patientId.HasValue
-            ? (null, patientId.Value)
-            : (Fail(clientRecordId, $"Patient must be synced before {stationLabel}."), Guid.Empty);
+        if (patientId is null)
+        {
+            return (Fail(clientRecordId, $"Patient must be synced before {stationLabel}."), Guid.Empty);
+        }
+
+        // A tablet sends the server's own id as the patient record when no tablet registered this patient.
+        if (_deployment.EnableCloudUpload && clientPatientRecordId == patientId)
+        {
+            await QueuePatientForCloudAsync(patientId.Value, deviceId, cancellationToken);
+        }
+
+        return (null, patientId.Value);
+    }
+
+    /// <summary>
+    /// Patients registered on the laptop's own pages are not queued for the cloud. Once a tablet records a visit for one,
+    /// the patient has to go up first or that visit could never be uploaded. Saved together with the visit.
+    /// </summary>
+    private async Task QueuePatientForCloudAsync(Guid patientId, string deviceId, CancellationToken cancellationToken)
+    {
+        if (await _db.FieldForwardOutboxes.FindAsync([patientId], cancellationToken) is not null
+            || await _db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == patientId, cancellationToken) is not { } patient)
+        {
+            return;
+        }
+
+        var capturedAt = patient.CreatedDate ?? DateTime.UtcNow;
+        _db.FieldForwardOutboxes.Add(new FieldForwardOutbox
+        {
+            ClientRecordId = patientId,
+            RecordType = "Patient",
+            DeviceId = deviceId,
+            PayloadJson = JsonSerializer.Serialize(new FieldPendingPatientDto
+            {
+                ClientRecordId = patientId,
+                CapturedBy = patient.CreatedBy?.Split('|')[0],
+                CapturedAtUtc = capturedAt,
+                CareProgramId = patient.CareProgramId,
+                ClientNumber = patient.ClientNumber,
+                // Joins the cloud's patient of this number if there is one; otherwise registers them under it.
+                SamePatientNumber = patient.ClientNumber,
+                FullName = patient.FullName,
+                Age = patient.Age,
+                AgeUnit = patient.AgeUnit,
+                Sex = patient.Sex,
+                MaritalStatus = patient.MaritalStatus,
+                Tribe = patient.Tribe,
+                Religion = patient.Religion,
+                Occupation = patient.Occupation,
+                Education = patient.Education,
+                MonthlyIncome = patient.MonthlyIncome,
+                Address = patient.Address,
+                PhoneNumber = patient.PhoneNumber
+            }, OutboxJson),
+            ClientNumber = patient.ClientNumber,
+            LanServerId = patientId,
+            Status = FieldForwardStatuses.Pending,
+            CapturedAtUtc = capturedAt,
+            QueuedAtUtc = DateTime.UtcNow
+        });
     }
 
     /// <summary>
