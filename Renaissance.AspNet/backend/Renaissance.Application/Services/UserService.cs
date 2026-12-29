@@ -26,11 +26,22 @@ public class UserService : IUserService
         return _db.Users.Where(u => !u.Archived && u.TenantId == tenantId);
     }
 
+    private Task<IQueryable<AppUser>> VisibleUsersAsync(CancellationToken cancellationToken)
+        => AdminAccounts.VisibleAsync(TenantUsers(), _db, _tenant, cancellationToken);
+
+    /// <summary>MedReach staff are never given an administrator role. An administrator keeps the one they have.</summary>
+    private void EnsureAssignable(AppRole role, Guid? currentRoleId)
+    {
+        if (AdminAccounts.AppliesTo(_tenant.TenantId) && AdminAccounts.IsAdminRole(role) && role.Id != currentRoleId)
+        {
+            throw new InvalidOperationException($"The {role.Name} role cannot be given to staff. Choose another role, such as M&E.");
+        }
+    }
+
     public async Task<List<UserDto>> GetAllAsync(CancellationToken cancellationToken = default)
     {
         var tenantId = _tenant.RequireTenantId();
-        var users = await _db.Users.AsNoTracking()
-            .Where(u => !u.Archived && u.TenantId == tenantId)
+        var users = await (await VisibleUsersAsync(cancellationToken)).AsNoTracking()
             .Include(u => u.Role)
             .Include(u => u.ModuleAccess)
             .OrderBy(u => u.FullName)
@@ -47,7 +58,7 @@ public class UserService : IUserService
 
     public async Task<UserDto?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var user = await TenantUsers().AsNoTracking()
+        var user = await (await VisibleUsersAsync(cancellationToken)).AsNoTracking()
             .Include(u => u.Role)
             .ThenInclude(r => r!.ModuleAccess)
             .Include(u => u.ModuleAccess)
@@ -95,6 +106,7 @@ public class UserService : IUserService
             throw new InvalidOperationException("Platform Administrator accounts can only be created by the platform.");
         }
 
+        EnsureAssignable(role, null);
         await EnsureMayManageAsync(role.IsSystem, cancellationToken);
         var modules = ResolveRequestedModules(request.Modules, role);
         UserModuleResolver.ValidateModules(modules, role);
@@ -122,7 +134,7 @@ public class UserService : IUserService
 
     public async Task<UserDto?> UpdateAsync(Guid id, UpdateUserRequest request, CancellationToken cancellationToken = default)
     {
-        var user = await TenantUsers()
+        var user = await (await VisibleUsersAsync(cancellationToken))
             .Include(u => u.Role)
             .Include(u => u.ModuleAccess)
             .FirstOrDefaultAsync(u => u.Id == id, cancellationToken);
@@ -142,14 +154,19 @@ public class UserService : IUserService
             throw new InvalidOperationException("Platform Administrator accounts can only be created by the platform.");
         }
 
-        if (user.Role?.IsSystem == true && !request.IsActive)
+        EnsureAssignable(role, user.RoleId);
+        // MedReach cannot make a new administrator, so its last one must not lose the role either.
+        var losesRole = AdminAccounts.AppliesTo(_tenant.TenantId) && !role.IsSystem;
+        if (user.Role?.IsSystem == true && (!request.IsActive || losesRole))
         {
             var otherAdmins = await TenantUsers().CountAsync(
                 u => u.Id != id && u.IsActive && u.Role != null && u.Role.IsSystem,
                 cancellationToken);
             if (otherAdmins == 0)
             {
-                throw new InvalidOperationException("Cannot disable the last administrator.");
+                throw new InvalidOperationException(request.IsActive
+                    ? "Cannot change the role of the last administrator."
+                    : "Cannot disable the last administrator.");
             }
         }
 
@@ -180,7 +197,7 @@ public class UserService : IUserService
 
     public async Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var user = await TenantUsers().Include(u => u.Role).FirstOrDefaultAsync(u => u.Id == id, cancellationToken);
+        var user = await (await VisibleUsersAsync(cancellationToken)).Include(u => u.Role).FirstOrDefaultAsync(u => u.Id == id, cancellationToken);
         if (user is null)
         {
             return false;

@@ -310,6 +310,12 @@
                 return;
             }
 
+            // An administrator's own role is not offered to staff, but their account must still show it.
+            if (_roles.All(r => r.Id != user.RoleId) && await Api.GetRoleAsync(user.RoleId) is { } own)
+            {
+                _roles.Insert(0, own);
+            }
+
             _model = new UserForm
             {
                 UserName = user.UserName,

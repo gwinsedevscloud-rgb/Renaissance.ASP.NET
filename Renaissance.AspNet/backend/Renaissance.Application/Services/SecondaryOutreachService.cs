@@ -391,9 +391,10 @@ public class SecondaryOutreachService : ISecondaryOutreachService
             return [];
         }
 
+        var people = await AdminAccounts.VisibleAsync(_db.Users.AsNoTracking().Where(u => !u.Archived), _db, _tenant, cancellationToken);
         return await _db.CareProgramStaff.AsNoTracking()
             .Where(s => s.CareProgramId == programId)
-            .Join(_db.Users.AsNoTracking().Where(u => !u.Archived),
+            .Join(people,
                 s => s.UserId,
                 u => u.Id,
                 (s, u) => new { Staff = s, User = u })
@@ -428,6 +429,17 @@ public class SecondaryOutreachService : ISecondaryOutreachService
         _db.CareProgramStaff.RemoveRange(existing);
 
         var userIds = request.UserIds.Distinct().ToList();
+        if (await AdminAccounts.AreHiddenAsync(_db, _tenant, cancellationToken))
+        {
+            // The sender cannot see these accounts, so leaving them out was not a choice to remove them.
+            var before = existing.Select(s => s.UserId).ToList();
+            var admins = await _db.Users.AsNoTracking().Where(AdminAccounts.IsAdmin)
+                .Where(u => u.TenantId == program.TenantId)
+                .Select(u => u.Id)
+                .ToListAsync(cancellationToken);
+            userIds = userIds.Except(admins).Union(admins.Intersect(before)).ToList();
+        }
+
         if (userIds.Count > 0)
         {
             var validUsers = await _db.Users.AsNoTracking()

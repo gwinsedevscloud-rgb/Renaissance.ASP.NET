@@ -747,6 +747,8 @@ public partial class CareProgramService : ICareProgramService
         return generated.Count;
     }
 
+    private bool? _adminsHidden;
+
     private async Task<CareProgramDto> ToDtoAsync(CareProgram program, CancellationToken cancellationToken)
     {
         var registeredCount = program.LinkedClinicalModule.HasValue
@@ -762,9 +764,11 @@ public partial class CareProgramService : ICareProgramService
                 .CountAsync(x => x.CareProgramId == program.Id && !x.Archived && x.Status == ProgramPatientIdStatus.Available, cancellationToken)
             : 0;
 
+        _adminsHidden ??= await AdminAccounts.AreHiddenAsync(_db, _tenant, cancellationToken);
+        var people = _db.Users.AsNoTracking().Where(u => !u.Archived);
         var staff = await _db.CareProgramStaff.AsNoTracking()
                 .Where(s => s.CareProgramId == program.Id)
-                .Join(_db.Users.AsNoTracking().Where(u => !u.Archived),
+                .Join(_adminsHidden.Value ? people.Where(AdminAccounts.IsStaff) : people,
                     s => s.UserId,
                     u => u.Id,
                     (s, u) => new { s, u })

@@ -44,7 +44,8 @@ public class PerformanceService : IPerformanceService
                 u.UserName,
                 u.FullName,
                 RoleName = u.Role!.Name,
-                IsActive = u.IsActive && !u.Archived
+                IsActive = u.IsActive && !u.Archived,
+                IsAdmin = u.Role!.IsSystem || u.RoleId == TenantService.TenantAdministratorRoleId
             })
             .ToListAsync(cancellationToken);
 
@@ -71,9 +72,15 @@ public class PerformanceService : IPerformanceService
             UnnamedServices = entries.Count(e => e.Work != Work.Registered && Unnamed(e))
         };
 
+        var hideAdmins = await AdminAccounts.AreHiddenAsync(_db, _tenant, cancellationToken);
         var listed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var user in users)
         {
+            if (user.IsAdmin && hideAdmins)
+            {
+                continue;
+            }
+
             var mine = byUser[user.UserName].ToList();
             // Staff with nothing recorded are still listed, so a blank row is visible.
             var expected = user.IsActive && user.RoleName != "Stakeholder" && (assigned is null || assigned.Contains(user.Id));

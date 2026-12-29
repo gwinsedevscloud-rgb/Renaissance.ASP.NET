@@ -37,14 +37,21 @@ public class RoleService : IRoleService
             .OrderBy(r => r.Name)
             .ToListAsync(cancellationToken);
 
-        return roles.Select(ToDto).ToList();
+        // MedReach staff are never given these, so they are not offered anywhere.
+        return roles.Where(r => !AdminAccounts.AppliesTo(_tenant.TenantId) || !AdminAccounts.IsAdminRole(r))
+            .Select(ToDto).ToList();
     }
 
     public async Task<RoleDto?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
         var role = await WithDetails(VisibleRoles().AsNoTracking())
             .FirstOrDefaultAsync(r => r.Id == id, cancellationToken);
-        return role is null ? null : ToDto(role);
+        if (role is null || (AdminAccounts.IsAdminRole(role) && await AdminAccounts.AreHiddenAsync(_db, _tenant, cancellationToken)))
+        {
+            return null;
+        }
+
+        return ToDto(role);
     }
 
     public async Task<List<ModuleDescriptorDto>> GetModulesAsync(CancellationToken cancellationToken = default)
