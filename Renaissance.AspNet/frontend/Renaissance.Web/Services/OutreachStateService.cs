@@ -117,7 +117,7 @@ public sealed class OutreachStateService
         NamedAtSignIn = null;
         Apply(status);
         return picked && Chosen is { } chosen
-            ? $"You are working on {ProgrammeNames.Short(chosen.Program.ProgramType)}: {chosen.Program.Name}. To change it, open Programme in the menu."
+            ? $"You are working on {ProgrammeNames.Short(chosen.Program.ProgramType)}: {chosen.Program.Name}. To change it, click your name at the bottom of the menu."
             : null;
     }
 
