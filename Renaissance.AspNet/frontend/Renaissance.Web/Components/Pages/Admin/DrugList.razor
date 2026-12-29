@@ -48,10 +48,6 @@
         <form class="section-card p-3 mb-3" @onsubmit="SaveAsync" @onsubmit:preventDefault="true">
             <h2 class="h6 mb-3">@(_form.Id == Guid.Empty ? "Add a medicine" : $"Edit {_editingName}")</h2>
             <div class="row g-2 align-items-end">
-                <div class="col-md-4">
-                    <label class="form-label" for="drug-name">Medicine</label>
-                    <input id="drug-name" class="form-control" maxlength="200" autocomplete="off" @bind="_form.Name" placeholder="e.g. Amoxicillin 500 mg" />
-                </div>
                 <div class="col-md-3">
                     <label class="form-label" for="drug-category">Group</label>
                     <input id="drug-category" class="form-control" maxlength="100" list="drug-groups" autocomplete="off" @bind="_form.Category" placeholder="Pick or type" />
@@ -62,17 +58,21 @@
                         }
                     </datalist>
                 </div>
+                <div class="col-md-4">
+                    <label class="form-label" for="drug-name">Medicine</label>
+                    <input id="drug-name" class="form-control" maxlength="200" autocomplete="off" @bind="_form.Name" placeholder="e.g. Amoxicillin 500 mg" />
+                </div>
                 <div class="col-md-5">
                     <label class="form-label" for="drug-dosage">Dose</label>
                     <input id="drug-dosage" class="form-control" maxlength="100" @bind="_form.Dosage" placeholder="e.g. 1 capsule" />
                 </div>
-                <div class="col-md-4">
+                <div class="col-md-3">
                     <label class="form-label" for="drug-frequency">How often</label>
                     <input id="drug-frequency" class="form-control" maxlength="100" @bind="_form.Frequency" placeholder="e.g. Three times daily" />
                 </div>
-                <div class="col-md-3">
+                <div class="col-md-4">
                     <label class="form-label" for="drug-duration">For how long</label>
-                    <input id="drug-duration" class="form-control" maxlength="100" @bind="_form.Duration" placeholder="e.g. 7 days" />
+                    <input id="drug-duration" class="form-control" value="@_form.Duration" disabled placeholder="Filled in by the pharmacy" />
                 </div>
                 <div class="col-md-5 text-md-end">
                     @if (_form.Id != Guid.Empty)
