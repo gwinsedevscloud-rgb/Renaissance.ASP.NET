@@ -57,7 +57,7 @@ def stop(process):
     process.terminate()
     process.wait(30)
     text = open("api.log").read()
-    print("\n".join(line for line in text.splitlines() if "rchived" in line or "not replaced" in line or "xception" in line)[:3000])
+    print("\n".join(line for line in text.splitlines() if "Archived " in line and "sample" in line or "not replaced" in line or "xception:" in line)[:3000])
 
 
 for _ in range(60):
@@ -70,7 +70,14 @@ for _ in range(60):
 stop(start(LIVE, ASPNETCORE_ENVIRONMENT="Development", SampleData__Enabled="true"))
 upgrading = sql("SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId LIKE '%AddStaffEmail'") == "0"
 print("Upgrading from a version without staff email:", upgrading)
-copy = lambda table, where, changes: f"SELECT TOP 1 * INTO #x FROM {table} WHERE {where}; UPDATE #x SET {changes}; INSERT INTO {table} SELECT * FROM #x; DROP TABLE #x;"
+names = iter(range(99))
+
+
+def copy(table, where, changes):
+    x = f"#x{next(names)}"
+    return f"SELECT TOP 1 * INTO {x} FROM {table} WHERE {where}; UPDATE {x} SET {changes}; INSERT INTO {table} SELECT * FROM {x}; "
+
+
 sql(copy("tenant", f"Id='{MED}'", "Id='bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', Code='acme', Name='Acme'")
     + copy("patient", "Archived=0", "Id='cccccccc-cccc-cccc-cccc-cccccccccccc', TenantId='bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', ClientNumber='ACME-1', CreatedBy='staff'")
     + copy("ren_triage", "Archived=0", "Id=NEWID(), PatientId='cccccccc-cccc-cccc-cccc-cccccccccccc'")

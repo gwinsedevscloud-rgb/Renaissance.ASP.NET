@@ -7,6 +7,7 @@ on:
     branches-ignore: [main]
     paths:
       - "Renaissance.AspNet/backend/**"
+      - "Renaissance.AspNet/deploy/check_upgrade.py"
       - ".github/workflows/check-upgrade.yml"
 
 permissions:
