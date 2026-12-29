@@ -8,6 +8,19 @@ public class ProgramDrug : ListedDrug
     public bool IsActive { get; set; } = true;
 }
 
+/// <summary>One row of an Excel drug list, as typed.</summary>
+public class DrugFileRow
+{
+    public int Row { get; set; }
+    public string Category { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string Dosage { get; set; } = string.Empty;
+    public string Frequency { get; set; } = string.Empty;
+    public int? Quantity { get; set; }
+    public string? QuantityProblem { get; set; }
+    public string Unit { get; set; } = string.Empty;
+}
+
 public enum DrugImportAction
 {
     Add,

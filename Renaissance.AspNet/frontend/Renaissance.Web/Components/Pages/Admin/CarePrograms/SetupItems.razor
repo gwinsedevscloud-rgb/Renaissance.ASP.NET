@@ -1,5 +1,6 @@
 @* Steps 4 and 5: what the outreach carries, with the numbers for each day. *@
 @inject RenaissanceApiClient Api
+@inject IJSRuntime Js
 
 <div class="setup-bar">
     <label class="setup-search">
@@ -8,11 +9,34 @@
                @bind="_search" @bind:event="oninput" />
     </label>
     <SetupImport Label="@(Lab ? "Copy tests from another outreach" : "Copy the list of another outreach")" Programs="Programs" OwnId="OwnId" OnPicked="CopyAsync" />
+    @if (!Lab)
+    {
+        <label class="btn btn-outline-primary btn-sm setup-file @(_reading ? "disabled" : null)">
+            <i class="bi bi-file-earmark-spreadsheet" aria-hidden="true"></i> @(_reading ? "Reading…" : "Import from Excel")
+            <InputFile @key="_inputKey" OnChange="ImportAsync" class="visually-hidden" accept=".xlsx" disabled="@_reading" />
+        </label>
+        <button type="button" class="btn btn-link btn-sm" @onclick="ExampleAsync">Download example</button>
+    }
 </div>
 
 @if (_error is not null)
 {
     <div class="alert alert-danger" role="alert">@_error</div>
+}
+
+@if (_imported is not null)
+{
+    <div class="alert @(_leftOut.Count == 0 && Unfinished == 0 ? "alert-success" : "alert-warning")" role="status">
+        <strong>@_imported</strong>
+        @if (Unfinished > 0)
+        {
+            <div>@Unfinished @(Unfinished == 1 ? "item still needs" : "items still need") a quantity, dose or how often. The empty boxes are marked below.</div>
+        }
+        @foreach (var note in _leftOut)
+        {
+            <div class="small">@note</div>
+        }
+    </div>
 }
 
 <div class="setup-picks">
@@ -123,6 +147,13 @@ else
     private string? _group;
     private string? _error;
     private SetupItem? _open;
+    private bool _reading;
+    private int _inputKey;
+    private string? _imported;
+    private List<string> _leftOut = [];
+
+    private int Unfinished => Items.Count(i => i.Quantity < 1
+        || (i.Kind == StockCategory.Medicine && (i.Dosage.Trim().Length == 0 || i.Frequency.Trim().Length == 0)));
 
     private IEnumerable<ListedDrug> Known => Lab ? LabOptions.Select(name => new ListedDrug { Name = name }) : Options;
 
@@ -174,6 +205,116 @@ else
     {
         item.Days[day] = int.TryParse(e.Value?.ToString(), out var quantity) ? Math.Clamp(quantity, 0, 1_000_000) : 0;
         item.Quantity = item.Days.Sum();
+    }
+
+    /// <summary>Puts the rows of an Excel list on this page, where the user can still change them before going on.</summary>
+    private async Task ImportAsync(InputFileChangeEventArgs e)
+    {
+        _reading = true;
+        _error = _imported = null;
+        _leftOut = [];
+        try
+        {
+            var rows = await Api.ReadDrugFileAsync(await ExcelUpload.ReadAsync(e.File), e.File.Name);
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var added = new List<SetupItem>();
+            var updated = 0;
+            foreach (var row in rows)
+            {
+                if (row.Name.Length == 0)
+                {
+                    _leftOut.Add($"Row {row.Row} left out: no medicine name.");
+                }
+                else if (!seen.Add(row.Name))
+                {
+                    _leftOut.Add($"Row {row.Row} left out: {row.Name} is already higher up in the file. To keep both, put the strength in the name.");
+                }
+                else
+                {
+                    var item = Items.FirstOrDefault(i => Medicines.Same(i.Name, row.Name));
+                    if (item is null)
+                    {
+                        added.Add(item = FromFile(row));
+                    }
+                    else
+                    {
+                        updated++;
+                    }
+
+                    Fill(item, row);
+                    if (row.QuantityProblem is not null)
+                    {
+                        _leftOut.Add($"Row {row.Row}: “{row.QuantityProblem}” is not a whole number. Check the quantity of {item.Name} below.");
+                    }
+                }
+            }
+
+            Items.InsertRange(0, added);
+            _imported = $"{e.File.Name}: {added.Count:N0} added{(updated > 0 ? $", {updated:N0} updated" : null)}.";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException or IOException)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _reading = false;
+            // Lets the same file be chosen again after it was corrected.
+            _inputKey++;
+        }
+    }
+
+    private SetupItem FromFile(DrugFileRow row)
+    {
+        var known = Options.FirstOrDefault(o => Medicines.Same(o.Name, row.Name));
+        var group = new string([.. row.Category.ToLowerInvariant().Where(char.IsLetter)]);
+        var kind = known?.Category == Medicines.Net || group is "itn" or "itns" or "net" or "nets" ? StockCategory.Net
+            : known is null && (group is "otheritem" or "otheritems" or "item" or "items" or "consumable" or "consumables"
+                || ServiceForms.IsCondom(row.Name) || Medicines.Same(row.Name, ServiceForms.Toothpaste)) ? StockCategory.Other
+            : StockCategory.Medicine;
+        return new SetupItem
+        {
+            Kind = kind,
+            Name = known?.Name ?? row.Name,
+            Category = known?.Category ?? (kind == StockCategory.Medicine ? "Other" : string.Empty),
+            Dosage = known?.Dosage ?? string.Empty,
+            Frequency = known?.Frequency ?? string.Empty,
+            Duration = known?.Duration ?? string.Empty,
+            Days = DaySplit.Even(0, Dates.Count)
+        };
+    }
+
+    // An empty cell keeps what the item already has.
+    private void Fill(SetupItem item, DrugFileRow row)
+    {
+        if (item.Kind == StockCategory.Medicine)
+        {
+            // The same group typed in other capitals is still the same group.
+            item.Category = row.Category.Length == 0 ? item.Category
+                : Options.FirstOrDefault(o => Medicines.Same(o.Category, row.Category))?.Category ?? row.Category;
+            item.Dosage = row.Dosage.Length > 0 ? row.Dosage : item.Dosage;
+            item.Frequency = row.Frequency.Length > 0 ? row.Frequency : item.Frequency;
+        }
+
+        item.Unit = row.Unit.Length > 0 ? row.Unit : item.Unit;
+        if (row.Quantity is { } quantity && quantity != item.Quantity)
+        {
+            item.Quantity = quantity;
+            item.Days = DaySplit.Even(quantity, Dates.Count);
+        }
+    }
+
+    private async Task ExampleAsync()
+    {
+        try
+        {
+            await Js.InvokeVoidAsync("renaissanceDownloadBytes", "outreach-items-example.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", await Api.GetDrugListExampleAsync(withQuantities: true));
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException or JSException)
+        {
+            _error = ex.Message;
+        }
     }
 
     private async Task CopyAsync(CareProgramDto program)

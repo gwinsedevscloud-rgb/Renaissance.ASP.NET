@@ -472,9 +472,17 @@ public class RenaissanceApiClient
         return (await response.Content.ReadFromJsonAsync<List<DrugImportLine>>(JsonOptions, ct))!;
     }
 
-    public async Task<byte[]> GetDrugListExampleAsync(CancellationToken ct = default)
+    public async Task<List<DrugFileRow>> ReadDrugFileAsync(byte[] file, string fileName, CancellationToken ct = default)
     {
-        using var response = await _http.GetAsync("api/drug-list/example", ct);
+        using var content = new MultipartFormDataContent { { new ByteArrayContent(file), "file", fileName } };
+        using var response = await _http.PostAsync("api/drug-list/read", content, ct);
+        await EnsureSuccessWithMessageAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<List<DrugFileRow>>(JsonOptions, ct))!;
+    }
+
+    public async Task<byte[]> GetDrugListExampleAsync(bool withQuantities = false, CancellationToken ct = default)
+    {
+        using var response = await _http.GetAsync($"api/drug-list/example?withQuantities={(withQuantities ? "true" : "false")}", ct);
         await EnsureSuccessWithMessageAsync(response, ct);
         return await response.Content.ReadAsByteArrayAsync(ct);
     }

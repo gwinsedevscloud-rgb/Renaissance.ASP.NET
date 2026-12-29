@@ -9,5 +9,5 @@ public interface IDrugListFile
     List<DrugFileRow> Read(Stream file);
 
     /// <summary>An example to fill in, with the headings the import looks for.</summary>
-    byte[] Example();
+    byte[] Example(bool withQuantities = false);
 }

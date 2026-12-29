@@ -36,8 +36,21 @@ public class DrugListController(IDrugListService drugs, IDrugListFile reader) : 
 
     [HttpGet("example")]
     [RequireModule(AppModule.Administration)]
-    public IActionResult Example()
-        => File(reader.Example(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "drug-list-example.xlsx");
+    public IActionResult Example([FromQuery] bool withQuantities)
+        => File(reader.Example(withQuantities), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "drug-list-example.xlsx");
+
+    /// <summary>The rows of an Excel drug list, for a page that lets the user finish them. Nothing is saved.</summary>
+    [HttpPost("read")]
+    [RequireModule(AppModule.Administration)]
+    [RequestSizeLimit(5 * 1024 * 1024 + 64 * 1024)]
+    public Task<ActionResult<List<DrugFileRow>>> Read(IFormFile file, CancellationToken cancellationToken)
+        => RunAsync(async () =>
+        {
+            using var buffer = new MemoryStream();
+            await file.CopyToAsync(buffer, cancellationToken);
+            buffer.Position = 0;
+            return reader.Read(buffer);
+        });
 
     /// <summary>Reads an Excel drug list. Tells what would change, and only changes it with save=true.</summary>
     [HttpPost("programs/{programId:guid}/import")]

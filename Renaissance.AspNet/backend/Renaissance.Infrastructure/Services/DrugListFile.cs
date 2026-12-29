@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Compression;
 using ClosedXML.Excel;
 using Renaissance.Application.DTOs;
@@ -17,6 +18,8 @@ public sealed class DrugListFile : IDrugListFile
         ["group", "medicinegroup", "druggroup", "category", "drugcategory", "medicinecategory", "drugclass", "class", "therapeuticclass", "type"];
     private static readonly string[] DosageHeadings = ["dose", "dosage", "strength", "dosestrength"];
     private static readonly string[] FrequencyHeadings = ["howoften", "frequency", "freq", "timesaday", "timesperday"];
+    private static readonly string[] QuantityHeadings = ["quantity", "qty", "totalquantity", "totalqty", "quantityavailable", "qtyavailable", "available", "stock", "total"];
+    private static readonly string[] UnitHeadings = ["unit", "units", "unitofmeasure", "uom"];
 
     public List<DrugFileRow> Read(Stream file)
     {
@@ -52,29 +55,37 @@ public sealed class DrugListFile : IDrugListFile
                     continue;
                 }
 
-                return ReadRows(sheet, row.WorksheetRow().RowNumber() + 1, used.LastRow().WorksheetRow().RowNumber(), name, category, dosage, frequency);
+                return ReadRows(sheet, row.WorksheetRow().RowNumber() + 1, used.LastRow().WorksheetRow().RowNumber(), name, category, dosage, frequency,
+                    Column(QuantityHeadings), Column(UnitHeadings));
             }
         }
 
         throw new InvalidOperationException("No heading called Medicine was found. The headings should be Group, Medicine, Dose and How often. Download the example to see how.");
     }
 
-    public byte[] Example()
+    public byte[] Example(bool withQuantities = false)
     {
         using var workbook = new XLWorkbook();
         var sheet = workbook.Worksheets.Add("Drug list");
         string[][] rows =
         [
-            ["Group", "Medicine", "Dose", "How often"],
-            ["Antibiotic", "Amoxicillin 500 mg", "1 capsule", "Three times daily"],
-            ["Analgesic", "Paracetamol 500 mg", "2 tablets", "Three times daily"],
-            ["Eye care", "Chloramphenicol eye drops", "1 drop", "Four times daily"]
+            ["Group", "Medicine", "Dose", "How often", "Quantity", "Unit"],
+            ["Antibiotic", "Amoxicillin 500 mg", "1 capsule", "Three times daily", "500", "capsules"],
+            ["Analgesic", "Paracetamol 500 mg", "2 tablets", "Three times daily", "1000", "tablets"],
+            ["Eye care", "Chloramphenicol eye drops", "1 drop", "Four times daily", "50", "bottles"],
+            ["Other item", "Soap", "", "", "200", "pieces"]
         ];
+        if (!withQuantities)
+        {
+            // The programme's drug list has medicines only, without numbers.
+            rows = rows.SkipLast(1).Select(row => row[..4]).ToArray();
+        }
+
         for (var r = 0; r < rows.Length; r++)
         {
             for (var c = 0; c < rows[r].Length; c++)
             {
-                sheet.Cell(r + 1, c + 1).Value = rows[r][c];
+                sheet.Cell(r + 1, c + 1).Value = r > 0 && c == 4 ? int.Parse(rows[r][c], CultureInfo.InvariantCulture) : rows[r][c];
             }
         }
 
@@ -84,19 +95,27 @@ public sealed class DrugListFile : IDrugListFile
         sheet.Column(2).Width = 36;
         sheet.Column(3).Width = 18;
         sheet.Column(4).Width = 22;
+        sheet.Column(5).Width = 12;
+        sheet.Column(6).Width = 14;
 
         using var stream = new MemoryStream();
         workbook.SaveAs(stream);
         return stream.ToArray();
     }
 
-    private static List<DrugFileRow> ReadRows(IXLWorksheet sheet, int first, int last, int name, int? category, int? dosage, int? frequency)
+    private static List<DrugFileRow> ReadRows(IXLWorksheet sheet, int first, int last, int name, int? category, int? dosage, int? frequency,
+        int? quantity, int? unit)
     {
         var rows = new List<DrugFileRow>();
         for (var number = first; number <= last; number++)
         {
             string Value(int? column) => column is null ? string.Empty : Text(sheet.Cell(number, column.Value));
-            var row = new DrugFileRow(number, Value(category), Value(name), Value(dosage), Value(frequency));
+            var row = new DrugFileRow(number, Value(category), Value(name), Value(dosage), Value(frequency)) { Unit = Value(unit) };
+            if (quantity is { } column && Text(sheet.Cell(number, column)) is { Length: > 0 } typed)
+            {
+                row = Count(sheet.Cell(number, column), typed) is { } count ? row with { Quantity = count } : row with { QuantityProblem = typed };
+            }
+
             if ((row.Category + row.Name + row.Dosage + row.Frequency).Length == 0)
             {
                 continue;
@@ -151,6 +170,16 @@ public sealed class DrugListFile : IDrugListFile
         // Saved results are used, so formulas from the file are never worked out here.
         var text = cell.HasFormula ? cell.CachedValue.ToString() : cell.GetFormattedString();
         return string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    /// <summary>The number in a cell, whether Excel holds it as a number or as text such as "1,000".</summary>
+    private static int? Count(IXLCell cell, string text)
+    {
+        var value = cell.HasFormula ? cell.CachedValue : cell.Value;
+        var number = value.IsNumber ? value.GetNumber()
+            : double.TryParse(text, NumberStyles.AllowThousands | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var parsed) ? parsed
+            : 0;
+        return number is >= 1 and <= 1_000_000 && number == Math.Floor(number) ? (int)number : null;
     }
 
     private static string Plain(string heading) => new([.. heading.ToLowerInvariant().Where(char.IsLetter)]);

@@ -1,7 +1,15 @@
 namespace Renaissance.Application.DTOs;
 
 /// <summary>One line of an Excel drug list, as typed.</summary>
-public record DrugFileRow(int Row, string Category, string Name, string Dosage, string Frequency);
+public record DrugFileRow(int Row, string Category, string Name, string Dosage, string Frequency)
+{
+    /// <summary>A whole number above zero, or null when the cell is empty or says something else.</summary>
+    public int? Quantity { get; init; }
+
+    /// <summary>What the quantity cell says when it is not a usable number.</summary>
+    public string? QuantityProblem { get; init; }
+    public string Unit { get; init; } = string.Empty;
+}
 
 public enum DrugImportAction
 {

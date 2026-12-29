@@ -57,8 +57,6 @@
 </section>
 
 @code {
-    private const long MaxBytes = 5 * 1024 * 1024;
-
     [Parameter, EditorRequired] public Guid ProgramId { get; set; }
     [Parameter] public EventCallback<string> Imported { get; set; }
 
@@ -82,23 +80,7 @@
     private Task ReadAsync(InputFileChangeEventArgs e) => RunAsync(async () =>
     {
         Clear();
-        if (!e.File.Name.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase))
-        {
-            throw new InvalidOperationException("Choose an Excel file that ends in .xlsx. For an older file, open it in Excel, choose Save As, and pick Excel Workbook (.xlsx).");
-        }
-
-        if (e.File.Size > MaxBytes)
-        {
-            throw new InvalidOperationException("The file is larger than 5 MB. Keep only the drug list in it.");
-        }
-
-        using var buffer = new MemoryStream();
-        await using (var stream = e.File.OpenReadStream(MaxBytes))
-        {
-            await stream.CopyToAsync(buffer);
-        }
-
-        _file = buffer.ToArray();
+        _file = await ExcelUpload.ReadAsync(e.File);
         _fileName = e.File.Name;
         _lines = await Api.ImportDrugsAsync(ProgramId, _file, _fileName, save: false);
     });
