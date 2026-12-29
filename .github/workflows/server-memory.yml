@@ -12,19 +12,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Print memory and the largest processes
-        shell: powershell
+        shell: cmd
         run: |
-          $ErrorActionPreference = "Continue"
-          try {
-            $available = (Get-Counter '\Memory\Available MBytes' -ErrorAction Stop).CounterSamples[0].CookedValue
-            Write-Host ("Available memory {0} MB" -f [math]::Round($available))
-          } catch {
-            Write-Host "Available memory counter failed: $($_.Exception.Message)"
-          }
-          try {
-            Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 12 |
-              ForEach-Object { Write-Host ("{0} pid {1} {2} MB" -f $_.ProcessName, $_.Id, [math]::Round($_.WorkingSet64 / 1MB)) }
-          } catch {
-            Write-Host "Process list failed: $($_.Exception.Message)"
-          }
-          exit 0
+          wmic OS get FreePhysicalMemory,TotalVisibleMemorySize /value
+          tasklist /FO CSV /NH
