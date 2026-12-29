@@ -19,7 +19,7 @@
                 @Auth.User?.BrandLine(_facilityName)
             </p>
 
-            <h1 class="home-welcome-title">
+            <h1 class="home-welcome-title @(Outreach.ChoosesProgramme ? "is-small" : null)">
                 Welcome back,
                 <span>@(Auth.User?.FullName ?? "colleague")</span>
             </h1>

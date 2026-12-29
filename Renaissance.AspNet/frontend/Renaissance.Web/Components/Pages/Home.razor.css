@@ -95,6 +95,9 @@
   .home-dashboard .home-welcome-title { padding-right: 3rem; }
 }
 
+.home-dashboard .home-welcome-title.is-small { font-size: var(--fs-xl); }
+@media (max-width: 575.98px) { .home-dashboard .home-welcome-title.is-small { font-size: 1.2rem; } }
+
 /* ----- Main outreach ----- */
 .home-main-outreach {
   display: grid;
