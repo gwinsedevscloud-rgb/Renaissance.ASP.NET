@@ -242,6 +242,10 @@
 .home-waiting.is-urgent { background: var(--ecews-danger-soft); color: var(--ecews-danger); }
 .home-flow-count.is-done { background: var(--ecews-green-soft); color: var(--ecews-green-dark); }
 
+/* MedReach: colour stays on the ring, icons and bars only, so the waiting labels stand out. */
+.is-calm .home-outreach-bar-row:not(:hover, :focus-visible) { background: #f7f9f8; }
+.is-calm .home-outreach-bar-stats strong { color: var(--ren-text); }
+
 /* ----- Concurrent outreach ----- */
 .home-flow + .home-outreach-panel-head,
 .home-main-outreach + .home-outreach-panel-head { padding-top: 0.75rem; border-top: 1px solid #dfebe4; }

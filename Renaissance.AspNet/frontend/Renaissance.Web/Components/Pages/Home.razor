@@ -111,7 +111,7 @@
                         </div>
                     </div>
 
-                    <div class="home-outreach-chart-layout is-services">
+                    <div class="home-outreach-chart-layout is-services @(Outreach.ChoosesProgramme ? "is-calm" : null)">
                         <div class="home-outreach-donut-block" role="img" aria-label="@($"{_seen.Total} of {registered} registered patients seen")">
                             <div class="home-outreach-donut" style="@DonutStyle([.. ServicePoints.Where(m => m.Module != AppModule.Clients).Select(m => (ServiceColor(m.Module), SeenAt(m.Module)))])">
                                 <div class="home-outreach-donut-hole">
@@ -175,7 +175,7 @@
                         </div>
                     </div>
 
-                    <div class="home-outreach-chart-layout">
+                    <div class="home-outreach-chart-layout @(Outreach.ChoosesProgramme ? "is-calm" : null)">
                         <div class="home-outreach-donut-block" role="img" aria-label="@outreachTotal enrolled">
                             <div class="home-outreach-donut" style="@DonutStyle([.. ShownSecondary.Select(p => (SecondaryAccentColor(p), p.RegisteredCount))])">
                                 <div class="home-outreach-donut-hole">
