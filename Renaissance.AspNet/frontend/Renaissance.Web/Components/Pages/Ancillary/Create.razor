@@ -10,6 +10,7 @@
 else
 {
     <PageHeader Title="New Ancillary Service" Icon="bi-bandaid" />
+    <PatientStrip Patient="_patient" />
     <SaveError Error="_saveError" />
     <EditForm Model="_vm" OnValidSubmit="SaveAsync" class="form-card">
         <AncillaryForm Model="_vm" />
