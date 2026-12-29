@@ -91,13 +91,16 @@
     private static string Tagline(CareProgramType type)
         => type == CareProgramType.VisionFirstPlus ? "Clearer sight and healthier families" : "Bringing health care closer to the community";
 
-    private static RenderFragment ServicePoints(IEnumerable<AppModule> modules) =>
-        @<ul class="programme-points" aria-label="Service points">
-            @foreach (var module in modules)
-            {
-                <li><i class="bi @ModuleNav.All.FirstOrDefault(m => m.Module == module)?.Icon" aria-hidden="true"></i>@ProgrammeNames.ServicePoint(module)</li>
-            }
-        </ul>;
+    private static RenderFragment ServicePoints(IReadOnlyCollection<AppModule> modules) =>
+        @<details class="programme-more">
+            <summary>@modules.Count service points <i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
+            <ul class="programme-points">
+                @foreach (var module in modules)
+                {
+                    <li><i class="bi @ModuleNav.All.FirstOrDefault(m => m.Module == module)?.Icon" aria-hidden="true"></i>@ProgrammeNames.ServicePoint(module)</li>
+                }
+            </ul>
+        </details>;
 
     // What a programme will offer before its first outreach. Keep in step with OutreachModeService.
     private static AppModule[] PlannedPoints(CareProgramType type) => type == CareProgramType.VisionFirstPlus

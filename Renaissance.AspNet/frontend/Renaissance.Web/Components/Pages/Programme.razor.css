@@ -139,8 +139,27 @@
 .programme-facts li { min-width: 0; overflow-wrap: anywhere; }
 .programme-facts .bi { margin-right: 0.4rem; color: var(--ecews-green); }
 
-.programme-points { gap: 0.45rem; margin-bottom: 0.5rem; }
-.is-off .programme-points { opacity: 0.8; }
+.programme-more { margin-bottom: 0.5rem; }
+
+.programme-more summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 2.75rem;
+  color: var(--ecews-green-dark);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+
+.programme-more summary::-webkit-details-marker { display: none; }
+.programme-more summary:hover { text-decoration: underline; }
+.programme-more summary:focus-visible { outline: 2px solid var(--ecews-green); outline-offset: 2px; border-radius: 0.4rem; }
+.programme-more summary .bi { transition: transform 0.2s ease; }
+.programme-more[open] summary .bi { transform: rotate(180deg); }
+
+.programme-points { gap: 0.45rem; padding-top: 0.35rem; }
 
 .programme-points li {
   display: inline-flex;
@@ -189,6 +208,7 @@
   .programme-card { animation: none; }
   .programme-card,
   .programme-photo img,
+  .programme-more summary .bi,
   .programme-go .bi-arrow-right { transition: none; }
   .programme-card:hover,
   .programme-card:hover .programme-photo img { transform: none; }
