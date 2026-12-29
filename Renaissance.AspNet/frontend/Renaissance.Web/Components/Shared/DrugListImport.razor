@@ -1,0 +1,144 @@
+@* Brings an Excel drug list in. The rows are shown first; nothing is saved until the user agrees. *@
+@inject RenaissanceApiClient Api
+@inject IJSRuntime Js
+
+<section class="section-card p-3 mb-3" aria-labelledby="drug-import-title">
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <div class="me-auto">
+            <h2 class="h6 mb-1" id="drug-import-title">Import from Excel</h2>
+            <div class="form-hint">Headings: Group, Medicine, Dose, How often. You can check the list before it is saved.</div>
+        </div>
+        <button type="button" class="btn btn-link" disabled="@_busy" @onclick="ExampleAsync">Download example</button>
+        <label class="btn btn-outline-primary @(_busy ? "disabled" : null)">
+            <i class="bi bi-file-earmark-spreadsheet me-1" aria-hidden="true"></i>@(_busy ? "Please wait…" : "Choose file")
+            <InputFile @key="_inputKey" OnChange="ReadAsync" class="visually-hidden" accept=".xlsx" disabled="@_busy" />
+        </label>
+    </div>
+
+    @if (_error is not null)
+    {
+        <div class="alert alert-danger mt-3 mb-0" role="alert">@_error</div>
+    }
+
+    @if (_lines is not null)
+    {
+        <div class="mt-3" role="status">
+            <strong>@_fileName:</strong> @Summary
+        </div>
+        <div class="form-hint mb-2">Medicines on the list that are not in the file stay as they are. The pharmacy fills in for how long.</div>
+        <div class="drug-import-rows" tabindex="0" role="region" aria-label="Rows found in the file">
+            @foreach (var line in _lines.OrderBy(l => l.Action switch { DrugImportAction.Skip => 0, DrugImportAction.Change => 1, DrugImportAction.Add => 2, _ => 3 }))
+            {
+                <div class="drug-row" @key="line.Row">
+                    <span class="drug-import-tag @(line.Action switch { DrugImportAction.Add => "is-add", DrugImportAction.Change => "is-change", DrugImportAction.Skip => "is-skip", _ => null })">
+                        @(line.Action switch { DrugImportAction.Add => "New", DrugImportAction.Change => "Update", DrugImportAction.Skip => "Left out", _ => "No change" })
+                    </span>
+                    <div class="drug-row-text">
+                        <strong>@(line.Name.Length > 0 ? line.Name : $"Row {line.Row}")</strong>
+                        <span class="text-muted small d-block">@Medicines.Instructions(line.Category, line.Dosage, line.Frequency)</span>
+                        @if (line.Note is not null)
+                        {
+                            <span class="small d-block">Row @line.Row: @line.Note.</span>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+        <div class="d-flex flex-wrap gap-2 mt-3">
+            @if (Changes > 0)
+            {
+                <button type="button" class="btn btn-primary" disabled="@_busy" @onclick="SaveAsync">
+                    <i class="bi bi-check2 me-1" aria-hidden="true"></i>Import @Changes @(Changes == 1 ? "medicine" : "medicines")
+                </button>
+            }
+            <button type="button" class="btn btn-outline-secondary" disabled="@_busy" @onclick="Clear">@(Changes > 0 ? "Cancel" : "Close")</button>
+        </div>
+    }
+</section>
+
+@code {
+    private const long MaxBytes = 5 * 1024 * 1024;
+
+    [Parameter, EditorRequired] public Guid ProgramId { get; set; }
+    [Parameter] public EventCallback<string> Imported { get; set; }
+
+    private List<DrugImportLine>? _lines;
+    private byte[] _file = [];
+    private string _fileName = string.Empty;
+    private string? _error;
+    private bool _busy;
+    private int _inputKey;
+
+    private int Count(DrugImportAction action) => _lines?.Count(l => l.Action == action) ?? 0;
+
+    private int Changes => Count(DrugImportAction.Add) + Count(DrugImportAction.Change);
+
+    private string Summary => string.Join(", ", new[]
+    {
+        (Count(DrugImportAction.Add), "new"), (Count(DrugImportAction.Change), "to update"),
+        (Count(DrugImportAction.Same), "already the same"), (Count(DrugImportAction.Skip), "left out")
+    }.Where(part => part.Item1 > 0).Select(part => $"{part.Item1:N0} {part.Item2}"));
+
+    private Task ReadAsync(InputFileChangeEventArgs e) => RunAsync(async () =>
+    {
+        Clear();
+        if (!e.File.Name.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("Choose an Excel file that ends in .xlsx. For an older file, open it in Excel, choose Save As, and pick Excel Workbook (.xlsx).");
+        }
+
+        if (e.File.Size > MaxBytes)
+        {
+            throw new InvalidOperationException("The file is larger than 5 MB. Keep only the drug list in it.");
+        }
+
+        using var buffer = new MemoryStream();
+        await using (var stream = e.File.OpenReadStream(MaxBytes))
+        {
+            await stream.CopyToAsync(buffer);
+        }
+
+        _file = buffer.ToArray();
+        _fileName = e.File.Name;
+        _lines = await Api.ImportDrugsAsync(ProgramId, _file, _fileName, save: false);
+    });
+
+    private Task SaveAsync() => RunAsync(async () =>
+    {
+        _lines = await Api.ImportDrugsAsync(ProgramId, _file, _fileName, save: true);
+        var message = $"{_fileName} imported: {Summary}.";
+        Clear();
+        await Imported.InvokeAsync(message);
+    });
+
+    private Task ExampleAsync() => RunAsync(async () =>
+        await Js.InvokeVoidAsync("renaissanceDownloadBytes", "drug-list-example.xlsx",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", await Api.GetDrugListExampleAsync()));
+
+    private void Clear()
+    {
+        _lines = null;
+        _file = [];
+        _error = null;
+    }
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            await action();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or HttpRequestException or IOException or JSException)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+            // Lets the same file be chosen again after it was corrected.
+            _inputKey++;
+        }
+    }
+}

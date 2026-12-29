@@ -45,6 +45,8 @@
             <div class="alert alert-success" role="status">@_message</div>
         }
 
+        <DrugListImport @key="_programId" ProgramId="_programId" Imported="OnImportedAsync" />
+
         <form class="section-card p-3 mb-3" @onsubmit="SaveAsync" @onsubmit:preventDefault="true">
             <h2 class="h6 mb-3">@(_form.Id == Guid.Empty ? "Add a medicine" : $"Edit {_editingName}")</h2>
             <div class="row g-2 align-items-end">
@@ -175,6 +177,13 @@
     }
 
     private void ResetForm() => _form = new();
+
+    private async Task OnImportedAsync(string message)
+    {
+        ResetForm();
+        await RunAsync(() => Task.CompletedTask);
+        _message = _error is null ? message : null;
+    }
 
     private Task SaveAsync() => RunAsync(async () =>
     {

@@ -26,6 +26,7 @@ public static class DependencyInjection
         services.AddScoped<IApplicationDbContext>(sp => sp.GetRequiredService<RenaissanceDbContext>());
         services.AddScoped<IBackupService, Services.DatabaseBackupService>();
         services.AddScoped<IRecordsExportService, Services.RecordsExportService>();
+        services.AddSingleton<IDrugListFile, Services.DrugListFile>();
         services.AddScoped<IFieldForwardService, Services.FieldForwardService>();
         services.AddSingleton<ILanServerLauncher, Services.LanServerLauncher>();
         services.AddScoped<IClientNumberGenerator, ClientNumberGenerator>();

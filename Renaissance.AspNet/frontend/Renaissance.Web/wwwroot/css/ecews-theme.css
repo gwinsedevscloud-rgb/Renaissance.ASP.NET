@@ -1074,6 +1074,11 @@ button.home-welcome-stat.is-open {
 .drug-row:last-child { border-bottom: 0; }
 .drug-row-text { flex: 1 1 200px; min-width: 0; }
 .drug-row.is-off .drug-row-text { opacity: 0.6; }
+.drug-import-rows { max-height: 22rem; overflow-y: auto; border-top: 1px solid var(--ren-border, #e2e8e4); }
+.drug-import-tag { flex: 0 0 5.4rem; text-align: center; padding: 0.15rem 0.5rem; border-radius: 999px; font-size: 0.8rem; font-weight: 600; background: #e5e7eb; color: #374151; }
+.drug-import-tag.is-add { background: var(--ecews-success-soft); color: var(--ecews-green-dark); }
+.drug-import-tag.is-change { background: #dbeafe; color: #1e40af; }
+.drug-import-tag.is-skip { background: #fde68a; color: #6b4300; }
 
 /* Who recorded a form, and when */
 .data-collector {

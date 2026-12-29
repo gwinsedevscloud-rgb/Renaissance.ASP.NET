@@ -23,6 +23,12 @@ public interface IDrugListService
     Task<List<ProgramDrugDto>> GetForEditingAsync(Guid programId, string actor, CancellationToken cancellationToken = default);
     Task<ProgramDrugDto> AddAsync(Guid programId, SaveProgramDrugRequest request, string actor, CancellationToken cancellationToken = default);
     Task<ProgramDrugDto> UpdateAsync(Guid drugId, SaveProgramDrugRequest request, string actor, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Adds the lines of a file and updates medicines already listed. Nothing is taken off the list.
+    /// Without <paramref name="save"/> it only tells what would happen.
+    /// </summary>
+    Task<List<DrugImportLine>> ImportAsync(Guid programId, List<DrugFileRow> rows, bool save, string actor, CancellationToken cancellationToken = default);
 }
 
 public class DrugListService : IDrugListService
@@ -113,6 +119,122 @@ public class DrugListService : IDrugListService
         AuditHelper.SetUpdated(drug, actor);
         await _db.SaveChangesAsync(cancellationToken);
         return ToDto(drug);
+    }
+
+    public async Task<List<DrugImportLine>> ImportAsync(Guid programId, List<DrugFileRow> rows, bool save, string actor, CancellationToken cancellationToken = default)
+    {
+        await RequireProgramAsync(programId, cancellationToken);
+        await EnsureOwnListAsync(programId, actor, cancellationToken);
+        var listed = (await _db.ProgramDrugs.Where(d => d.CareProgramId == programId).ToListAsync(cancellationToken))
+            .GroupBy(d => d.Name.Trim(), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var groups = listed.Values.Select(d => d.Category).Concat(StandardDrugs.All.Select(d => d.Category))
+            .GroupBy(name => name, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var lines = new List<DrugImportLine>();
+
+        foreach (var row in rows)
+        {
+            var name = row.Name.Trim();
+            var line = new DrugImportLine
+            {
+                Row = row.Row, Name = name, Category = row.Category.Trim(), Dosage = row.Dosage.Trim(), Frequency = row.Frequency.Trim(), Action = DrugImportAction.Skip
+            };
+            lines.Add(line);
+
+            if (name.Length == 0)
+            {
+                line.Note = "No medicine name on this row";
+                continue;
+            }
+
+            if (name.Length > 200 || line.Category.Length > 100 || line.Dosage.Length > 100 || line.Frequency.Length > 100)
+            {
+                line.Note = "The text on this row is too long";
+                continue;
+            }
+
+            if (!seen.Add(name))
+            {
+                line.Note = "Already higher up in the file. To keep both, put the strength in the name";
+                continue;
+            }
+
+            // The same group typed in other capitals is still the same group.
+            line.Category = groups.GetValueOrDefault(line.Category, line.Category);
+
+            if (listed.TryGetValue(name, out var drug))
+            {
+                // An empty cell keeps what the list already has.
+                line.Name = drug.Name;
+                line.Category = line.Category.Length > 0 ? line.Category : drug.Category;
+                line.Dosage = line.Dosage.Length > 0 ? line.Dosage : drug.Dosage ?? string.Empty;
+                line.Frequency = line.Frequency.Length > 0 ? line.Frequency : drug.Frequency ?? string.Empty;
+
+                var changes = new List<string>();
+                void Compare(string what, string? before, string after)
+                {
+                    if ((before ?? string.Empty) != after)
+                    {
+                        changes.Add($"{what} was {(string.IsNullOrEmpty(before) ? "empty" : before)}");
+                    }
+                }
+
+                Compare("group", drug.Category, line.Category);
+                Compare("dose", drug.Dosage, line.Dosage);
+                Compare("how often", drug.Frequency, line.Frequency);
+                if (!drug.IsActive)
+                {
+                    changes.Add("it was switched off and will be switched on");
+                }
+
+                line.Action = changes.Count > 0 ? DrugImportAction.Change : DrugImportAction.Same;
+                line.Note = changes.Count > 0 ? string.Join("; ", changes) : null;
+                if (save && changes.Count > 0)
+                {
+                    drug.Category = line.Category;
+                    drug.Dosage = line.Dosage;
+                    drug.Frequency = line.Frequency;
+                    drug.IsActive = true;
+                    AuditHelper.SetUpdated(drug, actor);
+                }
+
+                continue;
+            }
+
+            line.Action = DrugImportAction.Add;
+            if (line.Category.Length == 0)
+            {
+                line.Category = StandardDrugs.All.FirstOrDefault(d => Medicines.Same(d.Name, name))?.Category ?? "Other";
+                line.Note = $"No group in the file, so it goes under {line.Category}";
+            }
+
+            if (save)
+            {
+                var added = new ProgramDrug
+                {
+                    Id = Guid.NewGuid(), CareProgramId = programId, Name = name, Category = line.Category,
+                    Dosage = line.Dosage, Frequency = line.Frequency, Duration = string.Empty, IsActive = true
+                };
+                AuditHelper.SetCreated(added, actor);
+                _db.ProgramDrugs.Add(added);
+            }
+        }
+
+        if (save)
+        {
+            try
+            {
+                await _db.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException)
+            {
+                throw new InvalidOperationException("Someone else changed this list at the same time, so nothing was imported. Please import the file again.");
+            }
+        }
+
+        return lines;
     }
 
     private async Task ApplyAsync(ProgramDrug drug, SaveProgramDrugRequest request, CancellationToken cancellationToken)

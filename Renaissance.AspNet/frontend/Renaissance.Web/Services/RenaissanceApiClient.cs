@@ -463,6 +463,22 @@ public class RenaissanceApiClient
         await EnsureSuccessWithMessageAsync(response, ct);
     }
 
+    /// <summary>Reads an Excel drug list on the server. Without <paramref name="save"/> it only tells what would change.</summary>
+    public async Task<List<DrugImportLine>> ImportDrugsAsync(Guid programId, byte[] file, string fileName, bool save, CancellationToken ct = default)
+    {
+        using var content = new MultipartFormDataContent { { new ByteArrayContent(file), "file", fileName } };
+        using var response = await _http.PostAsync($"api/drug-list/programs/{programId}/import?save={(save ? "true" : "false")}", content, ct);
+        await EnsureSuccessWithMessageAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<List<DrugImportLine>>(JsonOptions, ct))!;
+    }
+
+    public async Task<byte[]> GetDrugListExampleAsync(CancellationToken ct = default)
+    {
+        using var response = await _http.GetAsync("api/drug-list/example", ct);
+        await EnsureSuccessWithMessageAsync(response, ct);
+        return await response.Content.ReadAsByteArrayAsync(ct);
+    }
+
     // ----- Service points that share one form screen -----
 
     public Task<List<ServiceRecord>> GetServiceRecordsAsync(AppModule module, CancellationToken ct = default)
