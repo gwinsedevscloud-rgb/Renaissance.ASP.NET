@@ -1,0 +1,44 @@
+@inject RenaissanceApiClient Api
+@inject OutreachStateService Outreach
+
+@* MedReach: whose record this is, above a clinical form. *@
+@if (Outreach.ChoosesProgramme && (Patient ?? _loaded) is { } patient)
+{
+    <div class="patient-strip" role="group" aria-label="Patient">
+        <ClientIdentity Patient="patient" />
+        <dl>
+            <div><dt>Age</dt><dd>@($"{patient.Age} {patient.AgeUnit}".Trim())</dd></div>
+            <div><dt>Sex</dt><dd>@(string.IsNullOrWhiteSpace(patient.Sex) ? "Not recorded" : patient.Sex)</dd></div>
+        </dl>
+    </div>
+}
+
+@code {
+    /// <summary>The patient, when the page already has them.</summary>
+    [Parameter] public Patient? Patient { get; set; }
+
+    /// <summary>Otherwise their id, and the strip fetches them.</summary>
+    [Parameter] public Guid? PatientId { get; set; }
+
+    private Patient? _loaded;
+    private Guid? _loadedId;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Patient is not null || PatientId is not { } id || id == _loadedId || !Outreach.ChoosesProgramme)
+        {
+            return;
+        }
+
+        _loadedId = id;
+        _loaded = null;
+        try
+        {
+            _loaded = await Api.GetPatientAsync(id);
+        }
+        catch
+        {
+            // The form itself still works without the strip.
+        }
+    }
+}

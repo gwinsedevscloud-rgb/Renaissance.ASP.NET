@@ -11,6 +11,7 @@ else if (_model is null) { <div class="empty-state"><i class="bi bi-exclamation-
 else
 {
     <PageHeader Title="Edit Laboratory Record" Icon="bi-droplet-half" IconBgClass="feature-icon-blue" />
+    <PatientStrip PatientId="_model.PatientId" />
     <SaveError Error="_saveError" />
     <EditForm Model="_model" OnValidSubmit="SaveAsync" class="form-card">
         <LabForm Model="_model" />

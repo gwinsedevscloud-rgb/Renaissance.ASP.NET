@@ -11,6 +11,7 @@ else if (_vm is null) { <div class="empty-state"><i class="bi bi-exclamation-cir
 else
 {
     <PageHeader Title="Edit Consultation" Icon="bi-clipboard2-pulse" IconBgClass="feature-icon-blue" />
+    <PatientStrip PatientId="_vm.PatientId" />
     <SaveError Error="_saveError" />
     <EditForm Model="_vm" OnValidSubmit="SaveAsync" class="form-card">
         <ConsultationForm Model="_vm" />

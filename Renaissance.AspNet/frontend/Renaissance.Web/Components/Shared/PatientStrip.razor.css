@@ -1,0 +1,5 @@
+.patient-strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 2rem; margin-bottom: 1.25rem; padding: 0.85rem 1.1rem; border: 1px solid color-mix(in srgb, var(--ecews-green) 30%, var(--ren-border)); border-radius: 0.9rem; background: var(--ecews-green-soft); }
+.patient-strip dl { display: flex; gap: 1.75rem; margin: 0; }
+.patient-strip dt { color: var(--ren-text-muted); font-size: var(--fs-xs); font-weight: 500; }
+.patient-strip dd { margin: 0; color: var(--ren-text); font-weight: 600; }
+.patient-strip ::deep strong { font-size: var(--fs-md); overflow-wrap: anywhere; }

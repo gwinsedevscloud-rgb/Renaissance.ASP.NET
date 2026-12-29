@@ -10,6 +10,7 @@
 else
 {
     <PageHeader Title="New Ophthalmologist Visit" Icon="bi-eye-fill" />
+    <PatientStrip Patient="_patient" />
     <EditForm Model="_vm" OnValidSubmit="SaveAsync" class="form-card">
         <OphthalmologistForm Model="_vm" />
         <DataCollector />

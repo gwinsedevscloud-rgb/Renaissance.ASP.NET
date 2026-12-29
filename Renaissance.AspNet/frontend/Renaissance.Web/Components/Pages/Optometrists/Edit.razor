@@ -11,6 +11,7 @@ else if (_model is null) { <div class="empty-state"><i class="bi bi-exclamation-
 else
 {
     <PageHeader Title="Edit Optometrist Visit" Icon="bi-eye" />
+    <PatientStrip PatientId="_model.PatientId" />
     <SaveError Error="_saveError" />
     <EditForm Model="_model" OnValidSubmit="SaveAsync" class="form-card">
         <OptometristForm Model="_model" />

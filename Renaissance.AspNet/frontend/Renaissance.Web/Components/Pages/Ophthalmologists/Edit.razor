@@ -11,6 +11,7 @@ else if (_vm is null) { <div class="empty-state"><i class="bi bi-exclamation-cir
 else
 {
     <PageHeader Title="Edit Ophthalmologist Visit" Icon="bi-eye-fill" />
+    <PatientStrip PatientId="_vm.PatientId" />
     <SaveError Error="_saveError" />
     <EditForm Model="_vm" OnValidSubmit="SaveAsync" class="form-card">
         <OphthalmologistForm Model="_vm" />
