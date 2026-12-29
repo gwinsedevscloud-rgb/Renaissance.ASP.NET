@@ -1,16 +1,9 @@
-@page "/admin/drug-list"
-@page "/admin/drug-list/{ProgramId:guid}"
-@rendermode InteractiveServer
+@* The "Drug list" tab of StockAndDrugs. *@
 @inject OutreachStateService Outreach
 @inject RenaissanceApiClient Api
 @inject AuthStateService Auth
 
-<PageTitle>Drug List - MedReach</PageTitle>
-
-<div class="module-page">
-    <PageHeader Title="Drug list" Subtitle="The medicines staff can prescribe and give on each programme"
-                Icon="bi-capsule-pill" IconBgClass="feature-icon-violet" />
-
+<div>
     @if (!Auth.HasModule(AppModule.Administration))
     {
         <div class="alert alert-warning">Only an administrator can change the drug list.</div>
@@ -26,14 +19,14 @@
     else
     {
         <div class="section-card p-3 mb-3">
-            <label class="form-label" for="drug-program">Programme</label>
+            <label class="form-label" for="drug-program">Outreach</label>
             <select id="drug-program" class="form-select" value="@_programId" @onchange="OnProgramChanged">
                 @foreach (var program in _programs)
                 {
                     <option value="@program.Id">@program.Name · @ProgrammeNames.Short(program.ProgramType) (@program.Status)</option>
                 }
             </select>
-            <div class="form-hint">Each programme has its own list. A new HIM or VF+ starts with the list of the last one.</div>
+            <div class="form-hint">The medicines staff can prescribe and give on this outreach. A new HIM or VF+ starts with the list of the last one.</div>
         </div>
 
         @if (_error is not null)
@@ -127,6 +120,9 @@
 @code {
     [Parameter] public Guid? ProgramId { get; set; }
 
+    /// <summary>Told which outreach is shown: at the start, and when another is picked.</summary>
+    [Parameter] public EventCallback<(Guid Id, bool Picked)> Shows { get; set; }
+
     private bool _loading = true;
     private bool _busy;
     private List<CareProgramDto> _programs = [];
@@ -153,19 +149,35 @@
             var wanted = ProgramId ?? Outreach.Chosen?.Program.Id;
             _programId = (_programs.FirstOrDefault(p => p.Id == wanted) ?? _programs.FirstOrDefault())?.Id ?? default;
             await RunAsync(() => Task.CompletedTask);
+            await Shows.InvokeAsync((_programId, false));
         }
 
         _loading = false;
+    }
+
+    // The outreach can be changed on the other tab.
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!_loading && ProgramId is Guid id && id != _programId && _programs.Any(p => p.Id == id))
+        {
+            await OpenAsync(id);
+        }
+    }
+
+    private async Task OpenAsync(Guid id)
+    {
+        _programId = id;
+        _drugs = [];
+        ResetForm();
+        await RunAsync(() => Task.CompletedTask);
     }
 
     private async Task OnProgramChanged(ChangeEventArgs e)
     {
         if (Guid.TryParse(e.Value?.ToString(), out var id))
         {
-            _programId = id;
-            _drugs = [];
-            ResetForm();
-            await RunAsync(() => Task.CompletedTask);
+            await OpenAsync(id);
+            await Shows.InvokeAsync((id, true));
         }
     }
 

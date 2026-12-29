@@ -1,18 +1,11 @@
-@page "/admin/outreach-stock"
-@page "/admin/outreach-stock/{ProgramId:guid}"
-@rendermode InteractiveServer
+@* The "Stock" tab of StockAndDrugs, and the whole page for organizations without a drug list. *@
 @inject OutreachStateService Outreach
 @inject RenaissanceApiClient Api
 @inject AuthStateService Auth
 @inject StockStateService Stock
 @implements IDisposable
 
-<PageTitle>Outreach Stock - MedReach</PageTitle>
-
-<div class="module-page">
-    <PageHeader Title="Outreach Stock" Subtitle="Drugs, nets, test kits and other items each outreach carries"
-                Icon="bi-box-seam" IconBgClass="feature-icon-violet" />
-
+<div>
     @if (!Auth.HasModule(AppModule.Administration))
     {
         <div class="alert alert-warning">Only an administrator can manage outreach stock.</div>
@@ -182,6 +175,9 @@
 @code {
     [Parameter] public Guid? ProgramId { get; set; }
 
+    /// <summary>Told which outreach is shown: at the start, and when another is picked.</summary>
+    [Parameter] public EventCallback<(Guid Id, bool Picked)> Shows { get; set; }
+
     private static readonly IReadOnlyList<(string Name, StockCategory Category)> Suggestions =
         DrugCatalog.Categories.SelectMany(DrugCatalog.GetDrugs).Select(d => (d.Name, StockCategory.Medicine))
             .Append(("Insecticide-Treated Net (ITN)", StockCategory.Net))
@@ -246,6 +242,7 @@
         _programId = DefaultProgramId();
         await LoadItemsAsync();
         Stock.Changed += OnStockChanged;
+        await Shows.InvokeAsync((_programId, false));
         _loading = false;
     }
 
@@ -300,6 +297,7 @@
             ResetForm();
             _message = _error = null;
             await LoadItemsAsync();
+            await Shows.InvokeAsync((id, true));
         }
     }
 

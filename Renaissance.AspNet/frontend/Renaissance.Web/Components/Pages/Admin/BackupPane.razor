@@ -1,13 +1,10 @@
-@page "/admin/backup"
-
-@rendermode InteractiveServer
-
+@* The "Backup" tab of BackupAndExport. *@
 @inject RenaissanceApiClient Api
 @inject IJSRuntime Js
 
-<PageTitle>Backup - MedReach</PageTitle>
-
-<div class="module-page">
+<div>
+    @if (!Embedded)
+    {
     <PageHeader Title="Database backup"
                 Subtitle="Export, download, and restore MedReach clinical data"
                 Icon="bi-cloud-arrow-down">
@@ -28,6 +25,15 @@
             </button>
         </Actions>
     </PageHeader>
+    }
+    else if (_backups.Count > 0)
+    {
+        <div class="d-flex justify-content-end mb-3">
+            <button class="btn btn-primary" type="button" disabled="@_busy" @onclick="CreateBackupAsync">
+                <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>@(_creating ? "Creating…" : "Create backup")
+            </button>
+        </div>
+    }
 
     @if (!string.IsNullOrWhiteSpace(_message))
     {
@@ -173,6 +179,9 @@
 </div>
 
 @code {
+    /// <summary>On a page with tabs, which has the heading itself.</summary>
+    [Parameter] public bool Embedded { get; set; }
+
     private List<BackupInfoDto> _backups = [];
     private bool _loading = true;
     private bool _creating;

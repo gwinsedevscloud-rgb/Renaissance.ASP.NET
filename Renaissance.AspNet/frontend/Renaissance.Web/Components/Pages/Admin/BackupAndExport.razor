@@ -1,0 +1,61 @@
+@page "/admin/backup"
+@page "/admin/export"
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Components.Routing
+@implements IDisposable
+@inject NavigationManager Nav
+@inject OutreachStateService Outreach
+
+<PageTitle>@(_export ? "Export records" : "Backup") - MedReach</PageTitle>
+
+<div class="module-page">
+    @if (Outreach.ChoosesProgramme)
+    {
+        <PageHeader Title="Backup and export" Subtitle="Keep a safe copy of the data, or download records as an Excel file"
+                    Icon="bi-cloud-arrow-down" />
+        <PageTabs Label="Backup and export" Tabs="@([("/admin/backup", "Backup", "bi-cloud-arrow-down", !_export), ("/admin/export", "Export records", "bi-file-earmark-spreadsheet", _export)])" />
+    }
+
+    @* A tab opened once stays, so the filters chosen on it are not lost by looking at the other. *@
+    @if (_backupOpened && (Outreach.ChoosesProgramme || !_export))
+    {
+        <div hidden="@_export"><BackupPane Embedded="Outreach.ChoosesProgramme" /></div>
+    }
+    @if (_exportOpened && (Outreach.ChoosesProgramme || _export))
+    {
+        <div hidden="@(!_export)"><ExportPane Embedded="Outreach.ChoosesProgramme" /></div>
+    }
+</div>
+
+@code {
+    private bool _export;
+    private bool _backupOpened;
+    private bool _exportOpened;
+
+    // Going from one tab's address to the other leaves the parameters as they are, so Blazor does not say so.
+    protected override void OnInitialized() => Nav.LocationChanged += OnMoved;
+
+    public void Dispose() => Nav.LocationChanged -= OnMoved;
+
+    private void OnMoved(object? sender, LocationChangedEventArgs args) => _ = InvokeAsync(() =>
+    {
+        ReadAddress();
+        StateHasChanged();
+    });
+
+    protected override void OnParametersSet() => ReadAddress();
+
+    private void ReadAddress()
+    {
+        var address = Nav.ToBaseRelativePath(Nav.Uri);
+        var export = address.StartsWith("admin/export", StringComparison.OrdinalIgnoreCase);
+        if (!export && !address.StartsWith("admin/backup", StringComparison.OrdinalIgnoreCase))
+        {
+            return; // Leaving this page.
+        }
+
+        _export = export;
+        _exportOpened |= _export;
+        _backupOpened |= !_export;
+    }
+}

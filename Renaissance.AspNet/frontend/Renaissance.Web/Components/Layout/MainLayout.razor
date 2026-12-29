@@ -191,24 +191,21 @@
                         <a class="ren-side-sublink" href="/admin/performance" @onclick="CloseSidebar" title="Staff performance">
                             <span class="ren-side-sublink-label"><i class="bi bi-bar-chart-line"></i>Performance</span>
                         </a>
-                        <a class="ren-side-sublink" href="/admin/outreach-stock" @onclick="CloseSidebar" title="Outreach stock">
-                            <span class="ren-side-sublink-label"><i class="bi bi-box-seam"></i>Outreach stock</span>
+                        <a class="ren-side-sublink" href="/admin/outreach-stock" @onclick="CloseSidebar" title="@(Outreach.ChoosesProgramme ? "Stock and drug list" : "Outreach stock")">
+                            <span class="ren-side-sublink-label"><i class="bi bi-box-seam"></i>@(Outreach.ChoosesProgramme ? "Stock and drug list" : "Outreach stock")</span>
                         </a>
-                        @if (Outreach.ChoosesProgramme)
-                        {
-                            <a class="ren-side-sublink" href="/admin/drug-list" @onclick="CloseSidebar" title="Drug list">
-                                <span class="ren-side-sublink-label"><i class="bi bi-capsule-pill"></i>Drug list</span>
-                            </a>
-                        }
                         <a class="ren-side-sublink" href="/admin/settings" @onclick="CloseSidebar" title="Settings">
                             <span class="ren-side-sublink-label"><i class="bi bi-gear"></i>Settings</span>
                         </a>
-                        <a class="ren-side-sublink" href="/admin/backup" @onclick="CloseSidebar" title="Backup">
-                            <span class="ren-side-sublink-label"><i class="bi bi-cloud-arrow-down"></i>Backup</span>
+                        <a class="ren-side-sublink" href="/admin/backup" @onclick="CloseSidebar" title="@(Outreach.ChoosesProgramme ? "Backup and export" : "Backup")">
+                            <span class="ren-side-sublink-label"><i class="bi bi-cloud-arrow-down"></i>@(Outreach.ChoosesProgramme ? "Backup and export" : "Backup")</span>
                         </a>
-                        <a class="ren-side-sublink" href="/admin/export" @onclick="CloseSidebar" title="Export records">
-                            <span class="ren-side-sublink-label"><i class="bi bi-file-earmark-spreadsheet"></i>Export records</span>
-                        </a>
+                        @if (!Outreach.ChoosesProgramme)
+                        {
+                            <a class="ren-side-sublink" href="/admin/export" @onclick="CloseSidebar" title="Export records">
+                                <span class="ren-side-sublink-label"><i class="bi bi-file-earmark-spreadsheet"></i>Export records</span>
+                            </a>
+                        }
                         <a class="ren-side-sublink" href="/admin/field-devices" @onclick="CloseSidebar" title="Field devices">
                             <span class="ren-side-sublink-label"><i class="bi bi-tablet"></i>Field devices</span>
                         </a>

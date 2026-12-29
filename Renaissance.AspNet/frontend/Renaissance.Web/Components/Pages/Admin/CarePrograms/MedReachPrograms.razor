@@ -40,7 +40,12 @@
     }
     else
     {
-        @Section("Running now", "is-running", Main.Where(p => p.Status == CareProgramStatus.Active))
+        @if (Main.Where(p => p.Status == CareProgramStatus.Active).OrderByDescending(p => p.StartDate).ToList() is { Count: > 0 } running)
+        {
+            <section class="cp-section" aria-label="Running now">
+                <div class="cp-live-grid">@foreach (var program in running) { @Live(program) }</div>
+            </section>
+        }
         @Section("Being set up", "is-draft", Main.Where(p => p.Status == CareProgramStatus.Draft))
         @Folded("Other activities", _programs.Where(p => p.ProgramType == CareProgramType.Secondary))
         @Folded("Finished", Main.Where(p => p.Status == CareProgramStatus.Ended))
@@ -59,7 +64,7 @@
                 @foreach (var type in new[] { CareProgramType.Primary, CareProgramType.VisionFirstPlus })
                 {
                     <a class="cp-choice" href="@SetupHref(type)" @key="type">
-                        <img src="@(type == CareProgramType.VisionFirstPlus ? "images/login/eye.png" : "images/login/dental.png")" alt="" />
+                        <img src="@Photo(type)" alt="" />
                         <span class="cp-choice-text">
                             <strong>@ProgrammeNames.Full(type)</strong>
                             <span>@(type == CareProgramType.VisionFirstPlus
@@ -222,34 +227,90 @@
             {
                 <p class="cp-count"><strong>@program.RegisteredCount.ToString("N0")</strong> registered <strong>@program.Staff.Count</strong> staff</p>
             }
-            <div class="cp-actions">
-                @if (_askId == program.Id)
+            @Actions(program)
+        </article>;
+
+    private RenderFragment Actions(CareProgramDto program) =>
+        @<div class="cp-actions">
+            @if (_askId == program.Id)
+            {
+                <span class="cp-ask">@(program.Status == CareProgramStatus.Active ? "End this outreach? Staff can no longer record on it." : "Delete this draft?")</span>
+                <button type="button" class="btn btn-sm btn-danger" disabled="@(_busyId is not null)" @onclick="() => StopAsync(program)">@(program.Status == CareProgramStatus.Active ? "Yes, end it" : "Yes, delete it")</button>
+                <button type="button" class="btn btn-sm btn-link" @onclick="() => _askId = null">No</button>
+            }
+            else
+            {
+                var ready = program.Status == CareProgramStatus.Draft && program.SetupStep is 0 or Finished;
+                if (ready)
                 {
-                    <span class="cp-ask">@(program.Status == CareProgramStatus.Active ? "End this outreach? Staff can no longer record on it." : "Delete this draft?")</span>
-                    <button type="button" class="btn btn-sm btn-danger" disabled="@(_busyId is not null)" @onclick="() => StopAsync(program)">@(program.Status == CareProgramStatus.Active ? "Yes, end it" : "Yes, delete it")</button>
-                    <button type="button" class="btn btn-sm btn-link" @onclick="() => _askId = null">No</button>
+                    <button type="button" class="btn btn-sm btn-primary" disabled="@(_busyId is not null)" @onclick="() => StartAsync(program)"><i class="bi bi-play-fill" aria-hidden="true"></i> Start</button>
                 }
-                else
+                <a class="btn btn-sm @(ready || program.Status != CareProgramStatus.Draft ? "btn-outline-primary" : "btn-primary")" href="@OpenHref(program)">
+                    @(program.Status == CareProgramStatus.Draft && !ready ? "Continue setup" : program.Status == CareProgramStatus.Active ? "Manage" : "Open")
+                </a>
+                if (program.LinkedClinicalModule is null && program.PatientIdMode == PatientIdMode.PreGenerated)
                 {
-                    var ready = program.Status == CareProgramStatus.Draft && program.SetupStep is 0 or Finished;
-                    if (ready)
-                    {
-                        <button type="button" class="btn btn-sm btn-primary" disabled="@(_busyId is not null)" @onclick="() => StartAsync(program)"><i class="bi bi-play-fill" aria-hidden="true"></i> Start</button>
-                    }
-                    <a class="btn btn-sm @(ready || program.Status != CareProgramStatus.Draft ? "btn-outline-primary" : "btn-primary")" href="@OpenHref(program)">
-                        @(program.Status == CareProgramStatus.Draft && !ready ? "Continue setup" : program.Status == CareProgramStatus.Active ? "Manage" : "Open")
-                    </a>
-                    if (program.LinkedClinicalModule is null && program.PatientIdMode == PatientIdMode.PreGenerated)
-                    {
-                        <a class="btn btn-sm btn-link" href="@($"/admin/care-programs/{program.Id}/print-tags")">Print cards</a>
-                    }
-                    if (program.Status != CareProgramStatus.Ended)
-                    {
-                        <button type="button" class="btn btn-sm btn-link cp-stop" @onclick="() => _askId = program.Id">@(program.Status == CareProgramStatus.Active ? "End" : "Delete")</button>
-                    }
+                    <a class="btn btn-sm btn-link" href="@($"/admin/care-programs/{program.Id}/print-tags")">Print cards</a>
                 }
+                if (program.Status != CareProgramStatus.Ended)
+                {
+                    <button type="button" class="btn btn-sm btn-link cp-stop" @onclick="() => _askId = program.Id">@(program.Status == CareProgramStatus.Active ? "End" : "Delete")</button>
+                }
+            }
+        </div>;
+
+    /// <summary>A running outreach: how far it is, how many people came and who works on it.</summary>
+    private RenderFragment Live(CareProgramDto program) =>
+        @<article class="cp-live @(program.Id == ProgramId ? "is-target" : null)" @key="program.Id">
+            <div class="cp-live-photo">
+                <img src="@Photo(program.ProgramType)" alt="" />
+                <span class="cp-live-on"><i aria-hidden="true"></i>Running</span>
+                <code title="Outreach code">@program.OutreachCode</code>
+                <div class="cp-live-title">
+                    <span><i class="bi @ProgrammeNames.Icon(program.ProgramType)" aria-hidden="true"></i>@ProgrammeNames.Full(program.ProgramType)</span>
+                    <h2>@program.Name</h2>
+                    <p><i class="bi bi-geo-alt" aria-hidden="true"></i>@(string.IsNullOrWhiteSpace(program.TargetCommunity) ? "Location not set" : program.TargetCommunity)</p>
+                </div>
+            </div>
+            <div class="cp-live-body">
+                @{ var (day, days) = DayOf(program); }
+                <div class="cp-live-facts">
+                    <p><strong>@program.RegisteredCount.ToString("N0")</strong>@(program.RegisteredCount == 1 ? "patient" : "patients") registered</p>
+                    <div class="cp-live-days">
+                        <p><b>@(day < 1 ? $"Starts {program.StartDate:d MMM}" : day > days ? "Past its end date" : $"Day {day} of {days}")</b><span>@Dates(program)</span></p>
+                        <div class="cp-progress" aria-hidden="true"><span style="width:@(Math.Clamp(day * 100 / days, 0, 100))%"></span></div>
+                    </div>
+                </div>
+                <div class="cp-live-staff">
+                    @if (program.Staff.Count == 0)
+                    {
+                        <span class="cp-live-none"><i class="bi bi-person-exclamation" aria-hidden="true"></i>No staff on it yet.</span>
+                        <a href="@OpenHref(program)">Add staff</a>
+                    }
+                    else
+                    {
+                        <span class="cp-faces" aria-hidden="true">
+                            @foreach (var person in program.Staff.Take(5))
+                            {
+                                <i title="@person.FullName">@ClientDisplayHelper.InitialsFromName(person.FullName)</i>
+                            }
+                            @if (program.Staff.Count > 5)
+                            {
+                                <i class="is-more">+@(program.Staff.Count - 5)</i>
+                            }
+                        </span>
+                        <span>@program.Staff.Count staff at @program.FlowModules.Count service points</span>
+                    }
+                </div>
+                @Actions(program)
             </div>
         </article>;
+
+    private static string Photo(CareProgramType type) => type == CareProgramType.VisionFirstPlus ? "images/login/eye.png" : "images/login/dental.png";
+
+    /// <summary>Which day of the outreach today is, and how many it has.</summary>
+    private static (int Day, int Days) DayOf(CareProgramDto program)
+        => ((NigeriaTime.Today - program.StartDate.Date).Days + 1, Math.Max(1, (program.EndDate.Date - program.StartDate.Date).Days + 1));
 
     /// <summary>Where the setup continues.</summary>
     private static string NextStep(CareProgramDto program)

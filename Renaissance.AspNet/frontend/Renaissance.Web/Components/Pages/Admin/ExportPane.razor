@@ -1,14 +1,11 @@
-@page "/admin/export"
-
-@rendermode InteractiveServer
-
+@* The "Export records" tab of BackupAndExport. *@
 @inject OutreachStateService Outreach
 @inject RenaissanceApiClient Api
 @inject IJSRuntime Js
 
-<PageTitle>Export records - MedReach</PageTitle>
-
-<div class="module-page">
+<div>
+    @if (!Embedded)
+    {
     <PageHeader Title="Export records"
                 Subtitle="Download filtered clinical data as a formatted Excel workbook"
                 Icon="bi-file-earmark-spreadsheet"
@@ -19,6 +16,7 @@
             </a>
         </Actions>
     </PageHeader>
+    }
 
     @if (!string.IsNullOrWhiteSpace(_error))
     {
@@ -217,6 +215,9 @@
 </div>
 
 @code {
+    /// <summary>On a page with tabs, which has the heading itself.</summary>
+    [Parameter] public bool Embedded { get; set; }
+
     private List<ExportModuleInfoDto> _catalog = [];
     private List<ExportOutreachOptionDto> _outreachPrograms = [];
     private HashSet<ExportRecordModule> _selectedModules = [];

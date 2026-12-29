@@ -1,0 +1,97 @@
+@page "/admin/outreach-stock"
+@page "/admin/outreach-stock/{ProgramId:guid}"
+@page "/admin/drug-list"
+@page "/admin/drug-list/{ProgramId:guid}"
+@rendermode InteractiveServer
+@using Microsoft.AspNetCore.Components.Routing
+@implements IDisposable
+@inject NavigationManager Nav
+@inject OutreachStateService Outreach
+
+<PageTitle>@(_drugs ? "Drug list" : "Outreach stock") - MedReach</PageTitle>
+
+<div class="module-page">
+    @if (Outreach.ChoosesProgramme)
+    {
+        <PageHeader Title="Stock and drug list" Subtitle="What each outreach carries, and the medicines its staff can prescribe and give"
+                    Icon="bi-box-seam" IconBgClass="feature-icon-violet" />
+        <PageTabs Label="Stock and drug list" Tabs="@([(Address(false), "Outreach stock", "bi-box-seam", !_drugs), (Address(true), "Drug list", "bi-capsule-pill", _drugs)])" />
+    }
+    else
+    {
+        <PageHeader Title="Outreach Stock" Subtitle="Drugs, nets, test kits and other items each outreach carries"
+                    Icon="bi-box-seam" IconBgClass="feature-icon-violet" />
+    }
+
+    @* A tab opened once stays, so nothing typed on it is lost by looking at the other. *@
+    @if (_stockOpened)
+    {
+        <div hidden="@_drugs"><StockPane ProgramId="_programId" Shows="OnShows" /></div>
+    }
+    @if (_drugsOpened)
+    {
+        <div hidden="@(!_drugs)"><DrugListPane ProgramId="_programId" Shows="OnShows" /></div>
+    }
+</div>
+
+@code {
+    [Parameter] public Guid? ProgramId { get; set; }
+
+    private bool _drugs;
+    private bool _stockOpened;
+    private bool _drugsOpened;
+    private Guid? _programId;
+
+    // Going from one tab's address to the other leaves the parameters as they are, so Blazor does not say so.
+    protected override void OnInitialized() => Nav.LocationChanged += OnMoved;
+
+    public void Dispose() => Nav.LocationChanged -= OnMoved;
+
+    private void OnMoved(object? sender, LocationChangedEventArgs args) => _ = InvokeAsync(() =>
+    {
+        ReadAddress();
+        StateHasChanged();
+    });
+
+    protected override void OnParametersSet()
+    {
+        _programId = ProgramId ?? _programId;
+        ReadAddress();
+    }
+
+    private void ReadAddress()
+    {
+        var address = Nav.ToBaseRelativePath(Nav.Uri);
+        var drugs = address.StartsWith("admin/drug-list", StringComparison.OrdinalIgnoreCase);
+        if (!drugs && !address.StartsWith("admin/outreach-stock", StringComparison.OrdinalIgnoreCase))
+        {
+            return; // Leaving this page.
+        }
+
+        _drugs = drugs && Outreach.ChoosesProgramme;
+        _drugsOpened |= _drugs;
+        _stockOpened |= !_drugs;
+    }
+
+    private string Address(bool drugs)
+        => (drugs ? "/admin/drug-list" : "/admin/outreach-stock") + (_programId is { } id ? $"/{id}" : null);
+
+    /// <summary>Both tabs stay on the same outreach.</summary>
+    private void OnShows((Guid Id, bool Picked) shown)
+    {
+        if (shown.Id == default)
+        {
+            return;
+        }
+
+        if (shown.Picked)
+        {
+            _programId = shown.Id;
+            Nav.NavigateTo(Address(_drugs), replace: true);
+        }
+        else
+        {
+            _programId ??= shown.Id;
+        }
+    }
+}

@@ -1,0 +1,12 @@
+@* Links between the tabs of one page. Each tab has its own address, so Back, Refresh and saved links keep working. *@
+<nav class="him-tabs" aria-label="@Label">
+    @foreach (var (href, text, icon, on) in Tabs)
+    {
+        <a class="him-tab" href="@href" aria-current="@(on ? "page" : null)"><i class="bi @icon" aria-hidden="true"></i>@text</a>
+    }
+</nav>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public (string Href, string Text, string Icon, bool On)[] Tabs { get; set; } = [];
+}
