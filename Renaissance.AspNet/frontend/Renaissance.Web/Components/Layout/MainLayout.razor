@@ -55,6 +55,15 @@
                 <span>Home</span>
             </a>
 
+            @if (_mainModule is { } main)
+            {
+                <a class="ren-side-link @(IsPathActive(main.Href.TrimStart('/')) ? "active" : null)" href="@main.Href" @onclick="CloseSidebar" title="@main.Label">
+                    <span class="ren-side-ico"><i class="bi @main.Icon"></i></span>
+                    <span>@main.Label</span>
+                    <ReferralNavBadge Clinical="@(new List<ModuleNavItem> { main })" @rendermode="InteractiveServer" />
+                </a>
+            }
+
             @if (Auth.HasModule(AppModule.Clients))
             {
                 <a class="ren-side-link @(_clientsActive ? "active" : null)" href="/patients" @onclick="CloseSidebar" title="Patients">
@@ -347,6 +356,8 @@
     private bool _adminOpen;
     private bool _outreachActive;
     private List<ModuleNavItem> _clinical = [];
+    /// <summary>MedReach clinicians: Consultation stands right below Home instead of inside Modules.</summary>
+    private ModuleNavItem? _mainModule;
     private List<SecondaryOutreachNav.NavItem> _outreachNav = [];
     private Guid? _outreachActiveId;
     private string? _facilityName;
@@ -507,6 +518,14 @@
 
         var clinical = ModuleNav.Clinical.Where(m => Auth.HasModule(m.Module));
         _clinical = Outreach.FilterModules(clinical).ToList();
+        _mainModule = Outreach.ChoosesProgramme && string.Equals(Auth.User.RoleName, "Clinician", StringComparison.OrdinalIgnoreCase)
+            ? _clinical.FirstOrDefault(m => m.Module == AppModule.Consultations)
+            : null;
+        if (_mainModule is not null)
+        {
+            _clinical.Remove(_mainModule);
+        }
+
         var registering = false;
         if (Outreach.Chosen is not null && Auth.HasModule(AppModule.Clients))
         {

@@ -9472,6 +9472,8 @@ textarea.form-control::placeholder {
   background: #f8fafc;
 }
 
+.ren-side-link > .nav-referral-badge { margin-left: auto; }
+
 .nav-referral-badge {
   min-width: 1.25rem;
   height: 1.25rem;
