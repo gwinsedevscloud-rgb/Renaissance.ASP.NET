@@ -28,6 +28,8 @@ public class PharmacyPrescription : AuditEntity
     public DispensationStatus Status { get; set; } = DispensationStatus.PENDING;
     public int? QuantityPrescribed { get; set; }
     public int? QuantityDispensed { get; set; }
+    /// <summary>For how many days the pharmacist told the patient to take what was given.</summary>
+    public int? DaysSupplied { get; set; }
     /// <summary>The prescribed medicine was not available and another was given.</summary>
     public bool Substituted { get; set; }
     public string? SubstituteDrug { get; set; }

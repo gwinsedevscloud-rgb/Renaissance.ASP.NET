@@ -33,7 +33,9 @@ public interface IApplicationDbContext
     DbSet<CareProgramStaff> CareProgramStaff { get; }
     DbSet<OutreachStockItem> OutreachStockItems { get; }
     DbSet<OutreachStockMovement> OutreachStockMovements { get; }
+    DbSet<OutreachStockDay> OutreachStockDays { get; }
     bool AllowStockShortfall { get; set; }
+    DateTime? StockUsedAtUtc { get; set; }
     void MarkStockChanged();
     DbSet<SecondaryOutreachRegistration> SecondaryOutreachRegistrations { get; }
     DbSet<FieldSyncReceipt> FieldSyncReceipts { get; }

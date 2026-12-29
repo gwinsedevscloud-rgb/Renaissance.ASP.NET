@@ -27,5 +27,16 @@ public class CareProgram : AuditEntity
     public int? BatchSize { get; set; }
     public int NextSerialNumber { get; set; } = 1;
 
+    /// <summary>Names of the service points (<see cref="AppModule"/>) chosen for this outreach. Empty means the programme's usual ones.</summary>
+    public List<string> ServicePoints { get; set; } = [];
+
+    /// <summary>
+    /// How far the guided setup got; <see cref="SetupComplete"/> when finished. Zero for an outreach made without it.
+    /// An outreach made with it offers only the medicines and lab tests that were entered for it.
+    /// </summary>
+    public int SetupStep { get; set; }
+
+    public const int SetupComplete = 7;
+
     public ICollection<ProgramPatientId> PatientIds { get; set; } = [];
 }

@@ -660,6 +660,7 @@ public class FieldSyncService : IFieldSyncService
                         Status = DispensationStatus.DISPENSED,
                         Dispensed = true,
                         QuantityDispensed = pending.QuantityDispensed,
+                        DaysSupplied = pending.DaysSupplied,
                         Substituted = pending.Substituted,
                         SubstituteDrug = pending.SubstituteDrug,
                         SubstituteDose = pending.SubstituteDose,
@@ -691,6 +692,7 @@ public class FieldSyncService : IFieldSyncService
                 Dispensed = pending.MarkDispensed,
                 Status = pending.MarkDispensed ? DispensationStatus.DISPENSED : DispensationStatus.PENDING,
                 QuantityDispensed = pending.QuantityDispensed,
+                DaysSupplied = pending.DaysSupplied,
                 CreatedBy = createdBy
             }, ct);
 
@@ -982,6 +984,7 @@ public class FieldSyncService : IFieldSyncService
     {
         try
         {
+            _db.StockUsedAtUtc = CaptureTime(capturedAtUtc);
             var (serverId, clientNumber) = await _db.ExecuteAtomicAsync(async ct =>
             {
                 var created = await create(ct);

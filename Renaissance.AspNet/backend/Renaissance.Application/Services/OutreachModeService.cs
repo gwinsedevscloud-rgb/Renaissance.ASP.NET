@@ -18,35 +18,6 @@ public class OutreachModeService : IOutreachModeService
         AppModule.Pharmacy
     ];
 
-    /// <summary>MedReach service points for Health-in-Motion.</summary>
-    private static readonly AppModule[] HealthInMotionFlow =
-    [
-        AppModule.Clients,
-        AppModule.Triage,
-        AppModule.Laboratory,
-        AppModule.Consultations,
-        AppModule.Dental,
-        AppModule.Optometrists,
-        AppModule.Ecg,
-        AppModule.Pharmacy
-    ];
-
-    /// <summary>MedReach service points for Vision First Plus.</summary>
-    private static readonly AppModule[] VisionFirstPlusFlow =
-    [
-        AppModule.Clients,
-        AppModule.Triage,
-        AppModule.Laboratory,
-        AppModule.Consultations,
-        AppModule.Ancillary,
-        AppModule.CancerCare,
-        AppModule.Dental,
-        AppModule.Optometrists,
-        AppModule.PostEyeSurgery,
-        AppModule.Ecg,
-        AppModule.Pharmacy
-    ];
-
     private readonly IApplicationDbContext _db;
     private readonly ITenantContext _tenant;
 
@@ -114,7 +85,9 @@ public class OutreachModeService : IOutreachModeService
         var choosesProgramme = _tenant.TenantId == Tenant.DefaultTenantId;
         var programmes = enabled && choosesProgramme ? await GetProgrammesAsync(cancellationToken) : [];
 
-        var flow = choosesProgramme && active is not null ? FlowFor(active.ProgramType).ToList() : PrimaryFlow.ToList();
+        var flow = choosesProgramme && active is not null
+            ? ProgrammeFlow.For(await _db.CarePrograms.AsNoTracking().FirstAsync(p => p.Id == active.Id, cancellationToken)).ToList()
+            : PrimaryFlow.ToList();
         var outreachMode = active is not null;
         if (active is not null && !choosesProgramme)
         {
@@ -154,9 +127,6 @@ public class OutreachModeService : IOutreachModeService
         };
     }
 
-    private static AppModule[] FlowFor(CareProgramType type)
-        => type == CareProgramType.VisionFirstPlus ? VisionFirstPlusFlow : HealthInMotionFlow;
-
     /// <summary>The running HIM and VF+ programmes whose patients this user may see.</summary>
     private async Task<List<ProgrammeOptionDto>> GetProgrammesAsync(CancellationToken cancellationToken)
     {
@@ -168,6 +138,13 @@ public class OutreachModeService : IOutreachModeService
                 && p.ProgramType != CareProgramType.Secondary)
             .ToListAsync(cancellationToken);
 
+        var guided = programs.Where(p => p.SetupStep > 0).Select(p => p.Id).ToList();
+        var tests = await _db.OutreachStockItems.AsNoTracking()
+            .Where(i => !i.Archived && i.Category == StockCategory.LabItem && guided.Contains(i.CareProgramId))
+            .Select(i => new { i.CareProgramId, i.Name })
+            .ToListAsync(cancellationToken);
+        var labTests = guided.ToDictionary(id => id, id => tests.Where(t => t.CareProgramId == id).Select(t => t.Name).Order().ToList());
+
         var result = new List<ProgrammeOptionDto>();
         foreach (var program in programs
                      .Where(p => !_tenant.OutreachRestricted || _tenant.VisibleProgramIds.Contains(p.Id))
@@ -177,7 +154,8 @@ public class OutreachModeService : IOutreachModeService
             result.Add(new ProgrammeOptionDto
             {
                 Program = await ToSummaryAsync(program, cancellationToken),
-                FlowModules = FlowFor(program.ProgramType),
+                FlowModules = ProgrammeFlow.For(program),
+                LabTests = labTests.GetValueOrDefault(program.Id),
                 CanRegister = !_tenant.OutreachRestricted || _tenant.AssignedProgramIds.Contains(program.Id)
             });
         }
@@ -218,7 +196,7 @@ public class OutreachModeService : IOutreachModeService
         return result;
     }
 
-    public async Task<AppModule?> GetNextModuleAfterAsync(AppModule sourceModule, CancellationToken cancellationToken = default)
+    public async Task<AppModule?> GetNextModuleAfterAsync(AppModule sourceModule, Guid patientId, CancellationToken cancellationToken = default)
     {
         if (!await IsOutreachModeAsync(cancellationToken))
         {
@@ -226,12 +204,17 @@ public class OutreachModeService : IOutreachModeService
         }
 
         var index = Array.IndexOf(PrimaryFlow, sourceModule);
-        if (index < 0 || index >= PrimaryFlow.Length - 1)
+        if (index < 0)
         {
             return null;
         }
 
-        return PrimaryFlow[index + 1];
+        // A stage the patient's outreach does not have is passed over.
+        var flow = await ProgrammeFlow.ForPatientAsync(_db, patientId, cancellationToken);
+        return PrimaryFlow.Skip(index + 1)
+            .Where(m => ProgrammeFlow.Has(flow, m))
+            .Select(m => (AppModule?)m)
+            .FirstOrDefault();
     }
 
     private async Task<List<CareProgramSummaryDto>> GetActiveSecondaryProgramsAsync(CancellationToken cancellationToken)

@@ -14,6 +14,8 @@ public sealed class LoginResponse
     public string Token { get; set; } = string.Empty;
     public DateTime ExpiresAtUtc { get; set; }
     public CurrentUserDto User { get; set; } = new();
+    /// <summary>The outreach named in the username (name@CODE).</summary>
+    public Guid? ProgramId { get; set; }
 }
 
 public sealed class RefreshTokenRequest
@@ -168,6 +170,8 @@ public sealed class ProgrammeOptionDto
     public bool CanRegister { get; set; }
     public List<FieldStockDto> StockLevels { get; set; } = [];
     public List<ListedDrug> Drugs { get; set; } = [];
+    /// <summary>The tests this outreach offers, or null for the usual ones.</summary>
+    public List<string>? LabTests { get; set; }
 }
 
 /// <summary>What MedReach calls its programmes and their service points.</summary>
@@ -320,6 +324,7 @@ public sealed class FieldPendingPharmacyDto : FieldPendingPatientLink
     public string? Duration { get; set; }
     public bool MarkDispensed { get; set; } = true;
     public int? QuantityDispensed { get; set; }
+    public int? DaysSupplied { get; set; }
     /// <summary>The prescription this answers, when it came from a consultation.</summary>
     public Guid? PrescriptionId { get; set; }
     public int? QuantityPrescribed { get; set; }

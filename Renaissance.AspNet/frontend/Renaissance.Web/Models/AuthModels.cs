@@ -35,6 +35,8 @@ public class LoginResponse
 {
     public string Token { get; set; } = string.Empty;
     public CurrentUserDto User { get; set; } = new();
+    /// <summary>The outreach named in the username (name@CODE).</summary>
+    public Guid? ProgramId { get; set; }
 }
 
 public class CurrentUserDto

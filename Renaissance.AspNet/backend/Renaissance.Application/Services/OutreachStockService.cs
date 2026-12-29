@@ -15,6 +15,9 @@ public interface IOutreachStockService
     Task<StockItemDto> ReceiveAsync(Guid itemId, int quantity, string actor, CancellationToken cancellationToken = default);
     Task RemoveAsync(Guid itemId, string actor, CancellationToken cancellationToken = default);
 
+    /// <summary>What was planned and given out on each day of an outreach.</summary>
+    Task<DailyStockDto> GetDailyAsync(Guid programId, CancellationToken cancellationToken = default);
+
     /// <summary>What can be given out now: one entry per item, taking the patient's own outreach first.</summary>
     Task<List<StockItemDto>> GetLevelsAsync(Guid? patientId = null, Guid? programId = null, CancellationToken cancellationToken = default);
 
@@ -113,7 +116,8 @@ public class OutreachStockService : IOutreachStockService
     private async Task ListMedicineAsync(OutreachStockItem item, string actor, CancellationToken cancellationToken)
     {
         if (_tenant.TenantId != Tenant.DefaultTenantId || item.Category != StockCategory.Medicine
-            || !await _db.ProgramDrugs.AnyAsync(d => d.CareProgramId == item.CareProgramId, cancellationToken)
+            || (!await _db.ProgramDrugs.AnyAsync(d => d.CareProgramId == item.CareProgramId, cancellationToken)
+                && !await _db.CarePrograms.AnyAsync(p => p.Id == item.CareProgramId && p.SetupStep > 0, cancellationToken))
             || await _db.ProgramDrugs.AnyAsync(d => d.CareProgramId == item.CareProgramId && d.Name == item.Name, cancellationToken))
         {
             return;
@@ -181,6 +185,42 @@ public class OutreachStockService : IOutreachStockService
         AuditHelper.SoftDelete(item, actor);
         _db.MarkStockChanged();
         await _db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<DailyStockDto> GetDailyAsync(Guid programId, CancellationToken cancellationToken = default)
+    {
+        await RequireProgramAsync(programId, cancellationToken);
+        var program = await _db.CarePrograms.AsNoTracking().FirstAsync(p => p.Id == programId, cancellationToken);
+        // Removed items stay in the report when some were given out.
+        var items = await _db.OutreachStockItems.AsNoTracking().Include(i => i.Days)
+            .Where(i => i.CareProgramId == programId)
+            .OrderBy(i => i.Category).ThenBy(i => i.Name)
+            .ToListAsync(cancellationToken);
+        var used = (await _db.OutreachStockMovements.AsNoTracking()
+                .Where(m => m.StockItem!.CareProgramId == programId && m.SourceRecordId != null)
+                .Select(m => new { m.StockItemId, m.CreatedAtUtc, Given = m.Shortfall - m.Change })
+                .ToListAsync(cancellationToken))
+            .Select(m => new { m.StockItemId, Date = NigeriaTime.From(m.CreatedAtUtc).Date, m.Given })
+            .ToList();
+
+        // Work done before or after the planned dates still shows.
+        var dates = DaySplit.Dates(program.StartDate, program.EndDate).Union(used.Select(u => u.Date)).Order().ToList();
+        return new DailyStockDto
+        {
+            Dates = dates,
+            Items = items
+                .Where(i => !i.Archived || used.Any(u => u.StockItemId == i.Id))
+                .Select(i => new DailyStockItemDto
+                {
+                    Name = i.Name,
+                    Category = i.Category,
+                    Unit = i.Unit,
+                    QuantityOnHand = i.QuantityOnHand,
+                    Planned = dates.Select(d => i.Days.Where(x => x.Date.Date == d).Sum(x => x.Quantity)).ToList(),
+                    Given = dates.Select(d => used.Where(u => u.StockItemId == i.Id && u.Date == d).Sum(u => u.Given)).ToList()
+                })
+                .ToList()
+        };
     }
 
     private void AddMovement(Guid itemId, int change, string reason, string actor)

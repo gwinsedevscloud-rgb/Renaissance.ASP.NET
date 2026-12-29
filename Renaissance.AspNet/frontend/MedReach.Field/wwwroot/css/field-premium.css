@@ -3422,3 +3422,7 @@ body:has(.field-login) #app {
 @media (prefers-reduced-motion: reduce) {
   .field-waiting-list li, .field-waiting-refresh.is-busy .bi { animation: none; }
 }
+
+.rx-days { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; margin-top: 0.6rem; }
+.rx-days label { display: inline-flex; align-items: center; gap: 0.6rem; font-weight: 600; }
+.rx-days input { width: 5rem; }

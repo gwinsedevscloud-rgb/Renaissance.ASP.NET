@@ -493,7 +493,7 @@ public sealed class RecordsExportService : IRecordsExportService
         [
             "Patient Number", "Patient Name", .. OutreachHeaders(context), "Drug Category", "Drug Name", "Dosage", "Frequency", "Duration",
             "Status", "Dispensed", "Quantity Dispensed", "Dispensation Note",
-            .. MedReachOnly(context, "Quantity Prescribed", "Substituted", "Drug Given Instead", "Dose Of Drug Given Instead",
+            .. MedReachOnly(context, "Quantity Prescribed", "Days Supplied", "Substituted", "Drug Given Instead", "Dose Of Drug Given Instead",
                 "Reason For Substitution", "Dispensed By", "Dispensed Date", "Consultation Date"),
             .. AuditHeaders(context)
         ];
@@ -527,6 +527,7 @@ public sealed class RecordsExportService : IRecordsExportService
             if (context.ShowsLocation)
             {
                 ws.Cell(row, c++).Value = item.QuantityPrescribed;
+                ws.Cell(row, c++).Value = item.DaysSupplied;
                 ws.Cell(row, c++).Value = item.Status == DispensationStatus.DISPENSED ? FormatBool(item.Substituted) : "";
                 ws.Cell(row, c++).Value = item.SubstituteDrug ?? "";
                 ws.Cell(row, c++).Value = item.SubstituteDose ?? "";

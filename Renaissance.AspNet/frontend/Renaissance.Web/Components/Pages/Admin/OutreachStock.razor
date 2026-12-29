@@ -46,6 +46,11 @@
             <div class="alert alert-success">@_message</div>
         }
 
+        @if (Outreach.ChoosesProgramme)
+        {
+            <DailyStockReport ProgramId="_programId" Version="_items" />
+        }
+
         <div class="section-card p-3 mb-3">
             <h2 class="h6 mb-3">@(_editingId is null ? "Add an item" : "Edit item")</h2>
             <div class="row g-2 align-items-end">

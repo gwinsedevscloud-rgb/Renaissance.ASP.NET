@@ -42,6 +42,7 @@ public class AuthService : IAuthService
 
         AppUser? user;
         Tenant? tenant = null;
+        string? outreachCode = null;
 
         if (string.Equals(orgCode, Tenant.PlatformOrganizationCode, StringComparison.OrdinalIgnoreCase))
         {
@@ -66,16 +67,24 @@ public class AuthService : IAuthService
                 throw new InvalidOperationException("This organization is inactive. Contact the platform administrator.");
             }
 
-            user = await _db.Users
+            Task<AppUser?> FindAsync(string name) => _db.Users
                 .Include(u => u.Role)
                 .ThenInclude(r => r!.ModuleAccess)
                 .Include(u => u.ModuleAccess)
                 .Include(u => u.Tenant)
                 .FirstOrDefaultAsync(
                     u => u.TenantId == tenant.Id
-                         && u.UserName.ToLower() == userName.ToLower()
+                         && u.UserName.ToLower() == name.ToLower()
                          && !u.Archived,
                     cancellationToken);
+
+            user = await FindAsync(userName);
+            // MedReach staff add their outreach's code to their name: amina@HIM2.
+            if (user is null && tenant.Id == Tenant.DefaultTenantId && userName.LastIndexOf('@') is > 0 and var at)
+            {
+                outreachCode = userName[(at + 1)..].Trim().ToUpperInvariant();
+                user = await FindAsync(userName[..at].Trim());
+            }
         }
 
         if (user is null)
@@ -90,6 +99,8 @@ public class AuthService : IAuthService
             throw new InvalidOperationException("This account is disabled. Contact an administrator.");
         }
 
+        Guid? programId = outreachCode is null ? null : await OutreachOfAsync(user, outreachCode, cancellationToken);
+
         // Only here is the password itself known, so this is where old weak and starting passwords are caught.
         if (!user.MustChangePassword && PasswordRules.Problem(request.Password, user.UserName) is not null)
         {
@@ -103,8 +114,34 @@ public class AuthService : IAuthService
         {
             Token = token,
             ExpiresAtUtc = _jwt.ReadTokenExpiryUtc(token),
-            User = profile
+            User = profile,
+            ProgramId = programId
         };
+    }
+
+    /// <summary>The running outreach with that code, when this person may work on it.</summary>
+    private async Task<Guid> OutreachOfAsync(AppUser user, string code, CancellationToken cancellationToken)
+    {
+        // Nobody is signed in yet, so the organization is named here instead of by the usual filter.
+        var program = await _db.CarePrograms.IgnoreQueryFilters().AsNoTracking()
+            .Where(p => p.TenantId == user.TenantId && !p.Archived && p.OutreachCode == code && p.ProgramType != CareProgramType.Secondary)
+            .OrderByDescending(p => p.Status == CareProgramStatus.Active)
+            .ThenByDescending(p => p.StartDate)
+            .Select(p => new { p.Id, p.Name, p.Status })
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new InvalidOperationException($"There is no outreach with the code {code}. Check what comes after the @ in your username.");
+
+        if (program.Status != CareProgramStatus.Active)
+        {
+            throw new InvalidOperationException(program.Status == CareProgramStatus.Draft
+                ? $"{program.Name} has not started yet. Ask your administrator to start it."
+                : $"{program.Name} has ended.");
+        }
+
+        var assigned = user.Role?.IsSystem == true
+            || UserModuleResolver.Resolve(user).Any(m => m is AppModule.Administration or AppModule.CarePrograms)
+            || await _db.CareProgramStaff.IgnoreQueryFilters().AnyAsync(s => s.UserId == user.Id && s.CareProgramId == program.Id, cancellationToken);
+        return assigned ? program.Id : throw new InvalidOperationException($"You are not on the staff list of {program.Name}. Ask your administrator to add you.");
     }
 
     public async Task<LoginResponse> RefreshAsync(string token, CancellationToken cancellationToken = default)

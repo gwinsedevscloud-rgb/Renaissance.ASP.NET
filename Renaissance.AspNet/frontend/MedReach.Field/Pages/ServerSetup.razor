@@ -22,7 +22,7 @@
             </p>
             <h1 class="field-login-wordmark">Connect</h1>
             <p class="field-login-tagline">
-                Enter the outreach laptop’s Wi‑Fi IP so this tablet can reach MedReach on the LAN.
+                The tablet normally finds the outreach computer by itself. If it cannot, type the computer’s address here.
             </p>
 
             <ul class="field-login-points">
@@ -109,14 +109,9 @@
                     <i class="bi bi-info-circle" aria-hidden="true"></i>
                     @(Server.IsConfigured
                         ? $"Currently using {Server.DisplayHost}"
-                        : "Not saved yet — connection is required before sign-in.")
+                        : "Not saved yet.")
                 </p>
-                @if (Server.IsConfigured)
-                {
-                    <p class="field-login-help">
-                        <a href="login">Back to sign in</a>
-                    </p>
-                }
+                <p class="field-login-help"><a href="login">Back to sign in</a></p>
             </div>
         </section>
     </div>

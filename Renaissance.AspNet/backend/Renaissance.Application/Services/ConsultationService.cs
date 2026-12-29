@@ -174,7 +174,7 @@ public class ConsultationService : IConsultationService
 
     private async Task EnsureOutreachPharmacyReferralAsync(Consultation consultation, CancellationToken cancellationToken)
     {
-        var nextModule = await _outreach.GetNextModuleAfterAsync(AppModule.Consultations, cancellationToken);
+        var nextModule = await _outreach.GetNextModuleAfterAsync(AppModule.Consultations, consultation.PatientId, cancellationToken);
         if (nextModule != AppModule.Pharmacy)
         {
             return;

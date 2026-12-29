@@ -15,6 +15,8 @@ public class LoginResponse
     public string Token { get; set; } = string.Empty;
     public DateTime ExpiresAtUtc { get; set; }
     public CurrentUserDto User { get; set; } = new();
+    /// <summary>The outreach named in the username (name@CODE), to open on.</summary>
+    public Guid? ProgramId { get; set; }
 }
 
 public class RefreshTokenRequest

@@ -439,6 +439,9 @@ public sealed class OutreachCacheService
 
     public bool NeedsChoice => Programmes.Count > 0 && Chosen is null;
 
+    /// <summary>The outreach named in the username at sign-in, opened on first.</summary>
+    public Guid? NamedAtSignIn { get; set; }
+
     /// <summary>False for staff who treat the outreach's patients but were not added to it.</summary>
     public bool CanRegister => Cached?.ActivePrimaryProgram is not null && Chosen?.CanRegister != false;
 
@@ -486,9 +489,11 @@ public sealed class OutreachCacheService
             return null;
         }
 
-        var last = Guid.TryParse(await _js.InvokeAsync<string?>("localStorage.getItem", LastKey(userId)), out var id)
-            ? Programmes.FirstOrDefault(p => p.Program.Id == id)
-            : null;
+        var last = Programmes.FirstOrDefault(p => p.Program.Id == NamedAtSignIn)
+            ?? (Guid.TryParse(await _js.InvokeAsync<string?>("localStorage.getItem", LastKey(userId)), out var id)
+                ? Programmes.FirstOrDefault(p => p.Program.Id == id)
+                : null);
+        NamedAtSignIn = null;
         var start = last ?? Programmes[0];
         await ChooseAsync(start.Program.Id);
         return last is null && Programmes.Count > 1

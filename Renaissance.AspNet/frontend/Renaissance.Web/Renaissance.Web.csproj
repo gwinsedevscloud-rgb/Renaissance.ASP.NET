@@ -20,6 +20,7 @@
     <Compile Include="..\..\backend\Renaissance.Application\Common\ServiceForms.cs" Link="Helpers\ServiceForms.cs" />
     <Compile Include="..\..\backend\Renaissance.Application\Common\Medicines.cs" Link="Helpers\Medicines.cs" />
     <Compile Include="..\..\backend\Renaissance.Application\Common\NigeriaTime.cs" Link="Helpers\NigeriaTime.cs" />
+    <Compile Include="..\..\backend\Renaissance.Application\Common\DaySplit.cs" Link="Helpers\DaySplit.cs" />
   </ItemGroup>
 
 </Project>

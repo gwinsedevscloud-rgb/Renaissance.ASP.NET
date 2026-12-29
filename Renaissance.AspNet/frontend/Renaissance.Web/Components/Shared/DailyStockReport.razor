@@ -1,0 +1,76 @@
+@* What an outreach planned and gave out on each day. *@
+@inject RenaissanceApiClient Api
+
+@if (_report is { Items.Count: > 0 })
+{
+    <section class="section-card daily-stock">
+        <header>
+            <h2>Given out by day</h2>
+            <div class="daily-stock-days" role="group" aria-label="Day">
+                @for (var n = 0; n < _report.Dates.Count; n++)
+                {
+                    var day = n;
+                    <button type="button" class="@(_day == day ? "is-on" : null)" aria-pressed="@(_day == day ? "true" : "false")" @onclick="() => _day = day">@_report.Dates[day].ToString("ddd d MMM")</button>
+                }
+                <button type="button" class="@(_day is null ? "is-on" : null)" aria-pressed="@(_day is null ? "true" : "false")" @onclick="() => _day = null">All days</button>
+            </div>
+        </header>
+        <div class="table-responsive">
+            <table>
+                <thead><tr><th scope="col">Item</th><th scope="col">Given</th><th scope="col">Planned</th><th scope="col">Left now</th></tr></thead>
+                <tbody>
+                    @foreach (var item in _report.Items)
+                    {
+                        var given = Of(item.Given);
+                        var planned = Of(item.Planned);
+                        <tr @key="item">
+                            <th scope="row">@item.Name @if (item.Unit is not null) { <small>@item.Unit</small> }</th>
+                            <td class="@(planned > 0 && given > planned ? "is-over" : null)"><strong>@given.ToString("N0")</strong><span class="daily-stock-bar" aria-hidden="true"><i style="width:@(planned > 0 ? Math.Min(100, given * 100 / planned) : 0)%"></i></span></td>
+                            <td>@(item.Planned.Sum() == 0 ? "–" : planned.ToString("N0"))</td>
+                            <td>@item.QuantityOnHand.ToString("N0")</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}
+
+@code {
+    [Parameter] public Guid ProgramId { get; set; }
+
+    /// <summary>Changes whenever the counts change, so the report is read again.</summary>
+    [Parameter] public object? Version { get; set; }
+
+    private DailyStock? _report;
+    private int? _day;
+    private (Guid, object?) _shown;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_shown == (ProgramId, Version))
+        {
+            return;
+        }
+
+        var changed = _shown.Item1 != ProgramId;
+        _shown = (ProgramId, Version);
+        try
+        {
+            _report = await Api.GetDailyStockAsync(ProgramId);
+        }
+        catch (HttpRequestException)
+        {
+            _report = null;
+        }
+
+        if (changed && _report is not null)
+        {
+            // Open on today while the outreach is running, else on all days.
+            var today = _report.Dates.IndexOf(NigeriaTime.From(DateTime.UtcNow).Date);
+            _day = today < 0 ? null : today;
+        }
+    }
+
+    private int Of(List<int> days) => _day is { } day ? days.ElementAtOrDefault(day) : days.Sum();
+}

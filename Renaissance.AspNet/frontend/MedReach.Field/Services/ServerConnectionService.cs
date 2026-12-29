@@ -6,7 +6,8 @@ using Microsoft.JSInterop;
 namespace MedReach.Field.Services;
 
 /// <summary>
-/// Stores the LAN laptop API address on the tablet so Field can reconnect when the Wi‑Fi IP changes.
+/// Which server the tablet talks to: the online one, or the outreach computer on the Wi-Fi, which is found at sign-in
+/// and remembered on the tablet.
 /// </summary>
 public sealed class ServerConnectionService
 {
@@ -30,7 +31,8 @@ public sealed class ServerConnectionService
         _pinnedApiBase = string.IsNullOrWhiteSpace(pinnedApiBase) ? null : pinnedApiBase.Trim();
     }
 
-    public bool IsPinned => _pinnedApiBase is not null;
+    /// <summary>True while the tablet works with the outreach computer and not the online server.</summary>
+    public bool IsLocal => _pinnedApiBase is null || ApiBaseUrl != WithSlash(_pinnedApiBase);
 
     public string ApiBaseUrl { get; private set; } = string.Empty;
     public string DisplayHost { get; private set; } = string.Empty;
@@ -39,44 +41,167 @@ public sealed class ServerConnectionService
 
     public event Action? Changed;
 
-    public Task InitializeAsync()
+    public async Task InitializeAsync()
     {
-        if (_pinnedApiBase is not null)
+        var saved = await ReadSavedAsync();
+        if (saved is not null)
         {
-            // Cloud/pinned build: the API address is fixed, so never send the tablet to the LAN setup screen.
-            var pinned = _pinnedApiBase.EndsWith('/') ? _pinnedApiBase : _pinnedApiBase + "/";
-            Apply(pinned, configured: true);
-            return Task.CompletedTask;
+            Apply(saved, configured: true);
         }
-
-        return InitializeLanAsync();
+        else if (_pinnedApiBase is not null)
+        {
+            Apply(WithSlash(_pinnedApiBase), configured: true);
+        }
+        else
+        {
+            Apply(TryNormalize(SuggestedHost, out var suggested) ? suggested : "http://127.0.0.1:5280/", configured: false);
+        }
     }
 
-    private async Task InitializeLanAsync()
+    private async Task<string?> ReadSavedAsync()
     {
-        string? saved = null;
         try
         {
-            saved = await _js.InvokeAsync<string?>("localStorage.getItem", StorageKey);
+            return TryNormalize(await _js.InvokeAsync<string?>("localStorage.getItem", StorageKey), out var saved) ? saved : null;
         }
-        catch
+        catch (JSException)
         {
-            // localStorage may be unavailable during prerender; treat as unset.
+            return null;
+        }
+    }
+
+    private static string WithSlash(string url) => url.EndsWith('/') ? url : url + "/";
+
+    /// <summary>
+    /// Chooses the server for a sign-in: the online one when it answers, else the outreach computer that runs the
+    /// outreach with this code. Returns false when neither can be found.
+    /// </summary>
+    /// <param name="code">What the person typed after the @ in their username, if anything.</param>
+    public async Task<bool> FindAsync(string? code, Action<string> tell)
+    {
+        if (_pinnedApiBase is not null && await AnswersAsync(WithSlash(_pinnedApiBase) + "api/settings/public", 6))
+        {
+            Apply(WithSlash(_pinnedApiBase), configured: true);
+            await _js.InvokeVoidAsync("localStorage.removeItem", StorageKey);
+            Changed?.Invoke();
+            return true;
         }
 
-        if (!string.IsNullOrWhiteSpace(saved) && TryNormalize(saved, out var normalized))
+        tell("Looking for the outreach computer on this Wi-Fi…");
+        if (await FindLocalAsync(code) is not { } found)
         {
-            Apply(normalized, configured: true);
-            return;
+            return false;
         }
 
-        if (TryNormalize(SuggestedHost, out var suggested))
+        Apply(found, configured: true);
+        await _js.InvokeVoidAsync("localStorage.setItem", StorageKey, found);
+        Changed?.Invoke();
+        return true;
+    }
+
+    private async Task<string?> FindLocalAsync(string? code)
+    {
+        var saved = await ReadSavedAsync();
+        var named = string.IsNullOrWhiteSpace(code) ? null : $"medreach-{code.Trim().ToLowerInvariant()}.local";
+
+        // Where it was last time, the names it announces, the page's own host, and the address of a Windows hotspot.
+        var likely = new[] { saved, named, "medreach.local", _suggestedFromPageHost, _pinnedApiBase is null ? ApiBaseUrl : null, "192.168.137.1" };
+        var (match, other) = await AskAsync(likely, code, seconds: 7);
+        if (match is not null)
         {
-            Apply(suggested, configured: false);
-            return;
+            return match;
         }
 
-        Apply("http://127.0.0.1:5280/", configured: false);
+        // Some Wi-Fi routers block names, so go through the addresses near the last one, then the usual ranges.
+        var ranges = new[] { saved, _suggestedFromPageHost }
+            .Select(NetworkOf).OfType<string>()
+            .Concat(["192.168.1.", "192.168.0.", "192.168.43.", "192.168.8."])
+            .Distinct();
+        foreach (var range in other is null ? ranges : [])
+        {
+            foreach (var part in Enumerable.Range(1, 254).Select(n => $"{range}{n}").Chunk(127))
+            {
+                (match, other) = await AskAsync(part, code, seconds: 2);
+                if ((match ?? other) is { } found)
+                {
+                    return found;
+                }
+            }
+        }
+
+        // One without this outreach still answers the sign-in, and says what is wrong.
+        return other;
+    }
+
+    /// <summary>Asks all addresses at once. Gives the first with the outreach, else the first MedReach computer.</summary>
+    private async Task<(string? Match, string? Other)> AskAsync(IEnumerable<string?> hosts, string? code, int seconds)
+    {
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(seconds));
+        var asking = hosts.Select(h => TryNormalize(h, out var url) ? url : null).OfType<string>().Distinct()
+            .Select(url => HelloAsync(url, code, stop.Token)).ToList();
+        string? other = null;
+        while (asking.Count > 0)
+        {
+            var done = await Task.WhenAny(asking);
+            asking.Remove(done);
+            var (url, isMedReach, hasOutreach) = await done;
+            if (isMedReach && (hasOutreach || string.IsNullOrWhiteSpace(code)))
+            {
+                await stop.CancelAsync();
+                return (url, null);
+            }
+
+            other ??= isMedReach ? url : null;
+        }
+
+        return (null, other);
+    }
+
+    private async Task<(string Url, bool IsMedReach, bool HasOutreach)> HelloAsync(string url, string? code, CancellationToken ct)
+    {
+        try
+        {
+            using var response = await _http.GetAsync($"{url}api/lan/hello?code={Uri.EscapeDataString(code ?? string.Empty)}", ct);
+            if (!response.IsSuccessStatusCode)
+            {
+                return (url, false, false);
+            }
+
+            var hello = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+            return (url,
+                hello.TryGetProperty("app", out var app) && app.GetString() == "medreach",
+                hello.TryGetProperty("hasOutreach", out var has) && has.GetBoolean());
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException or InvalidOperationException or JSException)
+        {
+            return (url, false, false);
+        }
+    }
+
+    private async Task<bool> AnswersAsync(string url, int seconds)
+    {
+        try
+        {
+            using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(seconds));
+            using var response = await _http.GetAsync(url, stop.Token);
+            return response.IsSuccessStatusCode;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>"192.168.5." for an address on a local network, else null.</summary>
+    private static string? NetworkOf(string? hostOrUrl)
+    {
+        if (!TryNormalize(hostOrUrl, out var url) || new Uri(url) is not { HostNameType: UriHostNameType.Dns or UriHostNameType.IPv4 } uri)
+        {
+            return null;
+        }
+
+        var match = Regex.Match(uri.Host, @"^((?:10|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.(?:\d+\.)*)\d+$");
+        return match.Success ? match.Groups[1].Value : null;
     }
 
     public async Task SaveAsync(string hostOrUrl)
@@ -89,18 +214,6 @@ public sealed class ServerConnectionService
 
         Apply(normalized, configured: true);
         await _js.InvokeVoidAsync("localStorage.setItem", StorageKey, normalized);
-        Changed?.Invoke();
-    }
-
-    public async Task ClearAsync()
-    {
-        IsConfigured = false;
-        await _js.InvokeVoidAsync("localStorage.removeItem", StorageKey);
-        if (TryNormalize(SuggestedHost, out var suggested))
-        {
-            Apply(suggested, configured: false);
-        }
-
         Changed?.Invoke();
     }
 

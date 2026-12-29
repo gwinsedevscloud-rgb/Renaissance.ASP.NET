@@ -1,0 +1,217 @@
+@* Step 3: the people of this outreach. Each change is saved at once. *@
+@inject RenaissanceApiClient Api
+
+<div class="setup-bar">
+    <div class="setup-tabs" role="group" aria-label="Add staff">
+        <button type="button" class="@(_existing ? null : "is-on")" aria-pressed="@(_existing ? "false" : "true")" @onclick="() => _existing = false">New person</button>
+        <button type="button" class="@(_existing ? "is-on" : null)" aria-pressed="@(_existing ? "true" : "false")" @onclick="() => _existing = true">Someone who has a login</button>
+    </div>
+    <span class="setup-foot-gap"></span>
+    <SetupImport Label="Copy the staff of another outreach" Programs="Programs.Where(p => p.Staff.Count > 0).ToList()" OwnId="Data.Program.Id"
+                 OnPicked="p => SetStaffAsync(Staff.Concat(p.Staff.Select(s => s.UserId)))" />
+</div>
+
+@if (_existing)
+{
+    <div class="setup-add">
+        <label class="is-wide">Find a person
+            <input class="form-control" placeholder="Name, username or role" @bind="_search" @bind:event="oninput" />
+        </label>
+        <ul class="setup-people is-pick">
+            @foreach (var user in Matches.Take(8))
+            {
+                <li @key="user.Id">
+                    <span class="setup-who"><strong>@user.FullName</strong><small>@user.RoleName</small></span>
+                    <button type="button" class="btn btn-sm btn-outline-primary" disabled="@_busy" aria-label="@($"Add {user.FullName}")" @onclick="() => SetStaffAsync(Staff.Append(user.Id))">Add</button>
+                </li>
+            }
+        </ul>
+        @if (!Matches.Any()) { <p class="setup-note">Nobody else found.</p> }
+        else if (Matches.Count() > 8) { <p class="setup-note">@(Matches.Count() - 8) more. Type to find them.</p> }
+    </div>
+}
+else
+{
+    <form class="setup-add" @onsubmit="CreateAsync" @onsubmit:preventDefault="true">
+        <label>Full name
+            <input class="form-control" maxlength="200" value="@_name" @oninput="SetName" />
+        </label>
+        <label>Role
+            <select class="form-select" @bind="_roleId">
+                <option value="@Guid.Empty">Choose a role</option>
+                @foreach (var role in _roles) { <option value="@role.Id">@role.Name</option> }
+            </select>
+        </label>
+        <label>Username
+            <span class="setup-login"><input class="form-control" maxlength="50" autocomplete="off" value="@_userName" @onchange="SetUserName" /><b>@@@Code</b></span>
+        </label>
+        <label>First password
+            <span class="setup-login"><input class="form-control" autocomplete="off" @bind="_password" /><button type="button" title="Make another password" aria-label="Make another password" @onclick="() => _password = NewPassword()"><i class="bi bi-arrow-repeat" aria-hidden="true"></i></button></span>
+        </label>
+        <button type="submit" class="btn btn-primary" disabled="@_busy"><i class="bi bi-person-plus" aria-hidden="true"></i> Add</button>
+    </form>
+}
+
+@if (_error is not null)
+{
+    <div class="alert alert-danger" role="alert">@_error</div>
+}
+
+@if (Data.Program.Staff.Count == 0)
+{
+    <p class="setup-blank">Nobody added yet. You can also continue and add people later.</p>
+}
+else
+{
+    <ul class="setup-people">
+        @foreach (var person in Data.Program.Staff)
+        {
+            <li @key="person.UserId">
+                <span class="setup-who"><strong>@person.FullName</strong><small>@person.RoleName</small></span>
+                <code>@person.UserName@@@Code</code>
+                <span class="setup-pass">@if (Passwords.TryGetValue(person.UserId, out var password)) { <code>@password</code> } else { <small>Own password</small> }</span>
+                <button type="button" class="setup-x" disabled="@_busy" aria-label="@($"Take {person.FullName} off this outreach")" title="Take off this outreach" @onclick="() => SetStaffAsync(Staff.Where(id => id != person.UserId))"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+            </li>
+        }
+    </ul>
+    @if (Passwords.Count > 0)
+    {
+        <p class="setup-note"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> New passwords are shown only until you leave this setup. You can copy them all on the last page. Each person chooses their own at first sign-in.</p>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public ProgrammeSetup Data { get; set; } = default!;
+    [Parameter] public List<CareProgramDto> Programs { get; set; } = [];
+    [Parameter, EditorRequired] public Dictionary<Guid, string> Passwords { get; set; } = default!;
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private static readonly string[] Words =
+    [
+        "River", "Stone", "Mango", "Cedar", "Lantern", "Harbor", "Meadow", "Falcon", "Copper", "Maple", "Orbit", "Willow",
+        "Garden", "Silver", "Candle", "Bridge", "Forest", "Pebble", "Sunset", "Basket", "Cotton", "Island", "Marble", "Pepper",
+        "Rocket", "Saddle", "Timber", "Velvet", "Walnut", "Zebra", "Anchor", "Breeze", "Coral", "Desert", "Ember", "Feather",
+        "Ginger", "Hammer", "Ivory", "Jungle", "Kettle", "Lemon", "Mirror", "Nectar", "Olive", "Parrot", "Quartz", "Ribbon",
+        "Shadow", "Thunder", "Umbrella", "Valley", "Window", "Yellow", "Acorn", "Bamboo", "Canyon", "Dolphin", "Eagle", "Flute",
+        "Guitar", "Honey", "Indigo", "Jasmine"
+    ];
+
+    private bool _existing;
+    private bool _busy;
+    private bool _typedUserName;
+    private string? _error;
+    private string _search = string.Empty;
+    private string _name = string.Empty;
+    private string _userName = string.Empty;
+    private string _password = NewPassword();
+    private Guid _roleId;
+    private List<RoleDto> _roles = [];
+    private List<UserDto> _users = [];
+
+    private string Code => Data.Program.OutreachCode;
+
+    private IEnumerable<Guid> Staff => Data.Program.Staff.Select(s => s.UserId);
+
+    private IEnumerable<UserDto> Matches => _users
+        .Where(u => u.IsActive && !Staff.Contains(u.Id)
+            && (_search.Trim() is not { Length: > 0 } text
+                || $"{u.FullName} {u.UserName} {u.RoleName}".Contains(text, StringComparison.OrdinalIgnoreCase)))
+        .OrderBy(u => u.FullName);
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _roles = (await Api.GetRolesAsync()).Where(r => !r.IsSystem && r.Modules.Count > 0).OrderBy(r => r.Name).ToList();
+            _users = await Api.GetUsersAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private void SetName(ChangeEventArgs e)
+    {
+        _name = e.Value?.ToString() ?? string.Empty;
+        if (_typedUserName)
+        {
+            return;
+        }
+
+        // First name, then with the first letter of the surname or a number until it is free.
+        var parts = _name.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Select(p => new string(p.Where(char.IsAsciiLetterOrDigit).ToArray())).Where(p => p.Length > 0).ToList();
+        var first = parts.FirstOrDefault() ?? string.Empty;
+        bool Free(string name) => !_users.Any(u => u.UserName.Equals(name, StringComparison.OrdinalIgnoreCase));
+        _userName = first.Length == 0 || Free(first) ? first
+            : parts.Count > 1 && Free(first + parts[^1][0]) ? first + parts[^1][0]
+            : Enumerable.Range(2, _users.Count + 1).Select(n => $"{first}{n}").First(Free);
+    }
+
+    private void SetUserName(ChangeEventArgs e)
+    {
+        // The code is added for them, so one that was typed is dropped.
+        _userName = (e.Value?.ToString() ?? string.Empty).Split('@')[0].Trim();
+        _typedUserName = _userName.Length > 0;
+    }
+
+    private Task CreateAsync() => RunAsync(async () =>
+    {
+        if (_roleId == Guid.Empty)
+        {
+            throw new InvalidOperationException("Choose a role for this person.");
+        }
+
+        var password = _password.Trim();
+        var user = await Api.CreateUserAsync(new CreateUserRequest
+        {
+            FullName = _name.Trim(),
+            UserName = _userName,
+            Password = password,
+            RoleId = _roleId,
+            Modules = _roles.First(r => r.Id == _roleId).Modules,
+            CareProgramIds = [Data.Program.Id]
+        });
+        Passwords[user.Id] = password;
+        _users.Add(user);
+        _name = _userName = string.Empty;
+        _typedUserName = false;
+        _password = NewPassword();
+        await OnChanged.InvokeAsync();
+    });
+
+    private Task SetStaffAsync(IEnumerable<Guid> people)
+    {
+        var ids = people.Distinct().ToList();
+        return RunAsync(async () =>
+        {
+            await Api.UpdateCareProgramStaffAsync(Data.Program.Id, new UpdateCareProgramStaffRequest { UserIds = ids });
+            await OnChanged.InvokeAsync();
+        });
+    }
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            await action();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private static string NewPassword()
+    {
+        static int Pick(int max) => System.Security.Cryptography.RandomNumberGenerator.GetInt32(max);
+        return $"{Words[Pick(Words.Length)]}-{Words[Pick(Words.Length)].ToLowerInvariant()}-{Words[Pick(Words.Length)].ToLowerInvariant()}-{10 + Pick(90)}";
+    }
+}

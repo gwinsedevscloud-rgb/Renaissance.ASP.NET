@@ -41,6 +41,7 @@ public partial class RenaissanceDbContext
         modelBuilder.Entity<OutreachStockItem>().HasQueryFilter(x => !Isolated || (x.CareProgram!.TenantId == CurrentTenantId
             && (!OutreachLimited || VisiblePrograms.Contains(x.CareProgramId))));
         modelBuilder.Entity<OutreachStockMovement>().HasQueryFilter(x => !Isolated || x.StockItem!.CareProgram!.TenantId == CurrentTenantId);
+        modelBuilder.Entity<OutreachStockDay>().HasQueryFilter(x => !Isolated || x.StockItem!.CareProgram!.TenantId == CurrentTenantId);
         modelBuilder.Entity<ProgramPatientId>().HasQueryFilter(x => !Isolated || (x.CareProgram!.TenantId == CurrentTenantId
             && (!OutreachLimited || VisiblePrograms.Contains(x.CareProgramId))));
         modelBuilder.Entity<CareProgramStaff>().HasQueryFilter(x => !Isolated || x.CareProgram!.TenantId == CurrentTenantId);

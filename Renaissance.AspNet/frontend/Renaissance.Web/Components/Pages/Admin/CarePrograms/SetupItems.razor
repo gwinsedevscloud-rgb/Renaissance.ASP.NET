@@ -1,0 +1,192 @@
+@* Steps 4 and 5: what the outreach carries, with the numbers for each day. *@
+@inject RenaissanceApiClient Api
+
+<div class="setup-bar">
+    <label class="setup-search">
+        <i class="bi bi-search" aria-hidden="true"></i>
+        <input class="form-control" placeholder="@(Lab ? "Find a test or type a new one" : "Find a medicine or type a new one")" aria-label="@(Lab ? "Find a test" : "Find a medicine")"
+               @bind="_search" @bind:event="oninput" />
+    </label>
+    <SetupImport Label="@(Lab ? "Copy tests from another outreach" : "Copy the list of another outreach")" Programs="Programs" OwnId="OwnId" OnPicked="CopyAsync" />
+</div>
+
+@if (_error is not null)
+{
+    <div class="alert alert-danger" role="alert">@_error</div>
+}
+
+<div class="setup-picks">
+    @if (!Lab && _search.Trim().Length == 0)
+    {
+        <div class="setup-groups" role="group" aria-label="Medicine groups">
+            @foreach (var group in Options.Select(o => o.Category).Distinct())
+            {
+                <button type="button" class="@(_group == group ? "is-on" : null)" aria-pressed="@(_group == group ? "true" : "false")" @onclick="() => _group = _group == group ? null : group">@group</button>
+            }
+        </div>
+    }
+    <div class="setup-chips">
+        @foreach (var option in Choices)
+        {
+            var on = Has(option.Name);
+            <button type="button" class="@(on ? "is-on" : null)" aria-pressed="@(on ? "true" : "false")" @key="option.Name" @onclick="() => Toggle(option)">
+                <i class="bi @(on ? "bi-check-lg" : "bi-plus")" aria-hidden="true"></i> @option.Name
+            </button>
+        }
+        @if (_search.Trim() is { Length: > 1 } typed && !Has(typed) && !Known.Any(o => o.Name.Equals(typed, StringComparison.OrdinalIgnoreCase)))
+        {
+            <button type="button" class="is-new" @onclick="() => AddNew(typed, StockCategory.Medicine)"><i class="bi bi-plus-circle" aria-hidden="true"></i> Add “@typed”@(Lab ? null : " as a medicine")</button>
+            @if (!Lab)
+            {
+                <button type="button" class="is-new" @onclick="() => AddNew(typed, StockCategory.Other)"><i class="bi bi-plus-circle" aria-hidden="true"></i> Add “@typed” as another item</button>
+            }
+        }
+    </div>
+</div>
+
+@if (Items.Count == 0)
+{
+    <p class="setup-blank">@(Lab ? "Tap the tests this outreach offers." : "Pick a group above, then tap the medicines this outreach will carry.")</p>
+}
+else
+{
+    <ul class="setup-items">
+        @foreach (var item in Items)
+        {
+            var open = _open == item;
+            <li @key="item">
+                <div class="setup-item-name">
+                    <strong>@item.Name</strong>
+                    <small>@(item.Kind switch { StockCategory.Other => "Other item", StockCategory.LabItem => "Test", _ => item.Category })</small>
+                </div>
+                @if (item.Kind == StockCategory.Medicine)
+                {
+                    <label>Dose <input class="form-control form-control-sm @(item.Dosage.Trim().Length == 0 ? "is-missing" : null)" maxlength="100" placeholder="500 mg" @bind="item.Dosage" /></label>
+                    <label>How often <input class="form-control form-control-sm @(item.Frequency.Trim().Length == 0 ? "is-missing" : null)" maxlength="100" list="setup-often" placeholder="Twice daily" @bind="item.Frequency" /></label>
+                }
+                else if (Lab)
+                {
+                    <label class="is-two">Kit <input class="form-control form-control-sm" maxlength="200" placeholder="Name of the test kit" @bind="item.KitName" /></label>
+                }
+                else
+                {
+                    <span class="is-two"></span>
+                }
+                <label class="setup-qty">@(Lab ? "Kits or strips" : "Quantity") <input type="number" min="1" class="form-control form-control-sm @(item.Quantity < 1 ? "is-missing" : null)" value="@(item.Quantity == 0 ? null : item.Quantity)" @onchange="e => SetQuantity(item, e)" /></label>
+                <label class="setup-unit">Unit <input class="form-control form-control-sm" maxlength="40" placeholder="@(Lab ? "tests" : item.Kind == StockCategory.Medicine ? "tablets" : "pieces")" @bind="item.Unit" /></label>
+                <button type="button" class="setup-x" aria-label="@($"Take {item.Name} off the list")" title="Take off the list" @onclick="() => Items.Remove(item)"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+                @if (item.Quantity > 0 && Dates.Count > 1)
+                {
+                    <button type="button" class="setup-days-toggle" aria-expanded="@(open ? "true" : "false")" @onclick="() => _open = open ? null : item">
+                        <i class="bi bi-calendar3" aria-hidden="true"></i>
+                        @(item.Days.Distinct().Count() == 1 ? $"{item.Days[0]:N0} each day" : Dates.Count <= 7 ? $"By day: {string.Join(", ", item.Days.Select(d => d.ToString("N0")))}" : $"{item.Days.Min():N0} to {item.Days.Max():N0} a day")
+                        <span>@(open ? "Close" : "Change")</span>
+                    </button>
+                    @if (open)
+                    {
+                        <div class="setup-days">
+                            @for (var n = 0; n < Dates.Count; n++)
+                            {
+                                var day = n;
+                                <label>@Dates[day].ToString("ddd d MMM") <input type="number" min="0" class="form-control form-control-sm" value="@item.Days[day]" @onchange="e => SetDay(item, day, e)" /></label>
+                            }
+                            <button type="button" class="btn btn-sm btn-link" @onclick="() => item.Days = DaySplit.Even(item.Quantity, Dates.Count)">Share evenly</button>
+                        </div>
+                    }
+                }
+            </li>
+        }
+    </ul>
+    <datalist id="setup-often">
+        @foreach (var often in new[] { "Once daily", "Twice daily", "Three times daily", "Four times daily", "Every 6 hours", "Once daily at night", "Single dose", "As needed" }) { <option value="@often"></option> }
+    </datalist>
+    @if (!Lab)
+    {
+        <p class="setup-note">The pharmacist enters for how many days each patient takes the medicine, from what is available.</p>
+    }
+}
+
+@code {
+    [Parameter] public bool Lab { get; set; }
+    [Parameter, EditorRequired] public List<SetupItem> Items { get; set; } = default!;
+    [Parameter] public List<ListedDrug> Options { get; set; } = [];
+    [Parameter] public List<string> LabOptions { get; set; } = [];
+    [Parameter] public List<DateTime> Dates { get; set; } = [];
+    [Parameter] public List<CareProgramDto> Programs { get; set; } = [];
+    [Parameter] public Guid OwnId { get; set; }
+
+    private string _search = string.Empty;
+    private string? _group;
+    private string? _error;
+    private SetupItem? _open;
+
+    private IEnumerable<ListedDrug> Known => Lab ? LabOptions.Select(name => new ListedDrug { Name = name }) : Options;
+
+    private IEnumerable<ListedDrug> Choices => _search.Trim() is { Length: > 0 } text
+        ? Known.Where(o => o.Name.Contains(text, StringComparison.OrdinalIgnoreCase) || o.Category.Contains(text, StringComparison.OrdinalIgnoreCase)).Take(24)
+        : Lab ? Known : Known.Where(o => o.Category == _group);
+
+    private bool Has(string name) => Items.Any(i => Medicines.Same(i.Name, name));
+
+    private void Toggle(ListedDrug option)
+    {
+        if (Items.RemoveAll(i => Medicines.Same(i.Name, option.Name)) > 0)
+        {
+            return;
+        }
+
+        Items.Insert(0, new SetupItem
+        {
+            Kind = Lab ? StockCategory.LabItem : option.Category == Medicines.Net ? StockCategory.Net : StockCategory.Medicine,
+            Name = option.Name,
+            Category = option.Category,
+            Dosage = option.Dosage,
+            Frequency = option.Frequency,
+            Duration = option.Duration,
+            Days = DaySplit.Even(0, Dates.Count)
+        });
+    }
+
+    private void AddNew(string name, StockCategory kind)
+    {
+        Items.Insert(0, new SetupItem
+        {
+            Kind = Lab ? StockCategory.LabItem : kind,
+            Name = name,
+            Category = Lab || kind != StockCategory.Medicine ? string.Empty : _group ?? "Other",
+            Days = DaySplit.Even(0, Dates.Count)
+        });
+        _search = string.Empty;
+    }
+
+    private void SetQuantity(SetupItem item, ChangeEventArgs e)
+    {
+        item.Quantity = int.TryParse(e.Value?.ToString(), out var quantity) ? Math.Clamp(quantity, 0, 1_000_000) : 0;
+        item.Days = DaySplit.Even(item.Quantity, Dates.Count);
+    }
+
+    // The total always equals the days added up.
+    private static void SetDay(SetupItem item, int day, ChangeEventArgs e)
+    {
+        item.Days[day] = int.TryParse(e.Value?.ToString(), out var quantity) ? Math.Clamp(quantity, 0, 1_000_000) : 0;
+        item.Quantity = item.Days.Sum();
+    }
+
+    private async Task CopyAsync(CareProgramDto program)
+    {
+        _error = null;
+        try
+        {
+            var other = await Api.GetProgrammeSetupAsync(program.Id);
+            foreach (var item in (Lab ? other.LabTests : other.Items).Where(i => !Has(i.Name)))
+            {
+                item.Days = DaySplit.Even(item.Quantity, Dates.Count);
+                Items.Add(item);
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+}

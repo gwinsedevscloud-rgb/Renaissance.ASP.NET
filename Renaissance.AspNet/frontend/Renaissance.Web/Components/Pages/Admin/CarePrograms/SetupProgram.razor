@@ -1,0 +1,89 @@
+@* Step 1: name, place, dates and code. *@
+<div class="setup-fields">
+    <label class="is-wide">Outreach name
+        <input class="form-control" maxlength="200" @bind="Form.Name" />
+    </label>
+    <label class="is-wide">Location
+        <input class="form-control" maxlength="200" list="setup-places" placeholder="Town or community" @bind="Form.TargetCommunity" />
+        <datalist id="setup-places">@foreach (var place in Places) { <option value="@place"></option> }</datalist>
+    </label>
+    <label>First day
+        <input type="date" class="form-control" value="@Form.StartDate.ToString("yyyy-MM-dd")" @onchange="SetStart" />
+    </label>
+    <label>Last day
+        <input type="date" class="form-control" value="@Form.EndDate.ToString("yyyy-MM-dd")" @onchange="SetEnd" />
+    </label>
+    <label>Outreach code
+        <input class="form-control setup-code" maxlength="12" value="@Form.OutreachCode" @onchange="SetCode" />
+        @if (CodeTaken) { <small class="text-danger">Another outreach already uses this code.</small> }
+    </label>
+    <div class="setup-example">
+        <span>First patient <strong>@($"{Code}-{1.ToString().PadLeft(Math.Clamp(Form.SerialPadding, 1, 8), '0')}")</strong></span>
+        <span>Staff sign in as <strong>amina@@@Code</strong></span>
+        <span>Lasts <strong>@Days @(Days == 1 ? "day" : "days")</strong></span>
+    </div>
+</div>
+
+<details class="setup-more">
+    <summary>More options</summary>
+    <div class="setup-fields">
+        <label>Who it is for
+            <input class="form-control" maxlength="200" placeholder="For example, adults and children" @bind="Form.TargetAudience" />
+        </label>
+        <label>Age group
+            <input class="form-control" maxlength="100" placeholder="All ages" @bind="Form.TargetAgeGroup" />
+        </label>
+        <label class="form-check is-wide">
+            <input type="checkbox" class="form-check-input" checked="@(Form.PatientIdMode == PatientIdMode.PreGenerated)" @onchange="SetCards" />
+            Print numbered cards to hand out before registration
+        </label>
+        @if (Form.PatientIdMode == PatientIdMode.PreGenerated)
+        {
+            <label>How many cards (up to 500)
+                <input type="number" min="1" max="500" class="form-control" @bind="Form.BatchSize" />
+            </label>
+        }
+    </div>
+</details>
+
+@code {
+    [Parameter, EditorRequired] public SaveCareProgramRequest Form { get; set; } = default!;
+    [Parameter] public List<CareProgramDto> Programs { get; set; } = [];
+    [Parameter] public Guid? OwnId { get; set; }
+
+    private int Days => DaySplit.Dates(Form.StartDate, Form.EndDate).Count;
+
+    private string Code => string.IsNullOrWhiteSpace(Form.OutreachCode) ? "CODE" : Form.OutreachCode;
+
+    private bool CodeTaken => Programs.Any(p => p.Id != OwnId && p.OutreachCode.Equals(Form.OutreachCode, StringComparison.OrdinalIgnoreCase));
+
+    private IEnumerable<string> Places => Programs.Select(p => p.TargetCommunity?.Trim())
+        .OfType<string>().Where(p => p.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Order();
+
+    private void SetCode(ChangeEventArgs e) => Form.OutreachCode = (e.Value?.ToString() ?? string.Empty).Trim().ToUpperInvariant();
+
+    // The length of the outreach is kept when its first day moves.
+    private void SetStart(ChangeEventArgs e)
+    {
+        if (DateTime.TryParse(e.Value?.ToString(), out var date))
+        {
+            var length = Form.EndDate - Form.StartDate;
+            Form.StartDate = date.Date;
+            Form.EndDate = Form.StartDate + (length < TimeSpan.Zero ? TimeSpan.Zero : length);
+        }
+    }
+
+    private void SetEnd(ChangeEventArgs e)
+    {
+        if (DateTime.TryParse(e.Value?.ToString(), out var date))
+        {
+            Form.EndDate = date.Date;
+        }
+    }
+
+    private void SetCards(ChangeEventArgs e)
+    {
+        Form.PatientIdMode = e.Value is true ? PatientIdMode.PreGenerated : PatientIdMode.AutoSerial;
+        Form.BatchSize = e.Value is true ? 500 : null;
+    }
+}

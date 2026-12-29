@@ -1,0 +1,408 @@
+using Microsoft.EntityFrameworkCore;
+using Renaissance.Application.Common;
+using Renaissance.Application.Common.Interfaces;
+using Renaissance.Application.DTOs;
+using Renaissance.Domain.Entities;
+using Renaissance.Domain.Enums;
+
+namespace Renaissance.Application.Services;
+
+public interface IProgrammeSetupService
+{
+    Task<ProgrammeSetupDto> GetAsync(Guid programId, CancellationToken cancellationToken = default);
+    Task<ProgrammeSetupDto> SaveServicePointsAsync(Guid programId, List<AppModule> points, string actor, CancellationToken cancellationToken = default);
+    Task<ProgrammeSetupDto> SaveItemsAsync(Guid programId, List<SetupItemDto> items, string actor, CancellationToken cancellationToken = default);
+    Task<ProgrammeSetupDto> SaveLabTestsAsync(Guid programId, List<SetupItemDto> tests, string actor, CancellationToken cancellationToken = default);
+    /// <summary>Marks a step that is saved elsewhere, such as staff, as done.</summary>
+    Task ReachAsync(Guid programId, int step, string actor, CancellationToken cancellationToken = default);
+    Task<ProgrammeSetupDto> FinishAsync(Guid programId, bool start, string actor, CancellationToken cancellationToken = default);
+}
+
+/// <summary>The guided setup of a MedReach HIM or VF+ outreach: service points, staff, medicines, lab tests, then start.</summary>
+public class ProgrammeSetupService(IApplicationDbContext db, ITenantContext tenant, ICareProgramService programs) : IProgrammeSetupService
+{
+    private const int MaxQuantity = 1_000_000;
+    private const int MaxItems = 500;
+
+    // Steps in the order they are shown.
+    private const int PointsStep = 2, StaffStep = 3, ItemsStep = 4, LabStep = 5;
+
+    public async Task<ProgrammeSetupDto> GetAsync(Guid programId, CancellationToken cancellationToken = default)
+    {
+        var program = await RequireAsync(programId, cancellationToken);
+        var stock = await db.OutreachStockItems.AsNoTracking().Include(i => i.Days)
+            .Where(i => i.CareProgramId == programId && !i.Archived)
+            .OrderBy(i => i.Name)
+            .ToListAsync(cancellationToken);
+        var drugs = await db.ProgramDrugs.AsNoTracking()
+            .Where(d => d.CareProgramId == programId && d.IsActive)
+            .OrderBy(d => d.Category).ThenBy(d => d.Name)
+            .ToListAsync(cancellationToken);
+        var dates = DaySplit.Dates(program.StartDate, program.EndDate);
+
+        SetupItemDto ToItem(OutreachStockItem? held, StockCategory kind, string name) => new()
+        {
+            Kind = kind,
+            Name = name,
+            Unit = held?.Unit,
+            KitName = held?.KitName,
+            Quantity = held?.QuantityReceived ?? 0,
+            LowStockLevel = held?.LowStockLevel ?? 5,
+            Days = PlanOf(held, dates)
+        };
+
+        var items = new List<SetupItemDto>();
+        foreach (var drug in drugs)
+        {
+            var kind = drug.Category == Medicines.Net ? StockCategory.Net : StockCategory.Medicine;
+            var item = ToItem(stock.FirstOrDefault(i => i.Category == kind && Medicines.Same(i.Name, drug.Name)), kind, drug.Name);
+            item.Category = drug.Category;
+            item.Dosage = drug.Dosage ?? string.Empty;
+            item.Frequency = drug.Frequency ?? string.Empty;
+            item.Duration = drug.Duration ?? string.Empty;
+            items.Add(item);
+        }
+
+        items.AddRange(stock
+            .Where(i => i.Category != StockCategory.LabItem && !items.Any(x => Medicines.Same(x.Name, i.Name)))
+            .Select(i => ToItem(i, i.Category, i.Name)));
+
+        // The newest outreach's wording of a prescription comes first, then the standard one.
+        var earlier = await db.ProgramDrugs.AsNoTracking()
+            .Where(d => d.IsActive && d.CareProgramId != programId)
+            .OrderByDescending(d => d.CareProgram!.StartDate)
+            .Select(d => new ListedDrug
+            {
+                Category = d.Category,
+                Name = d.Name,
+                Dosage = d.Dosage ?? string.Empty,
+                Frequency = d.Frequency ?? string.Empty,
+                Duration = d.Duration ?? string.Empty
+            })
+            .ToListAsync(cancellationToken);
+        var earlierTests = await db.OutreachStockItems.AsNoTracking()
+            .Where(i => !i.Archived && i.Category == StockCategory.LabItem)
+            .Select(i => i.Name)
+            .Distinct()
+            .ToListAsync(cancellationToken);
+
+        return new ProgrammeSetupDto
+        {
+            Program = (await programs.GetByIdAsync(programId, cancellationToken))!,
+            AvailablePoints = ProgrammeFlow.All,
+            UsualPoints = ProgrammeFlow.Usual(program.ProgramType),
+            Items = items,
+            LabTests = stock.Where(i => i.Category == StockCategory.LabItem).Select(i => ToItem(i, i.Category, i.Name)).ToList(),
+            DrugOptions = earlier
+                .OrderByDescending(d => d.Dosage.Length > 0 && d.Frequency.Length > 0)
+                .Concat(StandardDrugs.All)
+                .DistinctBy(d => d.Name.Trim().ToUpperInvariant())
+                .OrderBy(d => d.Category).ThenBy(d => d.Name)
+                .ToList(),
+            LabOptions = FieldCatalogBuilder.Build(medReach: true).LabTests.Select(t => t.Name)
+                .Concat(earlierTests)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList()
+        };
+    }
+
+    public async Task<ProgrammeSetupDto> SaveServicePointsAsync(Guid programId, List<AppModule> points, string actor, CancellationToken cancellationToken = default)
+    {
+        var program = await RequireAsync(programId, cancellationToken);
+        if (program.Status == CareProgramStatus.Ended)
+        {
+            throw new InvalidOperationException("This outreach has ended, so its service points can no longer be changed.");
+        }
+
+        var chosen = ProgrammeFlow.All.Where(m => m != AppModule.Clients && points.Contains(m)).Select(m => m.ToString()).ToList();
+        if (chosen.Count == 0)
+        {
+            throw new InvalidOperationException("Choose at least one service point besides registration.");
+        }
+
+        program.ServicePoints = chosen;
+        Reach(program, PointsStep);
+        AuditHelper.SetUpdated(program, actor);
+        await db.SaveChangesAsync(cancellationToken);
+        return await GetAsync(programId, cancellationToken);
+    }
+
+    public async Task<ProgrammeSetupDto> SaveItemsAsync(Guid programId, List<SetupItemDto> items, string actor, CancellationToken cancellationToken = default)
+    {
+        var program = await RequireDraftAsync(programId, cancellationToken);
+        Check(program, items, lab: false);
+
+        var wanted = items.Where(i => i.Kind != StockCategory.Other).ToList();
+        var listed = await db.ProgramDrugs.Where(d => d.CareProgramId == programId).ToListAsync(cancellationToken);
+        db.ProgramDrugs.RemoveRange(listed.Where(d => !wanted.Any(w => Medicines.Same(w.Name, d.Name))));
+        foreach (var item in wanted)
+        {
+            var drug = listed.FirstOrDefault(d => Medicines.Same(d.Name, item.Name));
+            if (drug is null)
+            {
+                drug = new ProgramDrug { Id = Guid.NewGuid(), CareProgramId = programId };
+                AuditHelper.SetCreated(drug, actor);
+                db.ProgramDrugs.Add(drug);
+            }
+            else
+            {
+                AuditHelper.SetUpdated(drug, actor);
+            }
+
+            drug.Name = item.Name;
+            drug.Category = item.Category;
+            drug.Dosage = item.Dosage;
+            drug.Frequency = item.Frequency;
+            drug.Duration = item.Duration;
+            drug.IsActive = true;
+        }
+
+        await SaveStockAsync(program, items, lab: false, actor, cancellationToken);
+        Reach(program, ItemsStep);
+        await db.SaveChangesAsync(cancellationToken);
+        return await GetAsync(programId, cancellationToken);
+    }
+
+    public async Task<ProgrammeSetupDto> SaveLabTestsAsync(Guid programId, List<SetupItemDto> tests, string actor, CancellationToken cancellationToken = default)
+    {
+        var program = await RequireDraftAsync(programId, cancellationToken);
+        foreach (var test in tests)
+        {
+            test.Kind = StockCategory.LabItem;
+        }
+
+        Check(program, tests, lab: true);
+        await SaveStockAsync(program, tests, lab: true, actor, cancellationToken);
+        Reach(program, LabStep);
+        await db.SaveChangesAsync(cancellationToken);
+        return await GetAsync(programId, cancellationToken);
+    }
+
+    public async Task ReachAsync(Guid programId, int step, string actor, CancellationToken cancellationToken = default)
+    {
+        var program = await RequireAsync(programId, cancellationToken);
+        if (step is < 1 or >= CareProgram.SetupComplete)
+        {
+            throw new InvalidOperationException("Unknown step.");
+        }
+
+        Reach(program, step);
+        AuditHelper.SetUpdated(program, actor);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<ProgrammeSetupDto> FinishAsync(Guid programId, bool start, string actor, CancellationToken cancellationToken = default)
+    {
+        var program = await RequireDraftAsync(programId, cancellationToken);
+        var points = ProgrammeFlow.For(program);
+        var held = await db.OutreachStockItems.Include(i => i.Days)
+            .Where(i => i.CareProgramId == programId && !i.Archived)
+            .ToListAsync(cancellationToken);
+        if (points.Contains(AppModule.Pharmacy) && !await db.ProgramDrugs.AnyAsync(d => d.CareProgramId == programId && d.IsActive, cancellationToken))
+        {
+            throw new InvalidOperationException("Pharmacy is one of the service points, but no medicine was added. Add medicines, or take Pharmacy off.");
+        }
+
+        if (points.Contains(AppModule.Laboratory) && !held.Any(i => i.Category == StockCategory.LabItem))
+        {
+            throw new InvalidOperationException("Laboratory is one of the service points, but no test was added. Add tests, or take Laboratory off.");
+        }
+
+        // The dates may have moved after the quantities were entered.
+        var dates = DaySplit.Dates(program.StartDate, program.EndDate);
+        foreach (var item in held)
+        {
+            SetPlan(item, dates, PlanOf(item, dates));
+        }
+
+        program.SetupStep = CareProgram.SetupComplete;
+        AuditHelper.SetUpdated(program, actor);
+        await db.SaveChangesAsync(cancellationToken);
+        if (start)
+        {
+            await programs.ActivateAsync(programId, actor, cancellationToken);
+        }
+
+        return await GetAsync(programId, cancellationToken);
+    }
+
+    private static void Reach(CareProgram program, int step) => program.SetupStep = Math.Max(program.SetupStep, step);
+
+    private async Task SaveStockAsync(CareProgram program, List<SetupItemDto> items, bool lab, string actor, CancellationToken cancellationToken)
+    {
+        var held = await db.OutreachStockItems.Include(i => i.Days)
+            .Where(i => i.CareProgramId == program.Id && !i.Archived)
+            .ToListAsync(cancellationToken);
+        var ours = held.Where(i => i.Category == StockCategory.LabItem == lab).ToList();
+        if (items.FirstOrDefault(i => held.Except(ours).Any(h => Medicines.Same(h.Name, i.Name))) is { } clash)
+        {
+            throw new InvalidOperationException($"{clash.Name} is already entered as {(lab ? "a medicine or item" : "a lab test")} for this outreach.");
+        }
+
+        // Nothing has been given out while an outreach is being set up, so what was dropped leaves no history.
+        db.OutreachStockItems.RemoveRange(ours.Where(h => !items.Any(i => Medicines.Same(i.Name, h.Name))));
+        var dates = DaySplit.Dates(program.StartDate, program.EndDate);
+        foreach (var item in items)
+        {
+            var row = ours.FirstOrDefault(h => Medicines.Same(h.Name, item.Name));
+            var before = row?.QuantityReceived ?? 0;
+            if (row is null)
+            {
+                row = new OutreachStockItem { Id = Guid.NewGuid(), CareProgramId = program.Id };
+                AuditHelper.SetCreated(row, actor);
+                db.OutreachStockItems.Add(row);
+            }
+            else
+            {
+                AuditHelper.SetUpdated(row, actor);
+            }
+
+            row.Name = item.Name;
+            row.Category = item.Kind;
+            row.Unit = item.Unit;
+            row.KitName = item.KitName;
+            row.LowStockLevel = item.LowStockLevel;
+            row.QuantityReceived = row.QuantityOnHand = item.Quantity;
+            SetPlan(row, dates, item.Days);
+            if (item.Quantity != before)
+            {
+                db.OutreachStockMovements.Add(new OutreachStockMovement
+                {
+                    Id = Guid.NewGuid(),
+                    StockItemId = row.Id,
+                    Change = item.Quantity - before,
+                    Reason = before == 0 ? "Received" : "Corrected",
+                    CreatedBy = actor,
+                    CreatedAtUtc = DateTime.UtcNow
+                });
+            }
+        }
+
+        db.MarkStockChanged();
+    }
+
+    private static List<int> PlanOf(OutreachStockItem? item, List<DateTime> dates)
+    {
+        if (item is null)
+        {
+            return DaySplit.Even(0, dates.Count);
+        }
+
+        var plan = dates.Select(d => item.Days.FirstOrDefault(x => x.Date.Date == d)?.Quantity ?? 0).ToList();
+        return plan.Sum() == item.QuantityReceived && item.Days.Count == dates.Count ? plan : DaySplit.Even(item.QuantityReceived, dates.Count);
+    }
+
+    private static void SetPlan(OutreachStockItem item, List<DateTime> dates, List<int> plan)
+    {
+        foreach (var gone in item.Days.Where(d => !dates.Contains(d.Date.Date)).ToList())
+        {
+            item.Days.Remove(gone);
+        }
+
+        for (var n = 0; n < dates.Count; n++)
+        {
+            var day = item.Days.FirstOrDefault(d => d.Date.Date == dates[n]);
+            if (day is null)
+            {
+                item.Days.Add(new OutreachStockDay { StockItemId = item.Id, Date = dates[n], Quantity = plan[n] });
+            }
+            else
+            {
+                day.Quantity = plan[n];
+            }
+        }
+    }
+
+    /// <summary>Tidies what was typed and refuses what cannot be used. Empty day plans are shared evenly.</summary>
+    private static void Check(CareProgram program, List<SetupItemDto> items, bool lab)
+    {
+        if (items.Count > MaxItems)
+        {
+            throw new InvalidOperationException($"An outreach can carry at most {MaxItems} items.");
+        }
+
+        static string Tidy(string? value, string what, int max)
+        {
+            var text = value?.Trim() ?? string.Empty;
+            return text.Length <= max ? text : throw new InvalidOperationException($"The {what} is too long.");
+        }
+
+        var days = DaySplit.Dates(program.StartDate, program.EndDate).Count;
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in items)
+        {
+            item.Name = Tidy(item.Name, "name", 200);
+            item.Category = Tidy(item.Category, "group", 100);
+            item.Dosage = Tidy(item.Dosage, "dose", 100);
+            item.Frequency = Tidy(item.Frequency, "frequency", 100);
+            item.Duration = Tidy(item.Duration, "duration", 100);
+            item.Unit = Tidy(item.Unit, "unit", 40) is { Length: > 0 } unit ? unit : null;
+            item.KitName = Tidy(item.KitName, "kit name", 200) is { Length: > 0 } kit ? kit : null;
+            if (item.Name.Length == 0)
+            {
+                throw new InvalidOperationException("Every item needs a name.");
+            }
+
+            if (!names.Add(item.Name))
+            {
+                throw new InvalidOperationException($"{item.Name} is on the list twice.");
+            }
+
+            if (!Enum.IsDefined(item.Kind) || (item.Kind == StockCategory.LabItem) != lab)
+            {
+                throw new InvalidOperationException($"{item.Name} has the wrong type.");
+            }
+
+            if (item.Kind == StockCategory.Net)
+            {
+                item.Category = Medicines.Net;
+            }
+
+            if (item.Kind == StockCategory.Medicine)
+            {
+                item.Category = item.Category.Length == 0 ? "Other" : item.Category;
+                if (item.Dosage.Length == 0 || item.Frequency.Length == 0)
+                {
+                    throw new InvalidOperationException($"Enter the prescription for {item.Name}: the dose and how often it is taken.");
+                }
+            }
+
+            if (item.Quantity is < 1 or > MaxQuantity)
+            {
+                throw new InvalidOperationException($"Enter how many of {item.Name} the outreach has.");
+            }
+
+            if (item.LowStockLevel is < 0 or > MaxQuantity || item.Days.Any(d => d < 0))
+            {
+                throw new InvalidOperationException($"Quantities of {item.Name} cannot be negative.");
+            }
+
+            if (item.Days.Count == 0)
+            {
+                item.Days = DaySplit.Even(item.Quantity, days);
+            }
+            else if (item.Days.Count != days || item.Days.Sum(d => (long)d) != item.Quantity)
+            {
+                throw new InvalidOperationException($"The daily numbers of {item.Name} do not add up to {item.Quantity}.");
+            }
+        }
+    }
+
+    private async Task<CareProgram> RequireDraftAsync(Guid programId, CancellationToken cancellationToken)
+    {
+        var program = await RequireAsync(programId, cancellationToken);
+        return program.Status == CareProgramStatus.Draft
+            ? program
+            : throw new InvalidOperationException("This outreach has already started. Change its medicines under Drug list, and quantities under Outreach stock.");
+    }
+
+    private async Task<CareProgram> RequireAsync(Guid programId, CancellationToken cancellationToken)
+    {
+        var tenantId = tenant.RequireTenantId();
+        return tenantId == Tenant.DefaultTenantId
+            ? await db.CarePrograms.FirstOrDefaultAsync(
+                  p => p.Id == programId && !p.Archived && p.TenantId == tenantId && p.ProgramType != CareProgramType.Secondary, cancellationToken)
+              ?? throw new InvalidOperationException("Care program not found.")
+            : throw new InvalidOperationException("Care program not found.");
+    }
+}

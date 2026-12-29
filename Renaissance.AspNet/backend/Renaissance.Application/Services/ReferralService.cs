@@ -111,10 +111,11 @@ public class ReferralService : IReferralService
             throw new InvalidOperationException("Invalid source module for referral.");
         }
 
+        var flow = await ProgrammeFlow.ForPatientAsync(_db, request.PatientId, cancellationToken);
         var targets = new List<AppModule>();
         foreach (var module in request.TargetModules.Distinct())
         {
-            if (module == request.SourceModule)
+            if (module == request.SourceModule || !ProgrammeFlow.Has(flow, module))
             {
                 continue;
             }
@@ -214,7 +215,8 @@ public class ReferralService : IReferralService
     {
         // Registration is not a referral between clinics, so it does not follow the referral settings.
         if (patient.TenantId != Tenant.DefaultTenantId
-            || !await _modules.IsModuleEnabledAsync(AppModule.Triage, cancellationToken))
+            || !await _modules.IsModuleEnabledAsync(AppModule.Triage, cancellationToken)
+            || !ProgrammeFlow.Has(await ProgrammeFlow.ForPatientAsync(_db, patient.Id, cancellationToken), AppModule.Triage))
         {
             return;
         }

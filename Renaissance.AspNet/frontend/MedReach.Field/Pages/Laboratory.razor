@@ -13,7 +13,7 @@
 
 <StationHeader Title="Laboratory" Subtitle="Select up to two tests and enter results" Icon="bi-eyedropper" />
 <DataCollector />
-<div class="field-hint"><i class="bi bi-clipboard-data"></i><span>Choose tests from the list, or Other to type a custom test.</span></div>
+<div class="field-hint"><i class="bi bi-clipboard-data"></i><span>@(Cache.Chosen?.LabTests is null ? "Choose tests from the list, or Other to type a custom test." : "Choose from the tests this outreach offers.")</span></div>
 
 @if (!Auth.IsAuthenticated)
 {
@@ -45,7 +45,10 @@ else
                                 {
                                     <option value="@name" disabled="@(IsTaken(index, name) || Stock.IsOut(name))">@name@(Stock.Note(name))</option>
                                 }
-                                <option value="@OtherKey">Other</option>
+                                @if (Cache.Chosen?.LabTests is null)
+                                {
+                                    <option value="@OtherKey">Other</option>
+                                }
                             </InputSelect>
                             @if (_lines[index].SelectedKey == OtherKey)
                             {
@@ -103,6 +106,7 @@ else
     {
         get
         {
+            if (Cache.Chosen?.LabTests is { } offered) return offered;
             var fromCache = Cache.Catalog.LabTests.Select(t => t.Name).Where(n => !string.IsNullOrWhiteSpace(n)).ToList();
             if (fromCache.Count > 0) return fromCache;
             return

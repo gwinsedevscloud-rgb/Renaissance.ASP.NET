@@ -25,6 +25,9 @@ public class CareProgramDto
     public int RegisteredCount { get; set; }
     public int AvailableIdCount { get; set; }
     public DateTime? CreatedDate { get; set; }
+    /// <summary>How far the guided setup got; 0 when it was not used, 7 when finished.</summary>
+    public int SetupStep { get; set; }
+    public IReadOnlyList<AppModule> FlowModules { get; set; } = [];
     public List<CareProgramStaffMemberDto> Staff { get; set; } = [];
 }
 
@@ -38,6 +41,8 @@ public class CareProgramStaffMemberDto
 
 public class SaveCareProgramRequest
 {
+    /// <summary>Created in the guided setup: only the medicines and tests entered there can be used.</summary>
+    public bool Guided { get; set; }
     public string Name { get; set; } = string.Empty;
     public CareProgramType ProgramType { get; set; } = CareProgramType.Primary;
     public AppModule? LinkedClinicalModule { get; set; }
@@ -246,6 +251,8 @@ public class ProgrammeOptionDto
     public bool CanRegister { get; set; }
     /// <summary>What this outreach can give out. Filled only for tablets, which need it offline.</summary>
     public List<StockItemDto> StockLevels { get; set; } = [];
+    /// <summary>The only lab tests this outreach offers, or null when it offers the standard ones.</summary>
+    public List<string>? LabTests { get; set; }
     /// <summary>The outreach's drug list, also only for tablets.</summary>
     public List<Common.ListedDrug> Drugs { get; set; } = [];
 }

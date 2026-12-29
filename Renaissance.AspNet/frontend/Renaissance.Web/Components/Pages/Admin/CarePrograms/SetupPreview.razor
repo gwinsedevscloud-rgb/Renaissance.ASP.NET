@@ -1,0 +1,92 @@
+@* Step 6: everything that was entered, each part with a way back to it. *@
+<div class="setup-preview">
+    @Part("The outreach", Setup.Step.Program, CanEditStock,
+        @<dl>
+            <div><dt>Name</dt><dd>@P.Name</dd></div>
+            <div><dt>Location</dt><dd>@P.TargetCommunity</dd></div>
+            <div><dt>Dates</dt><dd>@P.StartDate.ToString("d MMM") – @P.EndDate.ToString("d MMM yyyy") (@Dates.Count @(Dates.Count == 1 ? "day" : "days"))</dd></div>
+            <div><dt>Code</dt><dd><code>@P.OutreachCode</code></dd></div>
+        </dl>)
+
+    @Part($"Service points ({P.FlowModules.Count})", Setup.Step.Points, true,
+        @<ol class="setup-flow">@foreach (var point in P.FlowModules) { <li>@ProgrammeNames.ServicePoint(point)</li> }</ol>)
+
+    @Part($"Staff ({P.Staff.Count})", Setup.Step.Staff, true,
+        @<text>
+            @if (P.Staff.Count == 0) { <p class="setup-warn"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> Nobody can record on this outreach until staff are added.</p> }
+            else
+            {
+                <ul class="setup-list">@foreach (var s in P.Staff) { <li><span>@s.FullName <small>@s.RoleName</small></span><code>@s.UserName@@@P.OutreachCode</code></li> }</ul>
+                @if (Uncovered.Count > 0) { <p class="setup-note">No one named for: @string.Join(", ", Uncovered.Select(ProgrammeNames.ServicePoint)).</p> }
+            }
+        </text>)
+
+    @if (P.FlowModules.Contains(AppModule.Pharmacy))
+    {
+        @Part($"Pharmacy ({Data.Items.Count})", Setup.Step.Drugs, CanEditStock, Stock(Data.Items))
+    }
+    @if (P.FlowModules.Contains(AppModule.Laboratory))
+    {
+        @Part($"Laboratory ({Data.LabTests.Count})", Setup.Step.Lab, CanEditStock, Stock(Data.LabTests))
+    }
+    @if (!CanEditStock)
+    {
+        <p class="setup-note is-wide">To change medicines, open <a href="/admin/drug-list">Drug list</a>. To change quantities, open <a href="/admin/outreach-stock">Outreach stock</a>.</p>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ProgrammeSetup Data { get; set; } = default!;
+    [Parameter] public bool CanEditStock { get; set; }
+    [Parameter] public EventCallback<Setup.Step> OnEdit { get; set; }
+
+    private CareProgramDto P => Data.Program;
+
+    private List<DateTime> Dates => DaySplit.Dates(P.StartDate, P.EndDate);
+
+    private List<RoleDto> _roles = [];
+
+    [Inject] private RenaissanceApiClient Api { get; set; } = default!;
+
+    /// <summary>Service points that no added person's role covers.</summary>
+    private List<AppModule> Uncovered
+    {
+        get
+        {
+            var covered = _roles.Where(r => P.Staff.Any(s => s.RoleName == r.Name)).SelectMany(r => r.Modules).ToHashSet();
+            return _roles.Count == 0 ? [] : P.FlowModules.Where(m => !covered.Contains(m)).ToList();
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _roles = await Api.GetRolesAsync();
+        }
+        catch
+        {
+            // Only a reminder; the preview works without it.
+        }
+    }
+
+    private RenderFragment Part(string title, Setup.Step step, bool canEdit, RenderFragment body) =>
+        @<section>
+            <header><h2>@title</h2>@if (canEdit) { <button type="button" class="btn btn-sm btn-link" aria-label="@($"Edit {title}")" @onclick="() => OnEdit.InvokeAsync(step)"><i class="bi bi-pencil" aria-hidden="true"></i> Edit</button> }</header>
+            @body
+        </section>;
+
+    private RenderFragment Stock(List<SetupItem> items) =>
+        @<text>
+            @if (items.Count == 0) { <p class="setup-warn"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i> Nothing added yet.</p> }
+            <ul class="setup-list">
+                @foreach (var item in items)
+                {
+                    <li>
+                        <span>@item.Name <small>@string.Join(", ", new[] { item.Dosage, item.Frequency, item.KitName }.Where(t => !string.IsNullOrWhiteSpace(t)))</small></span>
+                        <b>@item.Quantity.ToString("N0") @item.Unit @if (Dates.Count is > 1 and <= 7) { <small>@string.Join(" + ", item.Days)</small> }</b>
+                    </li>
+                }
+            </ul>
+        </text>;
+}

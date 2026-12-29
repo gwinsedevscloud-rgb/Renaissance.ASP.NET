@@ -7,6 +7,12 @@
 
 <PageTitle>Care Programs - MedReach</PageTitle>
 
+@if (Outreach.ChoosesProgramme)
+{
+    <MedReachPrograms ProgramId="ProgramId" TypeName="@TypeName" />
+    return;
+}
+
 <div class="module-page">
     <PageHeader Title="Care programs"
                 Subtitle="Configure outreach programs, patient IDs, and activate outreach mode"
@@ -371,6 +377,11 @@
 
     protected override async Task OnInitializedAsync()
     {
+        if (Outreach.ChoosesProgramme)
+        {
+            return;
+        }
+
         await LoadAsync();
 
         if (_programs.FirstOrDefault(p => p.Id == ProgramId) is { } target)

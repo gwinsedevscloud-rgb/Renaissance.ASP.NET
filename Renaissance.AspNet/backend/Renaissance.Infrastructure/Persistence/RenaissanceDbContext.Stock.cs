@@ -15,11 +15,15 @@ public partial class RenaissanceDbContext
 {
     public DbSet<OutreachStockItem> OutreachStockItems => Set<OutreachStockItem>();
     public DbSet<OutreachStockMovement> OutreachStockMovements => Set<OutreachStockMovement>();
+    public DbSet<OutreachStockDay> OutreachStockDays => Set<OutreachStockDay>();
 
     /// <summary>
     /// For work already done offline: record it even when stock has run out, and note the shortfall.
     /// </summary>
     public bool AllowStockShortfall { get; set; }
+
+    /// <summary>When the work being saved was really done, so items given out offline count on the right day.</summary>
+    public DateTime? StockUsedAtUtc { get; set; }
 
     /// <summary>Set when quantities change, so open screens can be told to refresh their stock warnings.</summary>
     public bool StockChanged { get; private set; }
@@ -262,7 +266,7 @@ public partial class RenaissanceDbContext
             SourceRecordId = use.SourceId,
             Reason = quantity > 0 ? use.Reason : "Returned",
             CreatedBy = use.Actor,
-            CreatedAtUtc = DateTime.UtcNow
+            CreatedAtUtc = StockUsedAtUtc ?? DateTime.UtcNow
         };
 
         if (quantity < 0)

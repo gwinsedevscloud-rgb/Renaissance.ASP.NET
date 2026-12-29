@@ -1,0 +1,378 @@
+@page "/admin/care-programs/setup/new/{Kind}"
+@page "/admin/care-programs/setup/{Id:guid}"
+@rendermode InteractiveServer
+@inject RenaissanceApiClient Api
+@inject AuthStateService Auth
+@inject NavigationManager Nav
+@inject OutreachStateService Outreach
+
+<PageTitle>Set up an outreach - MedReach</PageTitle>
+
+@if (_step == Step.Done)
+{
+    <SetupDone Data="_data" Passwords="_passwords" OnChanged="ReloadAsync" />
+    return;
+}
+
+<div class="setup-page">
+    <header class="setup-head">
+        <a href="/admin/care-programs" class="setup-exit"><i class="bi bi-arrow-left" aria-hidden="true"></i> Care programs</a>
+        <span class="setup-badge"><i class="bi @ProgrammeNames.Icon(_form.ProgramType)" aria-hidden="true"></i> @ProgrammeNames.Full(_form.ProgramType)</span>
+    </header>
+
+    <ol class="setup-steps" aria-label="Setup steps">
+        @foreach (var (step, n) in Shown.Select((s, i) => (s, i + 1)))
+        {
+            var reachable = CanOpen(step);
+            <li class="@(step == _step ? "is-now" : IsDone(step) ? "is-done" : null)" @key="step">
+                <button type="button" disabled="@(!reachable || _busy)" aria-current="@(step == _step ? "step" : null)" @onclick="() => GoAsync(step)">
+                    <span class="setup-dot">@if (IsDone(step) && step != _step) { <i class="bi bi-check-lg" aria-hidden="true"></i> } else { @n }</span>
+                    <span class="setup-step-name">@Name(step)</span>
+                </button>
+            </li>
+        }
+    </ol>
+
+    @if (_loading)
+    {
+        <LoadingState Message="Loading the outreach..." />
+    }
+    else
+    {
+        <section class="setup-card" @key="_step">
+            <div class="setup-title">
+                <h1 tabindex="-1" @ref="_heading">@Title(_step)</h1>
+                <p>@Hint(_step)</p>
+            </div>
+
+            @switch (_step)
+            {
+                case Step.Program:
+                    <SetupProgram Form="_form" Programs="_programs" OwnId="Id" />
+                    break;
+                case Step.Points:
+                    <SetupPoints Data="_data!" Selected="_points" Programs="_programs" />
+                    break;
+                case Step.Staff:
+                    <SetupStaff Data="_data!" Programs="_programs" Passwords="_passwords" OnChanged="ReloadAsync" />
+                    break;
+                case Step.Drugs:
+                    <SetupItems Items="_items" Options="_data!.DrugOptions" Dates="Dates" Programs="_programs" OwnId="Id!.Value" />
+                    break;
+                case Step.Lab:
+                    <SetupItems Lab="true" Items="_tests" LabOptions="_data!.LabOptions" Dates="Dates" Programs="_programs" OwnId="Id!.Value" />
+                    break;
+                case Step.Preview:
+                    <SetupPreview Data="_data!" CanEditStock="IsDraft" OnEdit="GoAsync" />
+                    break;
+            }
+
+            @if (_error is not null)
+            {
+                <div class="alert alert-danger mt-3 mb-0" role="alert">@_error</div>
+            }
+        </section>
+
+        <footer class="setup-foot">
+            @if (_step != Shown[0])
+            {
+                <button type="button" class="btn btn-outline-secondary" disabled="@_busy" @onclick="BackAsync">Back</button>
+            }
+            <span class="setup-foot-gap"></span>
+            @if (_step != Step.Preview)
+            {
+                <button type="button" class="btn btn-primary" disabled="@_busy" @onclick="NextAsync">
+                    @if (_busy) { <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> }
+                    Save and continue <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                </button>
+            }
+            else if (IsDraft)
+            {
+                <button type="button" class="btn btn-outline-primary" disabled="@_busy" @onclick="() => FinishAsync(false)">Finish, start later</button>
+                <button type="button" class="btn btn-primary" disabled="@_busy" @onclick="() => FinishAsync(true)">
+                    @if (_busy) { <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> } else { <i class="bi bi-check2-circle" aria-hidden="true"></i> }
+                    Finish and start now
+                </button>
+            }
+            else
+            {
+                <a class="btn btn-primary" href="/admin/care-programs">Done</a>
+            }
+        </footer>
+    }
+</div>
+
+@code {
+    public enum Step { Program = 1, Points, Staff, Drugs, Lab, Preview, Done }
+
+    [Parameter] public string? Kind { get; set; }
+    [Parameter] public Guid? Id { get; set; }
+
+    private Step _step = Step.Program;
+    private bool _loading = true;
+    private bool _busy;
+    private bool _focus;
+    private string? _error;
+    private ProgrammeSetup? _data;
+    private SaveCareProgramRequest _form = new();
+    private HashSet<AppModule> _points = [];
+    private List<SetupItem> _items = [];
+    private List<SetupItem> _tests = [];
+    private List<CareProgramDto> _programs = [];
+    private ElementReference _heading;
+
+    // Passwords of people added just now. The server keeps only a scrambled copy, so they can be shown this once.
+    private readonly Dictionary<Guid, string> _passwords = [];
+
+    private bool IsDraft => _data is null || _data.Program.Status == CareProgramStatus.Draft;
+
+    private List<DateTime> Dates => DaySplit.Dates(_form.StartDate, _form.EndDate);
+
+    /// <summary>The steps of this outreach. One without a pharmacy or laboratory has no such step.</summary>
+    private List<Step> Shown =>
+    [
+        .. new[] { Step.Program, Step.Points, Step.Staff, Step.Drugs, Step.Lab, Step.Preview }.Where(s => s switch
+        {
+            Step.Program => IsDraft,
+            Step.Drugs => IsDraft && (_data is null || _points.Contains(AppModule.Pharmacy)),
+            Step.Lab => IsDraft && (_data is null || _points.Contains(AppModule.Laboratory)),
+            _ => true
+        })
+    ];
+
+    private int Reached => _data?.Program.SetupStep ?? 0;
+
+    private bool IsDone(Step step) => step < Step.Preview && (int)step <= Reached;
+
+    // Any step that was saved can be opened again, and the one after it.
+    private bool CanOpen(Step step) => step == Step.Program || (_data is not null && (!IsDraft || Shown.TakeWhile(s => s != step).All(IsDone)));
+
+    private static string Name(Step step) => step switch
+    {
+        Step.Program => "Program",
+        Step.Points => "Service points",
+        Step.Staff => "Staff",
+        Step.Drugs => "Pharmacy",
+        Step.Lab => "Laboratory",
+        _ => "Preview"
+    };
+
+    private static string Title(Step step) => step switch
+    {
+        Step.Program => "Tell us about the outreach",
+        Step.Points => "Choose the service points",
+        Step.Staff => "Who will work on it?",
+        Step.Drugs => "Medicines and items to give out",
+        Step.Lab => "Laboratory tests and kits",
+        _ => "Check everything"
+    };
+
+    private string Hint(Step step) => step switch
+    {
+        Step.Program => "The code goes on patient numbers and in staff usernames, so keep it short.",
+        Step.Points => "Patients move through them in this order.",
+        Step.Staff => "Each person signs in with their username and this outreach's code.",
+        Step.Drugs => "Only what you add here can be prescribed or given out. An administrator can add more later.",
+        Step.Lab => "Only the tests you add here will be offered.",
+        _ => IsDraft ? "Go back to any part to change it, then finish." : "This outreach has started. Service points and staff can still change."
+    };
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Outreach.ChoosesProgramme || !Auth.HasModule(AppModule.Administration))
+        {
+            Nav.NavigateTo("/admin/care-programs");
+            return;
+        }
+
+        if (_data is not null && _data.Program.Id == Id)
+        {
+            return;
+        }
+
+        _loading = true;
+        try
+        {
+            _programs = (await Api.GetCareProgramsAsync()).Where(p => p.ProgramType != CareProgramType.Secondary).ToList();
+            if (Id is { } id)
+            {
+                Use(await Api.GetProgrammeSetupAsync(id));
+                _step = Shown.FirstOrDefault(s => !IsDone(s), Step.Preview);
+            }
+            else
+            {
+                StartNew(Kind == "vfplus" ? CareProgramType.VisionFirstPlus : CareProgramType.Primary);
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focus && _heading.Id is not null)
+        {
+            _focus = false;
+            await _heading.FocusAsync();
+        }
+    }
+
+    private void StartNew(CareProgramType type)
+    {
+        _data = null;
+        _step = Step.Program;
+        _points = [];
+        _passwords.Clear();
+        var code = type == CareProgramType.VisionFirstPlus ? "VFP" : "HIM";
+        var used = _programs.Select(p => p.OutreachCode).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var today = NigeriaTime.From(DateTime.UtcNow).Date;
+        _form = new SaveCareProgramRequest
+        {
+            Guided = true,
+            ProgramType = type,
+            Name = type == CareProgramType.VisionFirstPlus ? "Vision First Plus" : "Health-in-Motion",
+            OutreachCode = Enumerable.Range(1, used.Count + 1).Select(n => n == 1 ? code : $"{code}{n}").First(c => !used.Contains(c)),
+            StartDate = today,
+            EndDate = today.AddDays(2)
+        };
+    }
+
+    private void Use(ProgrammeSetup data)
+    {
+        _data = data;
+        var p = data.Program;
+        _form = new SaveCareProgramRequest
+        {
+            Name = p.Name,
+            ProgramType = p.ProgramType,
+            StartDate = p.StartDate,
+            EndDate = p.EndDate,
+            TargetAudience = p.TargetAudience,
+            TargetAgeGroup = p.TargetAgeGroup,
+            TargetCommunity = p.TargetCommunity,
+            TargetedTreatment = p.TargetedTreatment,
+            PatientIdMode = p.PatientIdMode,
+            OutreachCode = p.OutreachCode,
+            SerialPadding = p.SerialPadding,
+            SerialStartNumber = p.SerialStartNumber,
+            BatchSize = p.BatchSize
+        };
+        _points = p.FlowModules.ToHashSet();
+        _items = data.Items;
+        _tests = data.LabTests;
+    }
+
+    private async Task ReloadAsync()
+    {
+        if (Id is { } id)
+        {
+            Use(await Api.GetProgrammeSetupAsync(id));
+        }
+    }
+
+    private void Show(Step step)
+    {
+        _step = step;
+        _error = null;
+        _focus = true;
+    }
+
+    private Task BackAsync() => GoAsync(Shown[Math.Max(0, Shown.IndexOf(_step) - 1)]);
+
+    /// <summary>Leaves the step without saving. What was typed but not saved is put back as it was.</summary>
+    private async Task GoAsync(Step step)
+    {
+        if (step == _step)
+        {
+            return;
+        }
+
+        await RunAsync(async () =>
+        {
+            // Moving forward keeps the work; moving back should not be blocked by a half-filled form.
+            if (step > _step && _step != Step.Preview)
+            {
+                await SaveAsync();
+            }
+            else
+            {
+                await ReloadAsync();
+            }
+
+            Show(CanOpen(step) ? step : _step);
+        });
+    }
+
+    private Task NextAsync() => RunAsync(async () =>
+    {
+        var from = _step;
+        await SaveAsync();
+        Show(Shown.First(s => s > from));
+        if (Id != _data!.Program.Id)
+        {
+            Nav.NavigateTo($"/admin/care-programs/setup/{_data.Program.Id}", replace: true);
+        }
+    });
+
+    private async Task SaveAsync()
+    {
+        switch (_step)
+        {
+            case Step.Program:
+                var program = _data is null
+                    ? await Api.CreateCareProgramAsync(_form)
+                    : await Api.UpdateCareProgramAsync(_data.Program.Id, _form);
+                Use(await Api.GetProgrammeSetupAsync(program.Id));
+                break;
+            case Step.Points:
+                Use(await Api.SaveServicePointsAsync(Id!.Value, _points));
+                await Outreach.LoadAsync(Api);
+                break;
+            case Step.Staff:
+                await Api.ReachSetupStepAsync(Id!.Value, (int)Step.Staff);
+                await ReloadAsync();
+                break;
+            case Step.Drugs when _items.Count == 0:
+                throw new InvalidOperationException("Add at least one medicine, or go back and take Pharmacy off the service points.");
+            case Step.Lab when _tests.Count == 0:
+                throw new InvalidOperationException("Add at least one test, or go back and take Laboratory off the service points.");
+            case Step.Drugs:
+                Use(await Api.SaveSetupItemsAsync(Id!.Value, _items, lab: false));
+                break;
+            case Step.Lab:
+                Use(await Api.SaveSetupItemsAsync(Id!.Value, _tests, lab: true));
+                break;
+        }
+    }
+
+    private Task FinishAsync(bool start) => RunAsync(async () =>
+    {
+        Use(await Api.FinishSetupAsync(Id!.Value, start));
+        await Outreach.LoadAsync(Api);
+        _step = Step.Done;
+    });
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            await action();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

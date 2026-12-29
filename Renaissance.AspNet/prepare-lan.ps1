@@ -3,7 +3,8 @@
 #
 # Copies, keeping the cloud IDs: the organization, roles and their module access, the organization's users
 # (with their real passwords) and their module access, facility settings, clinic module configuration,
-# care programs, printed card codes, existing patients and program staff.
+# care programs with their medicines, stock and lab tests, printed card codes, existing patients, program staff and
+# approved tablets.
 #
 # Usage:
 #   .\prepare-lan.ps1                              # copy ECEWS
@@ -231,6 +232,15 @@ try {
         "RegisteredAtUtc" = "CASE WHEN t.PatientId IS NOT NULL THEN t.RegisteredAtUtc ELSE s.RegisteredAtUtc END"
     }
     Sync-Table "care_program_staff" $tenantPrograms -Replace -ReplaceScope $tenantPrograms
+    Sync-Table "program_drug" $tenantPrograms
+    # Once items were given out from the laptop, its own count is the right one.
+    Sync-Table "outreach_stock_item" $tenantPrograms -Keep @{
+        "QuantityOnHand" = "CASE WHEN EXISTS (SELECT 1 FROM outreach_stock_movement m WHERE m.StockItemId = t.Id AND m.SourceRecordId IS NOT NULL) THEN t.QuantityOnHand ELSE s.QuantityOnHand END"
+    }
+    $tenantStock = "StockItemId IN (SELECT i.Id FROM outreach_stock_item i JOIN care_program p ON p.Id = i.CareProgramId WHERE p.TenantId = @TenantId)"
+    Sync-Table "outreach_stock_day" $tenantStock -Replace -ReplaceScope $tenantStock
+    # Tablets approved online need no second approval on the laptop.
+    Sync-Table "field_device" "TenantId = @TenantId" -Key @("TenantId", "DeviceId")
 
     $script:Transaction.Commit()
     Write-Host ""

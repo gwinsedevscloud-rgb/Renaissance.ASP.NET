@@ -17,12 +17,24 @@ public class OutreachStockItem : AuditEntity
     public StockCategory Category { get; set; } = StockCategory.Medicine;
     public string Name { get; set; } = string.Empty;
     public string? Unit { get; set; }
+    /// <summary>The kit or reagent a lab test uses.</summary>
+    public string? KitName { get; set; }
     public int QuantityReceived { get; set; }
     public int QuantityOnHand { get; set; }
     /// <summary>At or below this the item is flagged as almost out of stock.</summary>
     public int LowStockLevel { get; set; } = 5;
     /// <summary>One is given out for every registration on this outreach (e.g. a net or a deworming tablet).</summary>
     public bool GivePerRegistration { get; set; }
+    public ICollection<OutreachStockDay> Days { get; set; } = [];
+}
+
+/// <summary>How many of an item are meant for one day of the outreach. A plan for reports, not a limit.</summary>
+public class OutreachStockDay
+{
+    public Guid StockItemId { get; set; }
+    public OutreachStockItem? StockItem { get; set; }
+    public DateTime Date { get; set; }
+    public int Quantity { get; set; }
 }
 
 /// <summary>Every change to an item's quantity, so any figure can be explained.</summary>

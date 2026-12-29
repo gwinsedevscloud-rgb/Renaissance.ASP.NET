@@ -36,6 +36,7 @@ public static class DependencyInjection
         services.AddScoped<IFieldSyncService, FieldSyncService>();
         services.AddScoped<IOutreachStockService, OutreachStockService>();
         services.AddScoped<IDrugListService, DrugListService>();
+        services.AddScoped<IProgrammeSetupService, ProgrammeSetupService>();
         services.AddScoped<IServiceRecordService, ServiceRecordService>();
 
         return services;

@@ -51,6 +51,9 @@ public class CareProgramDto
     public int AvailableIdCount { get; set; }
     public DateTime? CreatedDate { get; set; }
     public List<CareProgramStaffMemberDto> Staff { get; set; } = [];
+    /// <summary>How far the guided setup got: 0 when it was not used, 7 when it is finished.</summary>
+    public int SetupStep { get; set; }
+    public List<AppModule> FlowModules { get; set; } = [];
 }
 
 public class CareProgramStaffMemberDto
@@ -63,6 +66,7 @@ public class CareProgramStaffMemberDto
 
 public class SaveCareProgramRequest
 {
+    public bool Guided { get; set; }
     public string Name { get; set; } = string.Empty;
     public CareProgramType ProgramType { get; set; } = CareProgramType.Primary;
     public AppModule? LinkedClinicalModule { get; set; }
@@ -178,6 +182,8 @@ public class ProgrammeOptionDto
 {
     public CareProgramSummaryDto Program { get; set; } = new();
     public List<AppModule> FlowModules { get; set; } = [];
+    /// <summary>The tests this outreach offers, or null for the usual ones.</summary>
+    public List<string>? LabTests { get; set; }
     public bool CanRegister { get; set; }
 }
 

@@ -1,0 +1,41 @@
+@* Step 2: service points, chosen by hand or copied from another outreach. *@
+<div class="setup-bar">
+    <button type="button" class="btn btn-sm btn-link" @onclick="() => Take(Data.UsualPoints)">Usual for @ProgrammeNames.Short(Data.Program.ProgramType)</button>
+    <button type="button" class="btn btn-sm btn-link" @onclick="() => Take(Data.AvailablePoints)">Choose all</button>
+    <span class="setup-foot-gap"></span>
+    <SetupImport Label="Copy from another outreach" Programs="Programs" OwnId="Data.Program.Id" OnPicked="p => Take(p.FlowModules)" />
+</div>
+
+<div class="setup-points">
+    @foreach (var point in Data.AvailablePoints)
+    {
+        var on = point == AppModule.Clients || Selected.Contains(point);
+        <button type="button" class="setup-point @(on ? "is-on" : null)" aria-pressed="@(on ? "true" : "false")" disabled="@(point == AppModule.Clients)" @key="point" @onclick="() => Toggle(point)">
+            <i class="bi @(ModuleNav.All.FirstOrDefault(m => m.Module == point)?.Icon ?? "bi-circle")" aria-hidden="true"></i>
+            <span>@ProgrammeNames.ServicePoint(point)</span>
+            <span class="setup-tick" aria-hidden="true"><i class="bi bi-check-lg"></i></span>
+        </button>
+    }
+</div>
+<p class="setup-note">@(Selected.Append(AppModule.Clients).Distinct().Count()) of @Data.AvailablePoints.Count chosen. Registration is always included.</p>
+
+@code {
+    [Parameter, EditorRequired] public ProgrammeSetup Data { get; set; } = default!;
+    [Parameter, EditorRequired] public HashSet<AppModule> Selected { get; set; } = default!;
+    [Parameter] public List<CareProgramDto> Programs { get; set; } = [];
+
+    private void Toggle(AppModule point)
+    {
+        if (!Selected.Remove(point))
+        {
+            Selected.Add(point);
+        }
+    }
+
+    private void Take(IEnumerable<AppModule> points)
+    {
+        var chosen = points.Where(Data.AvailablePoints.Contains).ToList();
+        Selected.Clear();
+        Selected.UnionWith(chosen);
+    }
+}

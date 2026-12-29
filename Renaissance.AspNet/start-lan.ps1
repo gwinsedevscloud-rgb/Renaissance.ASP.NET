@@ -5,7 +5,7 @@
 # Usage:
 #   .\start-lan.ps1                      # start everything
 #   .\start-lan.ps1 -Build               # build first
-#   .\start-lan.ps1 -ConfigureFirewall   # also open ports 5121/5280/5281 (run PowerShell as Administrator)
+#   .\start-lan.ps1 -ConfigureFirewall   # also open ports 5121/5280/5281/5353 (run PowerShell as Administrator)
 
 param(
     [switch]$Restart = $true,
@@ -95,6 +95,14 @@ function Open-FirewallPorts {
             Write-Host "Opened firewall port $($entry.Value) for $($entry.Key)."
         }
     }
+
+    # Lets tablets find this computer by name (medreach.local).
+    $name = "MedReach LAN Discovery (5353)"
+    if (-not (Get-NetFirewallRule -DisplayName $name -ErrorAction SilentlyContinue)) {
+        New-NetFirewallRule -DisplayName $name -Direction Inbound -Protocol UDP -LocalPort 5353 `
+            -Action Allow -Profile Private, Domain | Out-Null
+        Write-Host "Opened firewall port 5353 so tablets can find this computer."
+    }
 }
 
 foreach ($dir in @($ApiDir, $WebDir, $FieldDir)) {
@@ -141,9 +149,9 @@ Write-Host ""
 Write-Host "MedReach is running as a LAN server (local database, no internet needed)."
 Write-Host ""
 Write-Host "  Tablets on the same Wi-Fi:"
-Write-Host "    Field:  http://${lanIp}:$($Ports.Field)"
+Write-Host "    Field:  http://medreach.local:$($Ports.Field)   (or http://${lanIp}:$($Ports.Field))"
 Write-Host "  Other computers:"
-Write-Host "    Web:    http://${lanIp}:$($Ports.Web)"
+Write-Host "    Web:    http://medreach.local:$($Ports.Web)   (or http://${lanIp}:$($Ports.Web))"
 Write-Host ""
 Write-Host "The first start creates the MedReachLan database; allow a minute before signing in."
 if (-not $ConfigureFirewall) {

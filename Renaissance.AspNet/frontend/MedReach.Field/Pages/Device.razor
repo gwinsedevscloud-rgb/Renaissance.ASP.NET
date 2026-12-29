@@ -15,10 +15,11 @@
         <div class="form-section">
             <div class="form-section-header">
                 <span class="section-icon feature-icon-blue"><i class="bi bi-hdd-network"></i></span>
-                <h3>Laptop server</h3>
+                <h3>Server</h3>
             </div>
             <p class="text-muted small mb-3">
-                Wi‑Fi address of the outreach laptop API (port 5280). Change this if the laptop IP changes.
+                @(Server.IsLocal ? "This tablet works with the outreach computer on the Wi-Fi." : "This tablet works with the online server.")
+                Sign out and sign in again to move between them; the tablet finds the right one by itself.
             </p>
             <div class="mb-3">
                 <label class="form-label">Current server</label>
@@ -28,7 +29,7 @@
                 </div>
             </div>
             <button class="btn btn-outline-primary" type="button" @onclick="GoToServer">
-                <i class="bi bi-pencil-square me-1"></i> Change laptop IP
+                <i class="bi bi-pencil-square me-1"></i> Type an address by hand
             </button>
         </div>
     </div>

@@ -1,3 +1,21 @@
+// Copies text. Pages opened over the outreach Wi-Fi are not "secure", so the browser's own clipboard may be missing there.
+window.renaissanceCopy = async text => {
+    try {
+        await navigator.clipboard.writeText(text);
+        return true;
+    } catch {
+        const area = document.createElement("textarea");
+        area.value = text;
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.append(area);
+        area.select();
+        const copied = document.execCommand("copy");
+        area.remove();
+        return copied;
+    }
+};
+
 window.renaissanceCloseMainNav = () => {
     const shell = document.querySelector(".ren-shell-with-sidebar");
     if (shell) {

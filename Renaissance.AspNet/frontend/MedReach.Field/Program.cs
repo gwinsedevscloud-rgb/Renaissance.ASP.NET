@@ -9,10 +9,11 @@ builder.RootComponents.Add<App>("#app");
 builder.RootComponents.Add<HeadOutlet>("head::after");
 
 // Hint from wherever the tablet loaded Field (e.g. http://192.168.x.x:5121 → that host).
-// User confirms or overrides the laptop IP on the /server screen.
+// Sign-in looks for the outreach computer by itself; the /server screen is only for typing an address by hand.
 var pageHost = new Uri(builder.HostEnvironment.BaseAddress).Host;
 
-builder.Services.AddScoped<ApiAddressHandler>();
+var pageIsSecure = builder.HostEnvironment.BaseAddress.StartsWith("https", StringComparison.OrdinalIgnoreCase);
+builder.Services.AddScoped(_ => new ApiAddressHandler { PageIsSecure = pageIsSecure });
 builder.Services.AddScoped(sp => new HttpClient(sp.GetRequiredService<ApiAddressHandler>())
 {
     BaseAddress = ApiAddressHandler.Placeholder

@@ -40,6 +40,18 @@ public static class Medicines
     public static readonly string[] SubstituteReasons =
         ["Out of stock", "Expired", "Not supplied to this programme", "Patient reacts to it", "Patient already takes it"];
 
+    /// <summary>How many days a quantity lasts at one unit a dose, or null when the frequency does not say.</summary>
+    public static int? DaysFor(int quantity, string? frequency)
+    {
+        var text = frequency?.ToLowerInvariant() ?? string.Empty;
+        var timesADay = text.Contains("every 6") || text.Contains("four times") ? 4
+            : text.Contains("every 8") || text.Contains("three times") ? 3
+            : text.Contains("every 12") || text.Contains("twice") ? 2
+            : text.Contains("once daily") || text.Contains("at night") || text.Contains("every morning") ? 1
+            : 0;
+        return timesADay == 0 || text.Contains("week") || quantity < timesADay ? null : Math.Min(365, quantity / timesADay);
+    }
+
     public static string Instructions(params string?[] parts)
         => string.Join(" · ", parts.Where(p => !string.IsNullOrWhiteSpace(p)));
 

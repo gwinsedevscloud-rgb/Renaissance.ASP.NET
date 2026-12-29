@@ -159,6 +159,16 @@ else
                         <p class="text-muted small mb-0 mt-1">The quantity above is what you give of the substitute.</p>
                     }
                 }
+                @if (Cache.UsesDrugList && line.Category != Medicines.Net)
+                {
+                    <div class="rx-days">
+                        <label>For how many days <input type="number" min="1" max="365" class="form-control form-control-sm" value="@line.Days" @onchange="e => line.Days = int.TryParse(e.Value?.ToString(), out var days) ? Math.Clamp(days, 1, 365) : null" /></label>
+                        @if (line.Days is null && Medicines.DaysFor(line.Quantity, line.Substituted ? FrequencyOf(line.SubstituteDrug) : line.Frequency) is { } lasts)
+                        {
+                            <button type="button" class="btn btn-sm btn-link" @onclick="() => line.Days = lasts">@line.Quantity lasts @lasts @(lasts == 1 ? "day" : "days"), use this</button>
+                        }
+                    </div>
+                }
                 @if (!Cache.UsesDrugList)
                 {
                 <details class="rx-more">
@@ -198,6 +208,7 @@ else
         public int Quantity = 1;
         public Guid? PrescriptionId;
         public int Prescribed = 1;
+        public int? Days;
         public bool Substituted;
         public string SubstituteDrug = string.Empty;
         public string SubstituteReason = string.Empty;
@@ -311,6 +322,8 @@ else
         _checkedServer = server is not null;
         _finding = false;
     }
+
+    private string? FrequencyOf(string name) => Options.FirstOrDefault(o => Same(o.Name, name))?.Frequency;
 
     private string SubstituteDose(Line line) => Options.FirstOrDefault(o => Same(o.Name, line.SubstituteDrug)) is { } drug
         ? Medicines.Instructions(drug.Dosage, drug.Frequency, drug.Duration)
@@ -440,6 +453,7 @@ else
                     Frequency = line.Frequency,
                     Duration = line.Duration,
                     QuantityDispensed = line.Quantity,
+                    DaysSupplied = dispense ? line.Days : null,
                     MarkDispensed = dispense,
                     PrescriptionId = line.PrescriptionId,
                     QuantityPrescribed = line.PrescriptionId is not null ? line.Prescribed : Cache.UsesDrugList && !dispense ? line.Quantity : null,

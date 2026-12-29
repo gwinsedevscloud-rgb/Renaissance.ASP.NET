@@ -21,7 +21,10 @@
                                 {
                                     <option value="@name" disabled="@(IsTakenByOtherLine(index, name) || Stock.IsOut(name))">@name@(StockNote(name))</option>
                                 }
-                                <option value="@LaboratoryTestCatalog.OtherKey">Other</option>
+                                @if (Outreach.Chosen?.LabTests is null)
+                                {
+                                    <option value="@LaboratoryTestCatalog.OtherKey">Other</option>
+                                }
                             </InputSelect>
                             @if (_lines[index].SelectedKey == LaboratoryTestCatalog.OtherKey)
                             {
@@ -63,7 +66,10 @@ else
                     {
                         <option value="@name" disabled="@(Stock.IsOut(name))">@name@(StockNote(name))</option>
                     }
-                    <option value="@LaboratoryTestCatalog.OtherKey">Other</option>
+                    @if (Outreach.Chosen?.LabTests is null || _selectedTestName == LaboratoryTestCatalog.OtherKey)
+                    {
+                        <option value="@LaboratoryTestCatalog.OtherKey">Other</option>
+                    }
                 </InputSelect>
                 @if (_selectedTestName == LaboratoryTestCatalog.OtherKey)
                 {
@@ -99,7 +105,7 @@ else
     [Parameter] public Laboratory? Model { get; set; }
     [Parameter] public bool DualTests { get; set; }
 
-    private IEnumerable<string> TestNames => Outreach.ChoosesProgramme
+    private IEnumerable<string> TestNames => Outreach.Chosen?.LabTests is { } offered ? offered : Outreach.ChoosesProgramme
         ? LaboratoryTestCatalog.TestNames.Append(ServiceForms.Haemoglobin)
         : LaboratoryTestCatalog.TestNames;
 

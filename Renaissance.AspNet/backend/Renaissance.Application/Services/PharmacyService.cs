@@ -61,6 +61,7 @@ public class PharmacyService : IPharmacyService
         }
 
         prescription.AncillaryId = null;
+        CheckDays(prescription);
         await PrepareNewAsync([prescription], cancellationToken);
         await CheckSubstituteAsync(prescription, cancellationToken);
         AuditHelper.SetCreated(prescription);
@@ -134,6 +135,8 @@ public class PharmacyService : IPharmacyService
         }
 
         prescription.QuantityDispensed = incoming.QuantityDispensed;
+        prescription.DaysSupplied = incoming.DaysSupplied;
+        CheckDays(prescription);
         prescription.Substituted = incoming.Substituted;
         prescription.SubstituteDrug = incoming.SubstituteDrug;
         prescription.SubstituteDose = incoming.SubstituteDose;
@@ -174,6 +177,8 @@ public class PharmacyService : IPharmacyService
 
             prescription.Status = update.Status;
             prescription.QuantityDispensed = update.QuantityDispensed;
+            prescription.DaysSupplied = update.Status == DispensationStatus.DISPENSED ? update.DaysSupplied : null;
+            CheckDays(prescription);
             prescription.DispensationNote = update.DispensationNote;
             prescription.Dispensed = update.Dispensed || update.Status == DispensationStatus.DISPENSED;
             prescription.Substituted = update.Substituted;
@@ -266,6 +271,14 @@ public class PharmacyService : IPharmacyService
             {
                 prescription.ConsultationId ??= latest;
             }
+        }
+    }
+
+    private static void CheckDays(PharmacyPrescription prescription)
+    {
+        if (prescription.DaysSupplied is < 1 or > 365)
+        {
+            throw new InvalidOperationException("The number of days must be between 1 and 365.");
         }
     }
 

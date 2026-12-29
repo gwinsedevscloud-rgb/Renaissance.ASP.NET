@@ -36,3 +36,20 @@ public class ReceiveStockRequest
 {
     public int Quantity { get; set; }
 }
+
+/// <summary>Planned and given-out numbers for each day of an outreach. The lists line up with <see cref="Dates"/>.</summary>
+public class DailyStockDto
+{
+    public List<DateTime> Dates { get; set; } = [];
+    public List<DailyStockItemDto> Items { get; set; } = [];
+}
+
+public class DailyStockItemDto
+{
+    public string Name { get; set; } = string.Empty;
+    public StockCategory Category { get; set; }
+    public string? Unit { get; set; }
+    public int QuantityOnHand { get; set; }
+    public List<int> Planned { get; set; } = [];
+    public List<int> Given { get; set; } = [];
+}

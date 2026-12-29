@@ -1,0 +1,106 @@
+@* Step 7: well done, with the logins to hand out. *@
+@inject IJSRuntime Js
+@inject RenaissanceApiClient Api
+@inject OutreachStateService Outreach
+@inject AuthStateService Auth
+@inject NavigationManager Nav
+
+<div class="setup-done">
+    <div class="setup-burst" aria-hidden="true">
+        @for (var n = 0; n < 14; n++) { <i style="--n:@n"></i> }
+        <span><i class="bi bi-check-lg"></i></span>
+    </div>
+    <h1>Congratulations!</h1>
+    <p class="setup-done-lead">
+        <strong>@P.Name</strong> is set up@(Running ? " and running. Its staff can sign in now." : ". Start it when your team is ready.")
+    </p>
+    @if (_error is not null)
+    {
+        <div class="alert alert-danger" role="alert">@_error</div>
+    }
+    <div class="setup-done-actions">
+        @if (Running)
+        {
+            <button type="button" class="btn btn-primary" disabled="@_busy" @onclick="OpenAsync">Open @P.Name <i class="bi bi-arrow-right" aria-hidden="true"></i></button>
+        }
+        else
+        {
+            <button type="button" class="btn btn-primary" disabled="@_busy" @onclick="StartAsync"><i class="bi bi-play-fill" aria-hidden="true"></i> Start it now</button>
+        }
+        <a class="btn btn-outline-secondary" href="/admin/care-programs">Back to care programs</a>
+    </div>
+
+    @if (P.Staff.Count > 0)
+    {
+        <section class="setup-logins">
+            <header>
+                <h2>Sign-in details</h2>
+                <button type="button" class="btn btn-sm btn-outline-primary" @onclick="CopyAsync"><i class="bi @(_copied ? "bi-check-lg" : "bi-clipboard")" aria-hidden="true"></i> @(_copied ? "Copied" : "Copy all")</button>
+            </header>
+            <p class="setup-note">Organization code <code>@Organization</code>. The part after @@ is the outreach code. Tablets use it to find the outreach computer when there is no internet.@(Passwords.Count > 0 ? " New passwords are not shown again after you leave this page." : null)</p>
+            <ul class="setup-people">
+                @foreach (var person in P.Staff)
+                {
+                    <li @key="person.UserId">
+                        <span class="setup-who"><strong>@person.FullName</strong><small>@person.RoleName</small></span>
+                        <code>@person.UserName@@@P.OutreachCode</code>
+                        <span class="setup-pass">@if (Passwords.TryGetValue(person.UserId, out var password)) { <code>@password</code> } else { <small>Own password</small> }</span>
+                    </li>
+                }
+            </ul>
+        </section>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ProgrammeSetup? Data { get; set; }
+    [Parameter, EditorRequired] public Dictionary<Guid, string> Passwords { get; set; } = default!;
+    [Parameter] public EventCallback OnChanged { get; set; }
+
+    private bool _busy;
+    private bool _copied;
+    private string? _error;
+
+    private CareProgramDto P => Data!.Program;
+
+    private bool Running => P.Status == CareProgramStatus.Active;
+
+    private string Organization => Auth.User?.OrganizationCode ?? "medreach";
+
+    private async Task CopyAsync()
+    {
+        var lines = P.Staff.Select(s => $"{s.FullName} ({s.RoleName})\t{s.UserName}@{P.OutreachCode}\t{Passwords.GetValueOrDefault(s.UserId, "own password")}");
+        _copied = await Js.InvokeAsync<bool>("renaissanceCopy", $"{P.Name}\nOrganization code: {Organization}\n\n{string.Join('\n', lines)}");
+    }
+
+    private Task StartAsync() => RunAsync(async () =>
+    {
+        await Api.ActivateCareProgramAsync(P.Id);
+        await Outreach.LoadAsync(Api);
+        await OnChanged.InvokeAsync();
+    });
+
+    private Task OpenAsync() => RunAsync(async () =>
+    {
+        await Outreach.ChooseAsync(P.Id, Auth.User!.Id);
+        Nav.NavigateTo("/");
+    });
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            await action();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

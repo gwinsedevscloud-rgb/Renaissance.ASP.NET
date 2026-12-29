@@ -159,6 +159,12 @@ builder.Services.AddScoped<IReferralNotifier, SignalRReferralNotifier>();
 var deployment = builder.Configuration.GetSection(DeploymentOptions.SectionName).Get<DeploymentOptions>()
                  ?? new DeploymentOptions();
 
+// Only the outreach laptop makes itself known on the Wi-Fi.
+if (deployment is { AllowLanAccess: true, EnableCloudUpload: true })
+{
+    builder.Services.AddHostedService<LanBeacon>();
+}
+
 builder.Services.AddCors(options =>
 {
     options.AddDefaultPolicy(policy =>
@@ -194,7 +200,8 @@ static bool IsPrivateLanHost(string host)
 {
     if (!System.Net.IPAddress.TryParse(host, out var address))
     {
-        return false;
+        // The name this computer gives itself on the Wi-Fi.
+        return host.StartsWith("medreach", StringComparison.OrdinalIgnoreCase) && host.EndsWith(".local", StringComparison.OrdinalIgnoreCase);
     }
 
     if (System.Net.IPAddress.IsLoopback(address))

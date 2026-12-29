@@ -71,6 +71,10 @@
                             <span class="form-input-icon"><i class="bi bi-person"></i></span>
                             <InputText id="username" class="form-control" @bind-Value="_model.UserName" autocomplete="off" />
                         </div>
+                        @if (_model.OrganizationCode.Trim().Equals("medreach", StringComparison.OrdinalIgnoreCase))
+                        {
+                            <div class="form-text">Outreach staff: add your outreach code, like <strong>amina@HIM2</strong>.</div>
+                        }
                         <div class="small text-danger"><ValidationMessage For="() => _model.UserName" /></div>
                     </div>
                     <div class="login-field">
@@ -173,6 +177,7 @@
         {
             var result = await Api.LoginAsync(_model.OrganizationCode, _model.UserName, _model.Password);
             await Auth.SignInAsync(result.Token, result.User);
+            Outreach.NamedAtSignIn = result.ProgramId;
             if (result.User.MustChangePassword)
             {
                 Nav.NavigateTo("/change-password");

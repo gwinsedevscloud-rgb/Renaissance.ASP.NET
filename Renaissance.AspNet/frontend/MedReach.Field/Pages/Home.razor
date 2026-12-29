@@ -235,12 +235,6 @@ else
     protected override async Task OnInitializedAsync()
     {
         await Server.InitializeAsync();
-        if (!Server.IsConfigured)
-        {
-            Nav.NavigateTo("server");
-            return;
-        }
-
         if (!Auth.IsAuthenticated)
         {
             Nav.NavigateTo("login");

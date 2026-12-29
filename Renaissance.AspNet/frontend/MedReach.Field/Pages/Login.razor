@@ -10,6 +10,8 @@
 @inject NotificationService Notifications
 @inject ServerConnectionService Server
 @inject NavigationManager Nav
+@inject IJSRuntime Js
+@using Microsoft.JSInterop
 
 <PageTitle>Sign in - MedReach Field</PageTitle>
 
@@ -107,8 +109,12 @@
                         <label for="username">Username</label>
                         <div class="field-login-input">
                             <i class="bi bi-person" aria-hidden="true"></i>
-                            <InputText id="username" @bind-Value="_model.UserName" autocomplete="off" />
+                            <InputText id="username" @bind-Value="_model.UserName" autocomplete="off" autocapitalize="none" />
                         </div>
+                        @if (_model.OrganizationCode.Trim().Equals("medreach", StringComparison.OrdinalIgnoreCase))
+                        {
+                            <p class="field-login-help mb-0 mt-2">Add your outreach code after your name, like <strong>amina@@HIM2</strong>.</p>
+                        }
                     </div>
                     <div class="field-login-field">
                         <label for="password">Password</label>
@@ -141,7 +147,7 @@
                         {
                             <i class="bi bi-box-arrow-in-right" aria-hidden="true"></i>
                         }
-                        Sign in
+                        @(_progress ?? "Sign in")
                     </button>
                 </EditForm>
 
@@ -153,8 +159,7 @@
                             : "Connect to the network for the first sign-in, then continue offline.")
                     </p>
                     <p class="field-login-help">
-                        Laptop: <strong>@(string.IsNullOrWhiteSpace(Server.DisplayHost) ? "not set" : Server.DisplayHost)</strong>
-                        · <a href="server">Change IP</a>
+                        The tablet finds the server by itself. <a href="server">Type an address instead</a>
                     </p>
                     <p class="field-login-help">Forgot your password? Ask your facility admin.</p>
                 </div>
@@ -168,7 +173,10 @@
     {
         OrganizationCode = "ecews"
     };
+    private const string OrganizationKey = "mr.field.organization";
+
     private bool _busy;
+    private string? _progress;
     private string? _error;
     private string? _facilityName;
     private bool _showPassword;
@@ -177,10 +185,9 @@
     protected override async Task OnInitializedAsync()
     {
         await Server.InitializeAsync();
-        if (!Server.IsConfigured)
+        if (await Js.InvokeAsync<string?>("localStorage.getItem", OrganizationKey) is { Length: > 0 } organization)
         {
-            Nav.NavigateTo("server");
-            return;
+            _model.OrganizationCode = organization;
         }
 
         await Auth.LoadAsync();
@@ -208,6 +215,17 @@
         _error = null;
         try
         {
+            // The part after the @ is the outreach code. It tells apart several outreach computers on one Wi-Fi.
+            var name = _model.UserName.Trim();
+            var code = name.LastIndexOf('@') is > 0 and var at ? name[(at + 1)..] : null;
+            if (!await Server.FindAsync(code, message => { _progress = message; StateHasChanged(); }))
+            {
+                _error = "No server was found. Join the outreach Wi-Fi, check that the outreach computer is on, and try again.";
+                Notifications.ToastError("Sign in failed", _error);
+                return;
+            }
+
+            _progress = null;
             var result = await Api.LoginAsync(_model);
             if (result is null || string.IsNullOrWhiteSpace(result.Token))
             {
@@ -217,7 +235,9 @@
             }
 
             await Cache.ForgetChoiceAsync();
+            Cache.NamedAtSignIn = result.ProgramId;
             await Auth.SetAsync(result);
+            await Js.InvokeVoidAsync("localStorage.setItem", OrganizationKey, _model.OrganizationCode.Trim());
             if (result.User.MustChangePassword)
             {
                 Nav.NavigateTo("password");
@@ -245,13 +265,14 @@
         catch (Exception ex)
         {
             _error = ServerReach.IsUnreachable(ex)
-                ? "The server can't be reached. Check the Wi-Fi and the laptop address, then try again."
+                ? "The server stopped answering. Check the Wi-Fi and try again."
                 : ex.Message;
             Notifications.ToastError("Sign in failed", _error);
         }
         finally
         {
             _busy = false;
+            _progress = null;
         }
     }
 

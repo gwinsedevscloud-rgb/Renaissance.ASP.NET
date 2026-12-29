@@ -50,6 +50,8 @@ public class LaboratoryService : ILaboratoryService
             throw new InvalidOperationException("Patient not found.");
         }
 
+        await RequireOfferedAsync(laboratory, cancellationToken);
+
         if (laboratory.Id == Guid.Empty)
         {
             laboratory.Id = Guid.NewGuid();
@@ -64,9 +66,31 @@ public class LaboratoryService : ILaboratoryService
         return laboratory;
     }
 
+    /// <summary>An outreach made with the guided setup offers only the tests entered for it. Work already done offline is kept.</summary>
+    private async Task RequireOfferedAsync(Laboratory laboratory, CancellationToken cancellationToken)
+    {
+        if (_db.AllowStockShortfall)
+        {
+            return;
+        }
+
+        var programId = await _db.Patients.Where(p => p.Id == laboratory.PatientId).Select(p => p.CareProgramId).FirstOrDefaultAsync(cancellationToken);
+        if (!await _db.CarePrograms.AnyAsync(p => p.Id == programId && p.SetupStep > 0, cancellationToken))
+        {
+            return;
+        }
+
+        var name = laboratory.TestName?.Trim() ?? string.Empty;
+        if (!await _db.OutreachStockItems.AnyAsync(i => i.CareProgramId == programId && !i.Archived
+                && i.Category == StockCategory.LabItem && i.Name == name, cancellationToken))
+        {
+            throw new InvalidOperationException($"{name} is not one of this outreach's lab tests. An administrator can add it under Outreach stock.");
+        }
+    }
+
     private async Task EnsureOutreachNextReferralAsync(Laboratory laboratory, CancellationToken cancellationToken)
     {
-        var nextModule = await _outreach.GetNextModuleAfterAsync(AppModule.Laboratory, cancellationToken);
+        var nextModule = await _outreach.GetNextModuleAfterAsync(AppModule.Laboratory, laboratory.PatientId, cancellationToken);
         if (nextModule is null)
         {
             return;

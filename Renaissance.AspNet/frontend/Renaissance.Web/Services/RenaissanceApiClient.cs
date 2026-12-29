@@ -959,6 +959,38 @@ public class RenaissanceApiClient
     public Task<StakeholdersOutreachOverviewDto> GetStakeholdersOutreachOverviewAsync(CancellationToken ct = default)
         => GetRequiredAsync<StakeholdersOutreachOverviewDto>("api/stakeholders-dashboard/outreach-overview", ct);
 
+    public Task<ProgrammeSetup> GetProgrammeSetupAsync(Guid programId, CancellationToken ct = default)
+        => GetRequiredAsync<ProgrammeSetup>($"api/care-programs/{programId}/setup", ct);
+
+    public Task<ProgrammeSetup> SaveServicePointsAsync(Guid programId, IEnumerable<AppModule> points, CancellationToken ct = default)
+        => SaveSetupAsync(HttpMethod.Put, programId, "service-points", new { ServicePoints = points.ToList() }, ct);
+
+    public Task<ProgrammeSetup> SaveSetupItemsAsync(Guid programId, List<SetupItem> items, bool lab, CancellationToken ct = default)
+        => SaveSetupAsync(HttpMethod.Put, programId, lab ? "lab-tests" : "items", items, ct);
+
+    public Task<ProgrammeSetup> FinishSetupAsync(Guid programId, bool start, CancellationToken ct = default)
+        => SaveSetupAsync(HttpMethod.Post, programId, "finish", new { Start = start }, ct);
+
+    public async Task ReachSetupStepAsync(Guid programId, int step, CancellationToken ct = default)
+    {
+        using var response = await _http.PutAsync($"api/care-programs/{programId}/setup/step/{step}", null, ct);
+        await EnsureSuccessWithMessageAsync(response, ct);
+    }
+
+    private async Task<ProgrammeSetup> SaveSetupAsync(HttpMethod method, Guid programId, string part, object body, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(method, $"api/care-programs/{programId}/setup/{part}")
+        {
+            Content = JsonContent.Create(body, options: JsonOptions)
+        };
+        using var response = await _http.SendAsync(request, ct);
+        await EnsureSuccessWithMessageAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<ProgrammeSetup>(JsonOptions, ct))!;
+    }
+
+    public Task<DailyStock> GetDailyStockAsync(Guid programId, CancellationToken ct = default)
+        => GetRequiredAsync<DailyStock>($"api/stock/programs/{programId}/daily", ct);
+
     // ----- Helpers -----
 
     private static async Task ThrowIfDuplicateAsync(HttpResponseMessage response, CancellationToken ct)
@@ -1029,6 +1061,7 @@ public class PharmacyDispenseUpdate
     public Guid Id { get; set; }
     public DispensationStatus Status { get; set; }
     public int? QuantityDispensed { get; set; }
+    public int? DaysSupplied { get; set; }
     public string? DispensationNote { get; set; }
     public bool Dispensed { get; set; }
     public bool Substituted { get; set; }

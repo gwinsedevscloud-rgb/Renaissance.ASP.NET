@@ -37,6 +37,9 @@ public class PharmacyPrescription : AuditEntity
     [Display(Name = "Quantity Dispensed")]
     public int? QuantityDispensed { get; set; }
 
+    /// <summary>For how many days the pharmacist gave the medicine.</summary>
+    public int? DaysSupplied { get; set; }
+
     public Guid? ConsultationId { get; set; }
     public Guid? AncillaryId { get; set; }
     public int? QuantityPrescribed { get; set; }
@@ -53,7 +56,7 @@ public class PharmacyPrescription : AuditEntity
     {
         get
         {
-            var quantity = QuantityDispensed is > 0 ? $" × {QuantityDispensed}" : string.Empty;
+            var quantity = QuantityDispensed is > 0 ? $" × {QuantityDispensed}{(DaysSupplied is { } days ? $" for {days} {(days == 1 ? "day" : "days")}" : null)}" : string.Empty;
             return Substituted
                 ? $"{DrugName} → gave {SubstituteDrug}{quantity} ({SubstituteReason})"
                 : $"{DrugName}{quantity}{(AncillaryId is null ? null : " · given at Ancillary")}";

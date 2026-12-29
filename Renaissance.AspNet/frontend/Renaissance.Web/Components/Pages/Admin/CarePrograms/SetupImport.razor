@@ -1,0 +1,26 @@
+@* A small menu that copies one part of the setup from another outreach. *@
+@if (Others.Count > 0)
+{
+    <label class="setup-import">
+        <i class="bi bi-box-arrow-in-down" aria-hidden="true"></i>
+        <select class="form-select form-select-sm" aria-label="@Label" value="" @onchange="PickAsync">
+            <option value="">@Label</option>
+            @foreach (var program in Others)
+            {
+                <option value="@program.Id">@program.Name (@program.OutreachCode)</option>
+            }
+        </select>
+    </label>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = string.Empty;
+    [Parameter] public List<CareProgramDto> Programs { get; set; } = [];
+    [Parameter] public Guid OwnId { get; set; }
+    [Parameter] public EventCallback<CareProgramDto> OnPicked { get; set; }
+
+    private List<CareProgramDto> Others => Programs.Where(p => p.Id != OwnId).OrderByDescending(p => p.StartDate).ToList();
+
+    private Task PickAsync(ChangeEventArgs e)
+        => Others.FirstOrDefault(p => p.Id.ToString() == e.Value?.ToString()) is { } program ? OnPicked.InvokeAsync(program) : Task.CompletedTask;
+}

@@ -184,6 +184,12 @@ public class DrugListService : IDrugListService
 
     private async Task<List<ProgramDrug>> StartingListAsync(Guid programId, CancellationToken cancellationToken)
     {
+        // With the guided setup only what was chosen may be used, even when that is nothing.
+        if (await _db.CarePrograms.AnyAsync(p => p.Id == programId && p.SetupStep > 0, cancellationToken))
+        {
+            return [];
+        }
+
         var type = await _db.CarePrograms.AsNoTracking().Where(p => p.Id == programId).Select(p => p.ProgramType).FirstOrDefaultAsync(cancellationToken);
         var previous = await _db.CarePrograms.AsNoTracking()
             .Where(p => p.ProgramType == type && p.Id != programId && _db.ProgramDrugs.Any(d => d.CareProgramId == p.Id))

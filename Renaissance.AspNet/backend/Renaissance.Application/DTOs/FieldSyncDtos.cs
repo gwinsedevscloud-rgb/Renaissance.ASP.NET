@@ -185,6 +185,7 @@ public class FieldPendingPharmacyDto : FieldPendingPatientLink
     public string? Duration { get; set; }
     public bool MarkDispensed { get; set; } = true;
     public int? QuantityDispensed { get; set; }
+    public int? DaysSupplied { get; set; }
     /// <summary>The prescription this answers, when it came from a consultation.</summary>
     public Guid? PrescriptionId { get; set; }
     public int? QuantityPrescribed { get; set; }

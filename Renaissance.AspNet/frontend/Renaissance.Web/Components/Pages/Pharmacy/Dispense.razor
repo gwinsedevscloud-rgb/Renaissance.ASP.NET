@@ -175,6 +175,17 @@ else
                         }
                     }
 
+                    @if (ListOnly && line.Category != Medicines.Net)
+                    {
+                        <div class="rx-days">
+                            <label>For how many days <input type="number" min="1" max="365" class="form-control form-control-sm" value="@line.Days" @onchange="e => line.Days = int.TryParse(e.Value?.ToString(), out var days) ? Math.Clamp(days, 1, 365) : null" /></label>
+                            @if (line.Days is null && Medicines.DaysFor(line.Quantity, line.Substituted ? FrequencyOf(line.SubstituteDrug) : line.Frequency) is { } lasts)
+                            {
+                                <button type="button" class="btn btn-sm btn-link" @onclick="() => line.Days = lasts">@line.Quantity lasts @lasts @(lasts == 1 ? "day" : "days"), use this</button>
+                            }
+                        </div>
+                    }
+
                     <details class="rx-more">
                         <summary>@(ListOnly ? "Add a note" : "Instructions and note")</summary>
                         <div class="row g-2 mt-1">
@@ -258,6 +269,7 @@ else
         public string? Note;
         public int Quantity = 1;
         public int? Prescribed;
+        public int? Days;
         public bool Substituted;
         public string SubstituteDrug = string.Empty;
         public string SubstituteReason = string.Empty;
@@ -383,6 +395,8 @@ else
 
     private bool CanSubstitute(Line line) => ListOnly && line.Id is not null && line.Category != Medicines.Net;
 
+    private string? FrequencyOf(string name) => _options.FirstOrDefault(o => Same(o.Name, name))?.Frequency;
+
     private string SubstituteDose(Line line) => _options.FirstOrDefault(o => Same(o.Name, line.SubstituteDrug)) is { } drug
         ? Medicines.Instructions(drug.Dosage, drug.Frequency, drug.Duration)
         : string.Empty;
@@ -430,7 +444,8 @@ else
         Status = status,
         Dispensed = status == DispensationStatus.DISPENSED,
         QuantityPrescribed = ListOnly && status == DispensationStatus.PENDING ? line.Quantity : null,
-        QuantityDispensed = ListOnly && status == DispensationStatus.PENDING ? null : line.Quantity
+        QuantityDispensed = ListOnly && status == DispensationStatus.PENDING ? null : line.Quantity,
+        DaysSupplied = status == DispensationStatus.DISPENSED ? line.Days : null
     };
 
     private PharmacyDispenseUpdate ToUpdate(Line line, DispensationStatus status) => new()
@@ -438,6 +453,7 @@ else
         Id = line.Id!.Value,
         Status = status,
         QuantityDispensed = status == DispensationStatus.DISPENSED ? line.Quantity : null,
+        DaysSupplied = status == DispensationStatus.DISPENSED ? line.Days : null,
         DispensationNote = line.Note,
         Dispensed = status == DispensationStatus.DISPENSED,
         Substituted = line.Substituted && status == DispensationStatus.DISPENSED,

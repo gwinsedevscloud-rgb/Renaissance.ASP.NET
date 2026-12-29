@@ -1,0 +1,308 @@
+@* MedReach's Care programs page: its outreaches as cards, and a welcome that starts the guided setup. *@
+@implements IDisposable
+@inject RenaissanceApiClient Api
+@inject AuthStateService Auth
+@inject NavigationManager Nav
+@inject NotificationService Notifications
+@inject OutreachStateService Outreach
+
+<div class="cp-page">
+    <header class="cp-head">
+        <div>
+            <h1>Care programs</h1>
+            <p>@Summary</p>
+        </div>
+        <button type="button" class="btn btn-primary cp-new" @onclick="OpenWelcome">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i> Set up an outreach
+        </button>
+    </header>
+
+    @if (_error is not null)
+    {
+        <div class="alert alert-danger" role="alert">@_error</div>
+    }
+
+    @if (_loading)
+    {
+        <LoadingState Message="Loading care programs..." />
+    }
+    else if (_programs.Count == 0)
+    {
+        <div class="cp-empty">
+            <i class="bi bi-flag" aria-hidden="true"></i>
+            <h2>No outreach yet</h2>
+            <p>Set up your first one. It takes six short steps.</p>
+        </div>
+    }
+    else
+    {
+        @Section("Running now", "is-running", Main.Where(p => p.Status == CareProgramStatus.Active))
+        @Section("Being set up", "is-draft", Main.Where(p => p.Status == CareProgramStatus.Draft))
+        @Folded("Other activities", _programs.Where(p => p.ProgramType == CareProgramType.Secondary))
+        @Folded("Finished", Main.Where(p => p.Status == CareProgramStatus.Ended))
+    }
+</div>
+
+@if (_welcome)
+{
+    <div class="cp-overlay" @onclick="CloseWelcome" @onkeydown="OnKey">
+        <div class="cp-welcome" role="dialog" aria-modal="true" aria-labelledby="cp-welcome-title" tabindex="-1"
+             @ref="_dialog" @onclick:stopPropagation="true">
+            <button type="button" class="cp-close" aria-label="Close" @onclick="CloseWelcome"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+            <h2 id="cp-welcome-title">Which outreach are you setting up?</h2>
+            <p>Choose one and we will take you through it step by step.</p>
+            <div class="cp-choices">
+                @foreach (var type in new[] { CareProgramType.Primary, CareProgramType.VisionFirstPlus })
+                {
+                    <a class="cp-choice" href="@SetupHref(type)" @key="type">
+                        <img src="@(type == CareProgramType.VisionFirstPlus ? "images/login/eye.png" : "images/login/dental.png")" alt="" />
+                        <span class="cp-choice-text">
+                            <strong>@ProgrammeNames.Full(type)</strong>
+                            <span>@(type == CareProgramType.VisionFirstPlus
+                                ? "Eye care first, with cancer checks, ancillary and general care"
+                                : "Registration, triage, tests, consultation and medicines")</span>
+                            <span class="cp-choice-go">Set up @ProgrammeNames.Short(type) <i class="bi bi-arrow-right" aria-hidden="true"></i></span>
+                        </span>
+                    </a>
+                }
+            </div>
+            @if (Main.Where(p => p.Status == CareProgramStatus.Draft && p.SetupStep is > 0 and < Finished).MaxBy(p => p.CreatedDate) is { } unfinished && _admin)
+            {
+                <a class="cp-resume" href="@($"/admin/care-programs/setup/{unfinished.Id}")">
+                    <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Continue setting up <strong>@unfinished.Name</strong> (@unfinished.OutreachCode)
+                </a>
+            }
+            <details class="cp-other">
+                <summary>Set up another activity</summary>
+                <div>
+                    @foreach (var (query, name) in Others)
+                    {
+                        <a href="@($"/admin/care-programs/create?type={query}")">@name</a>
+                    }
+                </div>
+            </details>
+        </div>
+    </div>
+}
+
+@code {
+    private const int Finished = 7;
+
+    private static readonly (string Query, string Name)[] Others =
+    [
+        ("secondary", "Deworming"), ("itn", "Treated nets (ITN)"), ("dental", "Dental clinic"), ("eye", "Eye clinic"),
+        ("malaria", "Malaria"), ("ncd", "NCD screening"), ("lab", "Laboratory")
+    ];
+
+    /// <summary>An outreach to show, for links that point at one of them.</summary>
+    [Parameter] public Guid? ProgramId { get; set; }
+
+    [Parameter] public string? TypeName { get; set; }
+
+    private List<CareProgramDto> _programs = [];
+    private bool _loading = true;
+    private bool _welcome;
+    private bool _admin;
+    private bool _focusDialog;
+    private Guid? _busyId;
+    private Guid? _askId;
+    private string? _error;
+    private ElementReference _dialog;
+
+    private IEnumerable<CareProgramDto> Main => _programs.Where(p => p.ProgramType != CareProgramType.Secondary);
+
+    private string Summary
+    {
+        get
+        {
+            var running = Main.Count(p => p.Status == CareProgramStatus.Active);
+            return _loading ? "Your HIM and VF+ outreaches"
+                : running == 0 ? "No outreach is running now"
+                : running == 1 ? "1 outreach is running now" : $"{running} outreaches are running now";
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Auth.Changed += Refresh;
+        _admin = Auth.HasModule(AppModule.Administration);
+        await LoadAsync();
+        // Links to one outreach go straight to it.
+        if (ProgramId is null)
+        {
+            OpenWelcome();
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusDialog)
+        {
+            _focusDialog = false;
+            await _dialog.FocusAsync();
+        }
+    }
+
+    public void Dispose() => Auth.Changed -= Refresh;
+
+    private void Refresh() => _ = InvokeAsync(() =>
+    {
+        _admin = Auth.HasModule(AppModule.Administration);
+        StateHasChanged();
+    });
+
+    private void OpenWelcome() => _welcome = _focusDialog = true;
+
+    private void CloseWelcome() => _welcome = false;
+
+    private void OnKey(KeyboardEventArgs args)
+    {
+        if (args.Key == "Escape")
+        {
+            CloseWelcome();
+        }
+    }
+
+    // The guided setup creates staff and stock, which needs an administrator. Outreach managers use the short form.
+    private string SetupHref(CareProgramType type)
+    {
+        var name = type == CareProgramType.VisionFirstPlus ? "vfplus" : "him";
+        return _admin ? $"/admin/care-programs/setup/new/{name}" : $"/admin/care-programs/create?type={name}";
+    }
+
+    private string OpenHref(CareProgramDto program)
+        => _admin && program.ProgramType != CareProgramType.Secondary && program.Status != CareProgramStatus.Ended
+            ? $"/admin/care-programs/setup/{program.Id}"
+            : $"/admin/care-programs/edit/{program.Id}";
+
+    private RenderFragment Section(string title, string look, IEnumerable<CareProgramDto> programs) =>
+        @<text>
+            @if (programs.Any())
+            {
+                <section class="cp-section">
+                    <h2>@title</h2>
+                    <div class="cp-grid">@foreach (var program in programs.OrderByDescending(p => p.StartDate)) { @Card(program, look) }</div>
+                </section>
+            }
+        </text>;
+
+    private RenderFragment Folded(string title, IEnumerable<CareProgramDto> programs) =>
+        @<text>
+            @if (programs.Any())
+            {
+                <details class="cp-section cp-folded" open="@(programs.Any(p => p.Id == ProgramId))">
+                    <summary>@title <span>@programs.Count()</span></summary>
+                    <div class="cp-grid">@foreach (var program in programs.OrderByDescending(p => p.StartDate)) { @Card(program, program.Status == CareProgramStatus.Active ? "is-running" : "is-ended") }</div>
+                </details>
+            }
+        </text>;
+
+    private RenderFragment Card(CareProgramDto program, string look) =>
+        @<article class="cp-card @look @(program.Id == ProgramId ? "is-target" : null)" @key="program.Id">
+            <div class="cp-card-top">
+                <span class="cp-type"><i class="bi @(program.ProgramType == CareProgramType.Secondary ? "bi-droplet" : ProgrammeNames.Icon(program.ProgramType))" aria-hidden="true"></i> @ProgrammeNames.Short(program.ProgramType)</span>
+                <code title="Outreach code">@program.OutreachCode</code>
+            </div>
+            <h3>@program.Name</h3>
+            <p class="cp-where">
+                @(string.IsNullOrWhiteSpace(program.TargetCommunity) ? "Location not set" : program.TargetCommunity)
+                <span>@Dates(program)</span>
+            </p>
+            @if (program.Status == CareProgramStatus.Draft && program.SetupStep is > 0 and < Finished)
+            {
+                <div class="cp-progress" role="img" aria-label="@($"{Math.Min(program.SetupStep, 6)} of 6 steps done")"><span style="width:@(Math.Min(program.SetupStep, 6) * 100 / 6)%"></span></div>
+            }
+            else
+            {
+                <p class="cp-count"><strong>@program.RegisteredCount.ToString("N0")</strong> registered <strong>@program.Staff.Count</strong> staff</p>
+            }
+            <div class="cp-actions">
+                @if (_askId == program.Id)
+                {
+                    <span class="cp-ask">@(program.Status == CareProgramStatus.Active ? "End this outreach? Staff can no longer record on it." : "Delete this draft?")</span>
+                    <button type="button" class="btn btn-sm btn-danger" disabled="@(_busyId is not null)" @onclick="() => StopAsync(program)">@(program.Status == CareProgramStatus.Active ? "Yes, end it" : "Yes, delete it")</button>
+                    <button type="button" class="btn btn-sm btn-link" @onclick="() => _askId = null">No</button>
+                }
+                else
+                {
+                    var ready = program.Status == CareProgramStatus.Draft && program.SetupStep is 0 or Finished;
+                    if (ready)
+                    {
+                        <button type="button" class="btn btn-sm btn-primary" disabled="@(_busyId is not null)" @onclick="() => StartAsync(program)"><i class="bi bi-play-fill" aria-hidden="true"></i> Start</button>
+                    }
+                    <a class="btn btn-sm @(ready || program.Status != CareProgramStatus.Draft ? "btn-outline-primary" : "btn-primary")" href="@OpenHref(program)">
+                        @(program.Status == CareProgramStatus.Draft && !ready ? "Continue setup" : program.Status == CareProgramStatus.Active ? "Manage" : "Open")
+                    </a>
+                    if (program.LinkedClinicalModule is null && program.PatientIdMode == PatientIdMode.PreGenerated)
+                    {
+                        <a class="btn btn-sm btn-link" href="@($"/admin/care-programs/{program.Id}/print-tags")">Print cards</a>
+                    }
+                    if (program.Status != CareProgramStatus.Ended)
+                    {
+                        <button type="button" class="btn btn-sm btn-link cp-stop" @onclick="() => _askId = program.Id">@(program.Status == CareProgramStatus.Active ? "End" : "Delete")</button>
+                    }
+                }
+            </div>
+        </article>;
+
+    private static string Dates(CareProgramDto program)
+        => program.StartDate.Date == program.EndDate.Date
+            ? program.StartDate.ToString("d MMM yyyy")
+            : $"{program.StartDate:d MMM} – {program.EndDate:d MMM yyyy}";
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            _programs = await Api.GetCareProgramsAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private Task StartAsync(CareProgramDto program) => RunAsync(program, async () =>
+    {
+        await Api.ActivateCareProgramAsync(program.Id);
+        Notifications.ShowSuccess($"{program.Name} is running. Its staff can sign in now.");
+    });
+
+    private Task StopAsync(CareProgramDto program) => RunAsync(program, async () =>
+    {
+        if (program.Status == CareProgramStatus.Active)
+        {
+            await Api.EndCareProgramAsync(program.Id);
+            Notifications.ShowSuccess($"{program.Name} has ended.");
+        }
+        else
+        {
+            await Api.DeleteCareProgramAsync(program.Id);
+            Notifications.ShowSuccess($"{program.Name} was deleted.");
+        }
+    });
+
+    private async Task RunAsync(CareProgramDto program, Func<Task> action)
+    {
+        _busyId = program.Id;
+        _error = null;
+        try
+        {
+            await action();
+            await Outreach.LoadAsync(Api);
+            await LoadAsync();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busyId = _askId = null;
+        }
+    }
+}

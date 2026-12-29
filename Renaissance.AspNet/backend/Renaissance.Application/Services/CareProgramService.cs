@@ -95,7 +95,8 @@ public partial class CareProgramService : ICareProgramService
             SerialPadding = request.SerialPadding is >= 1 and <= 8 ? request.SerialPadding : 4,
             SerialStartNumber = request.SerialStartNumber > 0 ? request.SerialStartNumber : 1,
             BatchSize = request.PatientIdMode == PatientIdMode.PreGenerated ? request.BatchSize : null,
-            NextSerialNumber = request.SerialStartNumber > 0 ? request.SerialStartNumber : 1
+            NextSerialNumber = request.SerialStartNumber > 0 ? request.SerialStartNumber : 1,
+            SetupStep = request.Guided && RunsManyProgrammes && request.ProgramType != CareProgramType.Secondary ? 1 : 0
         };
 
         AuditHelper.SetCreated(program, actor);
@@ -745,6 +746,8 @@ public partial class CareProgramService : ICareProgramService
             Id = program.Id,
             Name = program.Name,
             ProgramType = program.ProgramType,
+            SetupStep = program.SetupStep,
+            FlowModules = ProgrammeFlow.For(program),
             LinkedClinicalModule = program.LinkedClinicalModule,
             StartDate = program.StartDate,
             EndDate = program.EndDate,

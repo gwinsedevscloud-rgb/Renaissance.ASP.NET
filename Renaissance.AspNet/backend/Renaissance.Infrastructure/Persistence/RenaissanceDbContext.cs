@@ -76,6 +76,7 @@ public partial class RenaissanceDbContext : DbContext, IApplicationDbContext
             e.Property(x => x.Category).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.Name).HasMaxLength(200).IsRequired();
             e.Property(x => x.Unit).HasMaxLength(40);
+            e.Property(x => x.KitName).HasMaxLength(200);
             e.HasIndex(x => new { x.CareProgramId, x.Name }).IsUnique().HasFilter("[Archived] = 0");
             e.HasOne(x => x.CareProgram).WithMany().HasForeignKey(x => x.CareProgramId).OnDelete(DeleteBehavior.Cascade);
         });
@@ -88,6 +89,14 @@ public partial class RenaissanceDbContext : DbContext, IApplicationDbContext
             e.Property(x => x.CreatedBy).HasMaxLength(256);
             e.HasIndex(x => x.SourceRecordId);
             e.HasOne(x => x.StockItem).WithMany().HasForeignKey(x => x.StockItemId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<OutreachStockDay>(e =>
+        {
+            e.ToTable("outreach_stock_day");
+            e.HasKey(x => new { x.StockItemId, x.Date });
+            e.Property(x => x.Date).HasColumnType("date");
+            e.HasOne(x => x.StockItem).WithMany(x => x.Days).HasForeignKey(x => x.StockItemId).OnDelete(DeleteBehavior.Cascade);
         });
 
         var listConverter = new StringListConverter();
@@ -155,6 +164,7 @@ public partial class RenaissanceDbContext : DbContext, IApplicationDbContext
 
         modelBuilder.Entity<CareProgram>(e =>
         {
+            ConfigureList(e.Property(x => x.ServicePoints));
             e.ToTable("care_program");
             e.HasKey(x => x.Id);
             e.Property(x => x.Name).HasMaxLength(200).IsRequired();

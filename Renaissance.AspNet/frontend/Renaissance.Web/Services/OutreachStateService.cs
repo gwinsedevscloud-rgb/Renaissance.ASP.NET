@@ -27,6 +27,9 @@ public sealed class OutreachStateService
 
     public bool IsLoaded { get; private set; }
 
+    /// <summary>The outreach named in the username at sign-in, opened on first.</summary>
+    public Guid? NamedAtSignIn { get; set; }
+
     public OutreachStatusDto Status => _status;
 
     public bool IsOutreachMode => _status.IsOutreachMode;
@@ -102,11 +105,12 @@ public sealed class OutreachStateService
         _chosenId = await ReadChoiceAsync(_session, ChoiceKey, userId);
         if (_chosenId is null && status.Programmes.Count > 0)
         {
-            var last = await ReadChoiceAsync(_local, LastKey(userId), userId);
+            var last = IsRunning(NamedAtSignIn) ? NamedAtSignIn : await ReadChoiceAsync(_local, LastKey(userId), userId);
             picked = !IsRunning(last) && status.Programmes.Count > 1;
             await ChooseAsync(IsRunning(last) ? last!.Value : status.Programmes[0].Program.Id, userId, remember: false);
         }
 
+        NamedAtSignIn = null;
         Apply(status);
         return picked && Chosen is { } chosen
             ? $"You are working on {ProgrammeNames.Short(chosen.Program.ProgramType)}: {chosen.Program.Name}. To change it, open Programme in the menu."

@@ -29,7 +29,7 @@ Repeat this for any new Wi-Fi or travel router you use at an outreach.
    .\start-lan.ps1 -ConfigureFirewall
    ```
 
-This opens ports 5121 (Field), 5280 (API) and 5281 (Web) for private networks, then starts MedReach.
+This opens ports 5121 (Field), 5280 (API), 5281 (Web) and 5353 (so tablets can find the laptop) for private networks, then starts MedReach. If you did this before the tablets could find the laptop by themselves, run it once more.
 
 ### Step 3. Stop the laptop from sleeping
 
@@ -37,14 +37,14 @@ This opens ports 5121 (Field), 5280 (API) and 5281 (Web) for private networks, t
 
 ## Before each outreach trip (needs internet)
 
-Copy your organization's latest users, programs and settings from the cloud to the laptop:
+Set up the outreach online first (**Care programs → Set up an outreach**) and start it. Then copy your organization's latest users, programs, medicines, stock and settings from the cloud to the laptop:
 
 ```powershell
 cd C:\Users\ADMIN\Downloads\renaissance-plugin\Renaissance.AspNet
-.\prepare-lan.ps1
+.\prepare-lan.ps1 -OrganizationCode medreach
 ```
 
-- It copies ECEWS by default. For another organization: `.\prepare-lan.ps1 -OrganizationCode <code>`.
+- Without `-OrganizationCode` it copies ECEWS.
 - It only reads from the cloud. It is safe to run again; numbers and cards already used on the laptop are kept.
 - Users sign in on the laptop with the same organization code, usernames and passwords as online.
 - While the laptop is out, do not register patients for the same programs in the cloud, or patient numbers can clash.
@@ -66,17 +66,24 @@ cd C:\Users\ADMIN\Downloads\renaissance-plugin\Renaissance.AspNet
 5. The script prints the addresses to use, for example:
 
    ```
-   Field:  http://192.168.5.10:5121
-   Web:    http://192.168.5.10:5281
+   Field:  http://medreach.local:5121   (or http://192.168.5.10:5121)
+   Web:    http://medreach.local:5281   (or http://192.168.5.10:5281)
    ```
 
-   The number can change on a different Wi-Fi. Always use the one the script prints.
+   The name stays the same on every Wi-Fi. The number can change.
 
 ### Connect the tablets
 
 1. Join the tablet to the same Wi-Fi as the laptop.
-2. Open Chrome and go to the **Field** address printed by the script.
-3. Sign in with organization code `ecews` and your usual username and password.
+2. Open Chrome and go to `http://medreach.local:5121`, or open MedReach Field if it was opened on this tablet before.
+3. Sign in with your organization code, your username with the outreach code after it (for example `amina@HIM2`), and your password.
+
+The tablet finds the laptop by itself; nobody types an address. How it works: the laptop announces the names `medreach.local`
+and `medreach-<outreach code>.local` on the Wi-Fi. At sign-in the tablet tries the online server first. If that does not
+answer, it looks for the laptop that is running the outreach in the username.
+
+If the tablet was last used on the online app, Chrome asks once to let MedReach reach devices on the local network. Choose **Allow**.
+This needs an up-to-date Chrome.
 
 ### Stop the server
 
@@ -101,6 +108,8 @@ Notes:
 | --- | --- |
 | Tablet cannot open the page | Same Wi-Fi? Wi-Fi set to Private (Step 1)? Firewall step done (Step 2)? Using the address the script printed today? |
 | "SQL Server Express is not running" | Run `Start-Service 'MSSQL$SQLEXPRESS'` in an Administrator PowerShell. |
+| Tablet says "No server was found" | Same Wi-Fi? Laptop on and `start-lan.ps1` running? Firewall step done again (Step 2)? Some guest Wi-Fi networks stop devices seeing each other; use a travel router or hotspot. As a last resort, tap **Type an address instead** on the sign-in page. |
+| "There is no outreach with the code" | The outreach was not started online, or `prepare-lan.ps1` was not run after it was set up. |
 | Login fails with `ecews` | Run `.\prepare-lan.ps1` while online. A password changed online only reaches the laptop after that. |
 | Address keeps changing | Use a travel router and reserve a fixed IP for the laptop in its settings. |
 

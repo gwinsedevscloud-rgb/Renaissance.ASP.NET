@@ -237,6 +237,13 @@ namespace Renaissance.Infrastructure.Persistence.Migrations
                     b.Property<int>("SerialStartNumber")
                         .HasColumnType("int");
 
+                    b.Property<string>("ServicePoints")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("SetupStep")
+                        .HasColumnType("int");
+
                     b.Property<DateTime>("StartDate")
                         .HasColumnType("datetime2");
 
@@ -894,6 +901,22 @@ namespace Renaissance.Infrastructure.Persistence.Migrations
                     b.ToTable("ren_optometrist", (string)null);
                 });
 
+            modelBuilder.Entity("Renaissance.Domain.Entities.OutreachStockDay", b =>
+                {
+                    b.Property<Guid>("StockItemId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("int");
+
+                    b.HasKey("StockItemId", "Date");
+
+                    b.ToTable("outreach_stock_day", (string)null);
+                });
+
             modelBuilder.Entity("Renaissance.Domain.Entities.OutreachStockItem", b =>
                 {
                     b.Property<Guid>("Id")
@@ -919,6 +942,10 @@ namespace Renaissance.Infrastructure.Persistence.Migrations
 
                     b.Property<bool>("GivePerRegistration")
                         .HasColumnType("bit");
+
+                    b.Property<string>("KitName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.Property<int>("LowStockLevel")
                         .HasColumnType("int");
@@ -1101,6 +1128,9 @@ namespace Renaissance.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTime?>("CreatedDate")
                         .HasColumnType("datetime2");
+
+                    b.Property<int?>("DaysSupplied")
+                        .HasColumnType("int");
 
                     b.Property<string>("DispensationNote")
                         .HasColumnType("nvarchar(max)");
@@ -1775,6 +1805,17 @@ namespace Renaissance.Infrastructure.Persistence.Migrations
                     b.Navigation("Patient");
                 });
 
+            modelBuilder.Entity("Renaissance.Domain.Entities.OutreachStockDay", b =>
+                {
+                    b.HasOne("Renaissance.Domain.Entities.OutreachStockItem", "StockItem")
+                        .WithMany("Days")
+                        .HasForeignKey("StockItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("StockItem");
+                });
+
             modelBuilder.Entity("Renaissance.Domain.Entities.OutreachStockItem", b =>
                 {
                     b.HasOne("Renaissance.Domain.Entities.CareProgram", "CareProgram")
@@ -1946,6 +1987,11 @@ namespace Renaissance.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("Renaissance.Domain.Entities.CareProgram", b =>
                 {
                     b.Navigation("PatientIds");
+                });
+
+            modelBuilder.Entity("Renaissance.Domain.Entities.OutreachStockItem", b =>
+                {
+                    b.Navigation("Days");
                 });
 
             modelBuilder.Entity("Renaissance.Domain.Entities.Tenant", b =>

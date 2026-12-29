@@ -126,6 +126,7 @@
         },
         {
             match: /^admin\/care-programs$/, steps: [
+                step('.cp-new', 'Set up an outreach', 'Choose Health-in-Motion or Vision First Plus. You are then guided through the service points, staff, medicines and lab tests, one page at a time.'),
                 step('a[href="/admin/care-programs/create"]', 'New program', 'Set the name, outreach code, dates and patient ID numbering.'),
                 step('.ren-main .nav', 'Filter', 'Show primary or secondary programs.'),
                 step('a[href="/admin/field-devices"]', 'Tablets', 'Go to the list of tablets that have joined.')

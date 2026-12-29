@@ -32,6 +32,12 @@ public class OutreachStockController : ControllerBase
     public Task<ActionResult<List<StockItemDto>>> List(Guid programId, CancellationToken cancellationToken)
         => Run(() => _stock.GetProgramStockAsync(programId, cancellationToken));
 
+    /// <summary>Planned and given-out numbers for each day of the outreach.</summary>
+    [HttpGet("programs/{programId:guid}/daily")]
+    [RequireModule(AppModule.Administration)]
+    public Task<ActionResult<DailyStockDto>> Daily(Guid programId, CancellationToken cancellationToken)
+        => Run(() => _stock.GetDailyAsync(programId, cancellationToken));
+
     [HttpPost("programs/{programId:guid}")]
     [RequireModule(AppModule.Administration)]
     public Task<ActionResult<StockItemDto>> Add(Guid programId, [FromBody] SaveStockItemRequest request,

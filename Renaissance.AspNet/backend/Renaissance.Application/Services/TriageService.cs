@@ -67,8 +67,12 @@ public class TriageService : ITriageService
     private async Task EnsureConsultationReferralAsync(Triage triage, CancellationToken cancellationToken)
     {
         var actor = triage.CreatedBy ?? "system";
-        var targetModule = await _outreach.GetNextModuleAfterAsync(AppModule.Triage, cancellationToken)
+        var targetModule = await _outreach.GetNextModuleAfterAsync(AppModule.Triage, triage.PatientId, cancellationToken)
             ?? AppModule.Consultations;
+        if (!ProgrammeFlow.Has(await ProgrammeFlow.ForPatientAsync(_db, triage.PatientId, cancellationToken), targetModule))
+        {
+            return;
+        }
 
         var hasActive = await _db.Referrals.AnyAsync(
             r => !r.Archived
