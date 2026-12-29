@@ -193,6 +193,9 @@ public class RegisterOutreachPatientRequest
     /// </summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool FromTablet { get; set; }
+    /// <summary>The tablet already holds this patient's triage, so triage is not alerted. Set by the server only.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool AlreadyTriaged { get; set; }
 }
 
 /// <summary>A registered patient who looks like the one being registered.</summary>

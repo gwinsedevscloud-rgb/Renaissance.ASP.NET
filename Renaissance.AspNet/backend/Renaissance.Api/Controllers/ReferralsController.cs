@@ -219,7 +219,7 @@ public class ReferralsController : ControllerBase
     {
         var modules = await GetAccessibleModulesAsync(cancellationToken);
         return modules
-            .Where(HospitalModuleCatalog.ReferralTargetModules.Contains)
+            .Where(m => m == AppModule.Triage || HospitalModuleCatalog.ReferralTargetModules.Contains(m))
             .ToList();
     }
 }

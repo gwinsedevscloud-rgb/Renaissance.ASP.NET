@@ -1,4 +1,5 @@
 using Renaissance.Application.DTOs;
+using Renaissance.Domain.Entities;
 using Renaissance.Domain.Enums;
 
 namespace Renaissance.Application.Services;
@@ -7,6 +8,8 @@ public interface IReferralService
 {
     Task<List<ReferralQueueItemDto>> GetQueueAsync(AppModule targetModule, CancellationToken cancellationToken = default);
     Task<CreateReferralsResultDto> CreateAsync(CreateReferralsRequest request, string createdBy, CancellationToken cancellationToken = default);
+    /// <summary>Puts a newly registered patient in the triage queue and alerts triage. MedReach only; does nothing elsewhere.</summary>
+    Task QueueForTriageAsync(Patient patient, string actor, CancellationToken cancellationToken = default);
     Task<ReferralQueueItemDto?> ClaimAsync(Guid id, string attendedBy, CancellationToken cancellationToken = default);
     Task<ReferralQueueItemDto?> CompleteAsync(Guid id, string completedBy, CancellationToken cancellationToken = default);
     Task<ReferralQueueItemDto?> ReturnToQueueAsync(Guid id, string actor, CancellationToken cancellationToken = default);

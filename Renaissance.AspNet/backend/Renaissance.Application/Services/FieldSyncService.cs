@@ -140,7 +140,8 @@ public class FieldSyncService : IFieldSyncService
         foreach (var pending in request.Patients)
         {
             var item = await RefusalAsync(pending.ClientRecordId, pending.CapturedBy, userId, cancellationToken, AppModule.Clients)
-                ?? await UpsertPatientAsync(pending, deviceId, deviceLabel, actor, cancellationToken);
+                ?? await UpsertPatientAsync(pending, deviceId, deviceLabel, actor,
+                    request.Triages.Any(t => t.ClientPatientRecordId == pending.ClientRecordId), cancellationToken);
             result.Patients.Add(item);
             if (item.Success && item.ServerId.HasValue)
             {
@@ -386,7 +387,7 @@ public class FieldSyncService : IFieldSyncService
         };
 
     private async Task<FieldSyncItemResultDto> UpsertPatientAsync(FieldPendingPatientDto pending, string deviceId, string? deviceLabel, string actor,
-        CancellationToken cancellationToken)
+        bool alreadyTriaged, CancellationToken cancellationToken)
     {
         if (pending.ClientRecordId == Guid.Empty)
         {
@@ -426,7 +427,8 @@ public class FieldSyncService : IFieldSyncService
                 Address = pending.Address,
                 PhoneNumber = pending.PhoneNumber,
                 NotSameAs = await ServerIdsAsync(pending.NotSameAs, ct),
-                FromTablet = true
+                FromTablet = true,
+                AlreadyTriaged = alreadyTriaged
             }, createdBy, ct);
 
             StampCapture(patient, createdBy, pending.CapturedAtUtc);

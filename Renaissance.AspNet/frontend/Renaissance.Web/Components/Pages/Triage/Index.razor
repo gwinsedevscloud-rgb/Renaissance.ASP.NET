@@ -1,6 +1,7 @@
 @page "/triage"
 @rendermode InteractiveServer
 @inject RenaissanceApiClient Api
+@inject OutreachStateService Outreach
 @using Renaissance.Web.Helpers
 
 <PageTitle>Triage - MedReach</PageTitle>
@@ -26,6 +27,11 @@
             </div>
         }
     </header>
+
+    @if (Outreach.ChoosesProgramme)
+    {
+        <ReferralQueuePanel Module="AppModule.Triage" />
+    }
 
     <section class="triage-station-start">
         <div class="triage-start-panel">

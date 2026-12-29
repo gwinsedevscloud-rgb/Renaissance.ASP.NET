@@ -135,7 +135,7 @@ public sealed class ReferralRealtimeService : IAsyncDisposable
 
         // Stock warnings also go to administrators and the dispensing stations.
         var modules = _auth.User?.Modules
-            .Where(m => m is AppModule.Administration or AppModule.Consultations or AppModule.Pharmacy
+            .Where(m => m is AppModule.Administration or AppModule.Triage or AppModule.Consultations or AppModule.Pharmacy
                     or AppModule.Laboratory or AppModule.Dental or AppModule.Optometrists
                 || ModuleNav.ReferralTargets.Any(t => t.Module == m))
             .Distinct()

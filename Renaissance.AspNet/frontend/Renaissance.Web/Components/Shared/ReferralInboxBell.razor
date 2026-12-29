@@ -2,6 +2,7 @@
 @inject RenaissanceApiClient Api
 @inject NavigationManager Nav
 @inject AuthStateService Auth
+@inject OutreachStateService Outreach
 @implements IDisposable
 
 <div class="referral-inbox-wrap dropdown">
@@ -40,7 +41,7 @@
                                 @ReferralDisplayHelper.PriorityLabel(item.Priority)
                             </span>
                         </div>
-                        <small class="text-muted d-block">@ModuleNav.DisplayName(item.SourceModule) → @ModuleNav.DisplayName(item.TargetModule)</small>
+                        <small class="text-muted d-block">@Outreach.ModuleLabel(item.SourceModule) → @Outreach.ModuleLabel(item.TargetModule)</small>
                         <small class="@(item.Status == ReferralStatus.Pending ? "text-teal" : "text-muted")">
                             @ReferralDisplayHelper.StatusLabel(item.Status) · @ReferralDisplayHelper.WaitLabel(item.WaitMinutes)
                         </small>

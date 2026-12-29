@@ -58,6 +58,8 @@ public class TriageService : ITriageService
         _db.Triages.Add(triage);
         await _db.SaveChangesAsync(cancellationToken);
 
+        await _referrals.CompleteActiveForPatientModuleAsync(
+            triage.PatientId, AppModule.Triage, triage.CreatedBy ?? "system", cancellationToken);
         await EnsureConsultationReferralAsync(triage, cancellationToken);
         return triage;
     }

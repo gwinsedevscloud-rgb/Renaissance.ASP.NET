@@ -12,9 +12,15 @@ public class PatientService : IPatientService
     private readonly IApplicationDbContext _db;
     private readonly IClientNumberGenerator _clientNumberGenerator;
     private readonly ITenantContext _tenant;
+    private readonly IReferralService _referrals;
 
-    public PatientService(IApplicationDbContext db, IClientNumberGenerator clientNumberGenerator, ITenantContext tenant)
+    public PatientService(
+        IApplicationDbContext db,
+        IClientNumberGenerator clientNumberGenerator,
+        ITenantContext tenant,
+        IReferralService referrals)
     {
+        _referrals = referrals;
         _db = db;
         _clientNumberGenerator = clientNumberGenerator;
         _tenant = tenant;
@@ -131,7 +137,7 @@ public class PatientService : IPatientService
             PatientRegistrationCheck.RequireDetails(patient.FullName, patient.Sex, patient.Age, patient.AgeUnit);
         }
 
-        return await _clientNumberGenerator.WithNumberLockAsync(async ct =>
+        var created = await _clientNumberGenerator.WithNumberLockAsync(async ct =>
         {
             if (checks)
             {
@@ -144,6 +150,8 @@ public class PatientService : IPatientService
             await _db.SaveChangesAsync(ct);
             return patient;
         }, cancellationToken);
+        await _referrals.QueueForTriageAsync(created, created.CreatedBy ?? "system", cancellationToken);
+        return created;
     }
 
     public async Task<Patient?> UpdateAsync(Guid id, Patient incoming, CancellationToken cancellationToken = default)
@@ -192,6 +200,13 @@ public class PatientService : IPatientService
         }
 
         AuditHelper.SoftDelete(patient);
+
+        // Triage must not keep waiting for a patient who was removed.
+        var waiting = await _db.Referrals
+            .Where(r => r.PatientId == id && !r.Archived && r.TargetModule == AppModule.Triage
+                && (r.Status == ReferralStatus.Pending || r.Status == ReferralStatus.InProgress))
+            .ToListAsync(cancellationToken);
+        waiting.ForEach(r => AuditHelper.SoftDelete(r));
         await _db.SaveChangesAsync(cancellationToken);
         return true;
     }

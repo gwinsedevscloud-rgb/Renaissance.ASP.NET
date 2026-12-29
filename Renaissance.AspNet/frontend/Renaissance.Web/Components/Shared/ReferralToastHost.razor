@@ -10,9 +10,9 @@
         <div class="referral-toast @toast.VisibleClass @ReferralDisplayHelper.PriorityClass(toast.Notification.Priority)" role="alert">
             <div class="referral-toast-icon"><i class="bi bi-bell-fill"></i></div>
             <div class="referral-toast-body">
-                <strong>@ReferralDisplayHelper.PriorityLabel(toast.Notification.Priority) referral</strong>
+                <strong>@Title(toast.Notification)</strong>
                 <p>@toast.Notification.PatientFullName <span class="client-number">@toast.Notification.ClientNumber</span></p>
-                <small>From @ModuleNav.DisplayName(toast.Notification.SourceModule) → @ModuleNav.DisplayName(toast.Notification.TargetModule)</small>
+                <small>From @Outreach.ModuleLabel(toast.Notification.SourceModule) → @Outreach.ModuleLabel(toast.Notification.TargetModule)</small>
             </div>
             <div class="referral-toast-actions">
                 @if (Auth.HasModule(toast.Notification.TargetModule))
@@ -41,7 +41,7 @@
 
         InvokeAsync(async () =>
         {
-            var title = $"{ReferralDisplayHelper.PriorityLabel(notification.Priority)} referral";
+            var title = Title(notification);
             var body = $"{notification.PatientFullName} ({notification.ClientNumber})";
             await Realtime.PlayNotificationAsync(title, body);
 
@@ -74,6 +74,10 @@
             await InvokeAsync(() => { _toasts.RemoveAll(t => t.Id == id); StateHasChanged(); return Task.CompletedTask; });
         });
     }
+
+    private static string Title(ReferralNotification notification) => notification.SourceModule == AppModule.Clients
+        ? "New patient registered"
+        : $"{ReferralDisplayHelper.PriorityLabel(notification.Priority)} referral";
 
     private static string ModuleHref(AppModule module)
         => ModuleNav.Clinical.FirstOrDefault(m => m.Module == module)?.Href ?? "/";

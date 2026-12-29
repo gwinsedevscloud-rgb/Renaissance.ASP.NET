@@ -17,9 +17,16 @@ public partial class CareProgramService : ICareProgramService
     private readonly IOutreachModeService _outreach;
     private readonly ITenantContext _tenant;
     private readonly IClientNumberGenerator _numbers;
+    private readonly IReferralService _referrals;
 
-    public CareProgramService(IApplicationDbContext db, IOutreachModeService outreach, ITenantContext tenant, IClientNumberGenerator numbers)
+    public CareProgramService(
+        IApplicationDbContext db,
+        IOutreachModeService outreach,
+        ITenantContext tenant,
+        IClientNumberGenerator numbers,
+        IReferralService referrals)
     {
+        _referrals = referrals;
         _db = db;
         _outreach = outreach;
         _tenant = tenant;
@@ -446,9 +453,17 @@ public partial class CareProgramService : ICareProgramService
         };
     }
 
-    public Task<Patient> RegisterPatientAsync(RegisterOutreachPatientRequest request, string actor, CancellationToken cancellationToken = default)
+    public async Task<Patient> RegisterPatientAsync(RegisterOutreachPatientRequest request, string actor, CancellationToken cancellationToken = default)
+    {
         // One registration at a time per organization, so simultaneous users never receive the same number or card.
-        => _numbers.WithNumberLockAsync(ct => RegisterLockedAsync(request, actor, ct), cancellationToken);
+        var patient = await _numbers.WithNumberLockAsync(ct => RegisterLockedAsync(request, actor, ct), cancellationToken);
+        if (!request.AlreadyTriaged)
+        {
+            await _referrals.QueueForTriageAsync(patient, actor, cancellationToken);
+        }
+
+        return patient;
+    }
 
     private async Task<Patient> RegisterLockedAsync(RegisterOutreachPatientRequest request, string actor, CancellationToken cancellationToken)
     {

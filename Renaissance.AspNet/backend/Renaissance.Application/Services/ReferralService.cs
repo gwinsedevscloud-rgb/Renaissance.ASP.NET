@@ -210,6 +210,44 @@ public class ReferralService : IReferralService
         return result;
     }
 
+    public async Task QueueForTriageAsync(Patient patient, string actor, CancellationToken cancellationToken = default)
+    {
+        // Registration is not a referral between clinics, so it does not follow the referral settings.
+        if (patient.TenantId != Tenant.DefaultTenantId
+            || !await _modules.IsModuleEnabledAsync(AppModule.Triage, cancellationToken))
+        {
+            return;
+        }
+
+        var referral = new Referral
+        {
+            Id = Guid.NewGuid(),
+            PatientId = patient.Id,
+            SourceModule = AppModule.Clients,
+            TargetModule = AppModule.Triage,
+            Status = ReferralStatus.Pending,
+            Priority = ReferralPriority.Routine
+        };
+        // Tablet records carry "|field:device" after the name.
+        AuditHelper.SetCreated(referral, actor.Split('|')[0]);
+        _db.Referrals.Add(referral);
+        await _db.SaveChangesAsync(cancellationToken);
+
+        await _notifier.NotifyReferralCreatedAsync(new ReferralNotificationDto
+        {
+            ReferralId = referral.Id,
+            PatientId = patient.Id,
+            CareProgramId = patient.CareProgramId,
+            PatientFullName = patient.FullName,
+            ClientNumber = patient.ClientNumber,
+            SourceModule = referral.SourceModule,
+            TargetModule = referral.TargetModule,
+            Priority = referral.Priority,
+            CreatedDate = referral.CreatedDate
+        }, cancellationToken);
+        await NotifyQueueChangedAsync(AppModule.Triage, cancellationToken);
+    }
+
     public async Task<ReferralQueueItemDto?> ClaimAsync(Guid id, string attendedBy, CancellationToken cancellationToken = default)
     {
         var referral = await LoadReferralAsync(id, cancellationToken);
