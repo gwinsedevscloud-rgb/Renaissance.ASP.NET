@@ -24,42 +24,51 @@ else
     <EditForm Model="_form" OnValidSubmit="SaveAsync" class="form-card form-card-create">
         <PatientPicker Patients="_patients" @bind-SelectedKey="_patientKey" PatientChanged="OnPatient" />
 
-        <div class="form-section">
-            <div class="form-section-header">
-                <span class="section-icon feature-icon-teal"><i class="bi bi-journal-medical"></i></span>
-                <h3>Clinical findings</h3>
-            </div>
-            <div class="mb-3">
-                <label class="form-label">Diagnoses</label>
-                <div class="module-chip-row">
-                    @foreach (var d in Cache.Catalog.ConsultationDiagnoses)
-                    {
-                        <label class="badge rounded-pill @(_selectedDx.Contains(d) ? "text-bg-primary" : "text-bg-light border")" style="cursor:pointer">
-                            <input type="checkbox" class="form-check-input me-1" checked="@_selectedDx.Contains(d)" @onchange="e => Toggle(_selectedDx, d, e.Value)" /> @d
-                        </label>
-                    }
-                </div>
-            </div>
-            <div class="mb-3">
-                <label class="form-label">Treatments</label>
-                <div class="module-chip-row">
-                    @foreach (var t in Treatments)
-                    {
-                        <label class="badge rounded-pill @(_selectedTx.Contains(t) ? "text-bg-primary" : "text-bg-light border")" style="cursor:pointer">
-                            <input type="checkbox" class="form-check-input me-1" checked="@_selectedTx.Contains(t)" @onchange="e => Toggle(_selectedTx, t, e.Value)" /> @t
-                        </label>
-                    }
-                </div>
-            </div>
-            <div class="form-check">
-                <InputCheckbox class="form-check-input" @bind-Value="_referred" id="ref" />
-                <label class="form-check-label" for="ref">Referred for further care</label>
-            </div>
-        </div>
-
         @if (Cache.UsesDrugList)
         {
-            <PrescriptionPicker Items="_prescribed" Drugs="Cache.Drugs" WithSupplies="Cache.IsHim" />
+            @* MedReach: the same numbered steps as on the web, in the order the clinician works. *@
+            <div class="consult-flow">
+                <div class="form-section">
+                    <div class="form-section-header">
+                        <span class="section-icon" aria-hidden="true"></span>
+                        <div><h3>Diagnoses</h3><p class="form-section-subtitle">What the patient has</p></div>
+                    </div>
+                    @Chips(Cache.Catalog.ConsultationDiagnoses, _selectedDx)
+                </div>
+                <div class="form-section">
+                    <div class="form-section-header">
+                        <span class="section-icon" aria-hidden="true"></span>
+                        <div><h3>Treatments</h3><p class="form-section-subtitle">Advice and care given</p></div>
+                    </div>
+                    @Chips(Treatments, _selectedTx)
+                </div>
+                <PrescriptionPicker Items="_prescribed" Drugs="Cache.Drugs" WithSupplies="Cache.IsHim" />
+                <div class="form-section">
+                    <div class="form-section-header">
+                        <span class="section-icon" aria-hidden="true"></span>
+                        <div><h3>Referral</h3><p class="form-section-subtitle">Only if the patient needs another service</p></div>
+                    </div>
+                    @ReferralBox
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="form-section">
+                <div class="form-section-header">
+                    <span class="section-icon feature-icon-teal"><i class="bi bi-journal-medical"></i></span>
+                    <h3>Clinical findings</h3>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Diagnoses</label>
+                    @Chips(Cache.Catalog.ConsultationDiagnoses, _selectedDx)
+                </div>
+                <div class="mb-3">
+                    <label class="form-label">Treatments</label>
+                    @Chips(Treatments, _selectedTx)
+                </div>
+                @ReferralBox
+            </div>
         }
 
         <FormActions SaveLabel="Save offline" SaveIcon="bi-clipboard2-pulse" Saving="_busy" CancelHref="" />
@@ -67,6 +76,20 @@ else
 }
 
 @code {
+    private RenderFragment Chips(IEnumerable<string> options, HashSet<string> selected) => @<div class="module-chip-row">
+        @foreach (var option in options)
+        {
+            <label class="badge rounded-pill @(selected.Contains(option) ? "text-bg-primary" : "text-bg-light border")" style="cursor:pointer">
+                <input type="checkbox" class="form-check-input me-1" checked="@selected.Contains(option)" @onchange="e => Toggle(selected, option, e.Value)" /> @option
+            </label>
+        }
+    </div>;
+
+    private RenderFragment ReferralBox => @<div class="form-check">
+        <InputCheckbox class="form-check-input" @bind-Value="_referred" id="ref" />
+        <label class="form-check-label" for="ref">Referred for further care</label>
+    </div>;
+
     private readonly FieldPendingConsultationDto _form = new();
     private readonly HashSet<string> _selectedDx = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _selectedTx = new(StringComparer.OrdinalIgnoreCase);

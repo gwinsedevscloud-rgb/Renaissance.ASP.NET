@@ -3426,3 +3426,21 @@ body:has(.field-login) #app {
 .rx-days { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; margin-top: 0.6rem; }
 .rx-days label { display: inline-flex; align-items: center; gap: 0.6rem; font-weight: 600; }
 .rx-days input { width: 5rem; }
+
+/* Consultation as numbered steps joined by a line: diagnoses, treatments, medicines, referral. */
+.consult-flow { counter-reset: consult-step; margin: 1.5rem 0 1.25rem; }
+.consult-flow .form-text + .rx-line { margin-top: 0.75rem; }
+.consult-flow > .form-section { position: relative; margin: 0; padding-bottom: 1.75rem; counter-increment: consult-step; }
+.consult-flow > .form-section:last-child { padding-bottom: 0; }
+.consult-flow > .form-section > .form-section-header { align-items: center; margin-bottom: 0.9rem; padding-bottom: 0; border-bottom: 0; }
+.consult-flow .form-section-header .section-icon { position: relative; z-index: 1; border-radius: 50%; background: var(--field-green); color: #fff; font-size: var(--fs-md); font-weight: 700; }
+.consult-flow .form-section-header .section-icon::before { content: counter(consult-step); }
+.consult-flow .form-section-header .section-icon .bi { display: none; }
+@media (min-width: 768px) {
+  .consult-flow > .form-section { padding-left: calc(var(--icon-box) + 0.75rem); }
+  .consult-flow > .form-section > .form-section-header { margin-left: calc(-1 * (var(--icon-box) + 0.75rem)); }
+  .consult-flow > .form-section:not(:last-child)::before { content: ""; position: absolute; top: 0.5rem; bottom: -0.5rem; left: calc(var(--icon-box) / 2 - 1px); width: 2px; background: #c5e5d3; }
+}
+@media (max-width: 767.98px) {
+  .consult-flow > .form-section:not(:last-child) { margin-bottom: 1.5rem; border-bottom: 1px solid var(--field-line); }
+}
