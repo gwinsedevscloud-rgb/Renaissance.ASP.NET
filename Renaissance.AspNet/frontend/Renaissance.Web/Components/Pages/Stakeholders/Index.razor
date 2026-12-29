@@ -321,9 +321,18 @@ else
             </div>
             <div class="kpi-card">
                 <div class="kpi-icon feature-icon-violet"><i class="bi bi-graph-up"></i></div>
-                <div class="kpi-value @GrowthClass(_data.Kpis.MonthOverMonthGrowthPercent)">@FormatGrowth(_data.Kpis.MonthOverMonthGrowthPercent)</div>
-                <div class="kpi-label">MoM encounter growth</div>
-                <div class="kpi-sub">vs previous month</div>
+                @if (Outreach.ChoosesProgramme && _data.ModuleMetrics.Sum(m => m.LastMonth) == 0)
+                {
+                    <div class="kpi-value">—</div>
+                    <div class="kpi-label">MoM encounter growth</div>
+                    <div class="kpi-sub">No encounters last month</div>
+                }
+                else
+                {
+                    <div class="kpi-value @GrowthClass(_data.Kpis.MonthOverMonthGrowthPercent)">@FormatGrowth(_data.Kpis.MonthOverMonthGrowthPercent)</div>
+                    <div class="kpi-label">MoM encounter growth</div>
+                    <div class="kpi-sub">vs previous month</div>
+                }
             </div>
             <div class="kpi-card">
                 <div class="kpi-icon feature-icon-teal"><i class="bi bi-capsule"></i></div>

@@ -23,6 +23,7 @@ public class AncillaryService : IAncillaryService
     public async Task<List<Ancillary>> GetAllAsync(CancellationToken cancellationToken = default)
     {
         return await _db.Ancillaries.AsNoTracking()
+            .Where(a => !a.Archived)
             .OrderByDescending(a => a.CreatedDate)
             .ToListAsync(cancellationToken);
     }
@@ -36,7 +37,7 @@ public class AncillaryService : IAncillaryService
     public async Task<List<Ancillary>> GetByPatientAsync(Guid patientId, CancellationToken cancellationToken = default)
     {
         return await _db.Ancillaries.AsNoTracking()
-            .Where(a => a.PatientId == patientId)
+            .Where(a => a.PatientId == patientId && !a.Archived)
             .OrderByDescending(a => a.CreatedDate)
             .ToListAsync(cancellationToken);
     }

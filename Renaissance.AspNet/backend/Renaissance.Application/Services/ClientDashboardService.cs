@@ -40,7 +40,7 @@ public class ClientDashboardService : IClientDashboardService
                 .OrderByDescending(c => c.CreatedDate)
                 .ToListAsync(cancellationToken),
             DentalConsultations = await _db.DentalConsultations.AsNoTracking()
-                .Where(d => d.PatientId == patientId)
+                .Where(d => d.PatientId == patientId && !d.Archived)
                 .OrderByDescending(d => d.CreatedDate)
                 .ToListAsync(cancellationToken),
             Laboratories = await _db.Laboratories.AsNoTracking()
@@ -52,7 +52,7 @@ public class ClientDashboardService : IClientDashboardService
                 .OrderByDescending(p => p.CreatedDate)
                 .ToListAsync(cancellationToken),
             Ancillaries = await _db.Ancillaries.AsNoTracking()
-                .Where(a => a.PatientId == patientId)
+                .Where(a => a.PatientId == patientId && !a.Archived)
                 .OrderByDescending(a => a.CreatedDate)
                 .ToListAsync(cancellationToken),
             Optometrists = await _db.Optometrists.AsNoTracking()

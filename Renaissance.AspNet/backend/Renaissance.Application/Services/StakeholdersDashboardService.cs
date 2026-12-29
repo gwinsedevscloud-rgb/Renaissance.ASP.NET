@@ -161,8 +161,8 @@ public class StakeholdersDashboardService : IStakeholdersDashboardService
         await AddAsync(_db.Consultations.Where(e => !e.Archived));
         await AddAsync(_db.PharmacyPrescriptions.Where(e => !e.Archived));
         await AddAsync(_db.Laboratories.Where(e => !e.Archived));
-        await AddAsync(_db.DentalConsultations);
-        await AddAsync(_db.Ancillaries);
+        await AddAsync(_db.DentalConsultations.Where(e => !e.Archived));
+        await AddAsync(_db.Ancillaries.Where(e => !e.Archived));
         await AddAsync(_db.Optometrists.Where(e => !e.Archived));
         await AddAsync(_db.Ophthalmologists.Where(e => !e.Archived));
         await AddAsync(_db.ServiceRecords.Where(e => !e.Archived));
@@ -293,7 +293,7 @@ public class StakeholdersDashboardService : IStakeholdersDashboardService
                 Summary = BuildSummary(
                     totalClients,
                     encountersThisMonth,
-                    momGrowth,
+                    _tenant.TenantId == Tenant.DefaultTenantId && encountersLastMonth == 0 ? null : momGrowth,
                     pendingPharmacy,
                     projectedMonthlyEncounters,
                     labSurveillance,
@@ -448,8 +448,8 @@ public class StakeholdersDashboardService : IStakeholdersDashboardService
             ("Consultations", "bi-clipboard2-pulse", () => CountModuleAsync(Consultations, monthStart, lastMonthStart, ct)),
             ("Pharmacy", "bi-capsule", () => CountModuleAsync(PharmacyPrescriptions, monthStart, lastMonthStart, ct)),
             ("Laboratory", "bi-droplet", () => CountModuleAsync(Laboratories, monthStart, lastMonthStart, ct)),
-            ("Dental", "bi-emoji-smile", () => CountModuleAsync(DentalConsultations, monthStart, lastMonthStart, ct, includeArchived: true)),
-            ("Ancillary", "bi-plus-circle", () => CountModuleAsync(Ancillaries, monthStart, lastMonthStart, ct, includeArchived: true)),
+            ("Dental", "bi-emoji-smile", () => CountModuleAsync(DentalConsultations, monthStart, lastMonthStart, ct)),
+            ("Ancillary", "bi-plus-circle", () => CountModuleAsync(Ancillaries, monthStart, lastMonthStart, ct)),
             ("Optometrist", "bi-eye", () => CountModuleAsync(Optometrists, monthStart, lastMonthStart, ct)),
             ("Ophthalmologist", "bi-eye-fill", () => CountModuleAsync(Ophthalmologists, monthStart, lastMonthStart, ct))
         };
@@ -490,14 +490,9 @@ public class StakeholdersDashboardService : IStakeholdersDashboardService
         IQueryable<T> query,
         DateTime monthStart,
         DateTime lastMonthStart,
-        CancellationToken ct,
-        bool includeArchived = false) where T : AuditEntity
+        CancellationToken ct) where T : AuditEntity
     {
-        if (!includeArchived)
-        {
-            query = query.Where(e => !e.Archived);
-        }
-
+        query = query.Where(e => !e.Archived);
         var total = await query.CountAsync(ct);
         var thisMonth = await query.CountAsync(e => e.CreatedDate >= monthStart, ct);
         var lastMonth = await query.CountAsync(
@@ -528,12 +523,16 @@ public class StakeholdersDashboardService : IStakeholdersDashboardService
         await AccumulateDailyAsync(Consultations.Where(c => !c.Archived), start, dates, ct);
         await AccumulateDailyAsync(PharmacyPrescriptions.Where(p => !p.Archived), start, dates, ct);
         await AccumulateDailyAsync(Laboratories.Where(l => !l.Archived), start, dates, ct);
-        await AccumulateDailyAsync(DentalConsultations, start, dates, ct);
-        await AccumulateDailyAsync(Ancillaries, start, dates, ct);
+        await AccumulateDailyAsync(DentalConsultations.Where(d => !d.Archived), start, dates, ct);
+        await AccumulateDailyAsync(Ancillaries.Where(a => !a.Archived), start, dates, ct);
         await AccumulateDailyAsync(Optometrists.Where(o => !o.Archived), start, dates, ct);
         await AccumulateDailyAsync(Ophthalmologists.Where(o => !o.Archived), start, dates, ct);
         await AccumulateDailyAsync(ServiceRecords.Where(r => !r.Archived), start, dates, ct);
-        await AccumulateDailyAsync(Patients.Where(p => !p.Archived), start, dates, ct);
+        if (_tenant.TenantId != Tenant.DefaultTenantId)
+        {
+            // MedReach's encounters are service records only, so that the trend and the projection match the total.
+            await AccumulateDailyAsync(Patients.Where(p => !p.Archived), start, dates, ct);
+        }
 
         var startDate = DateOnly.FromDateTime(start);
         var endDate = DateOnly.FromDateTime(DateTime.UtcNow.Date);
@@ -654,20 +653,25 @@ public class StakeholdersDashboardService : IStakeholdersDashboardService
     private static string BuildSummary(
         int clients,
         int encountersThisMonth,
-        double momGrowth,
+        double? momGrowth,
         int pendingPharmacy,
         double projectedEncounters,
         LabSurveillanceSummaryDto labSurveillance,
         PregnancySurveillanceSummaryDto pregnancySurveillance)
     {
-        var growthText = momGrowth >= 0 ? $"up {momGrowth}%" : $"down {Math.Abs(momGrowth)}%";
+        var growthText = momGrowth switch
+        {
+            null => "none last month",
+            >= 0 => $"up {momGrowth}% vs last month",
+            _ => $"down {Math.Abs(momGrowth.Value)}% vs last month"
+        };
         var pharmacyNote = pendingPharmacy > 0
             ? $" {pendingPharmacy} pharmacy order(s) pending dispensation."
             : " Pharmacy queue is clear.";
         var surveillanceNote =
             $" Priority lab findings: {labSurveillance.MalariaPositives} malaria, {labSurveillance.HivPositives} HIV, and {labSurveillance.TbPositives} TB positive result(s)." +
             $" Antenatal surveillance covers {pregnancySurveillance.PregnantWomenTracked} pregnant patient(s) with lab results for {pregnancySurveillance.WithLabResults}.";
-        return $"The platform serves {clients} registered patient(s) with {encountersThisMonth} encounter(s) this month ({growthText} vs last month). " +
+        return $"The platform serves {clients} registered patient(s) with {encountersThisMonth} encounter(s) this month ({growthText}). " +
                $"Based on recent activity, projected monthly volume is ~{projectedEncounters:0} encounters.{pharmacyNote}{surveillanceNote}";
     }
 }

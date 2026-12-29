@@ -113,6 +113,19 @@ status, signed = call("auth/login", {"organizationCode": "medreach", "userName":
 token = signed["token"]
 status, report = call("stakeholders-dashboard/him-report", token=token)
 check("HIM report", (status, report["registered"], [b["title"] for b in report["registration"]]) if status == 200 else (status, report), (200, 16, ["Gender", "Marital status"]))
+status, page = call("stakeholders-dashboard/consolidated", token=token)
+if status == 200:
+    kpis, places = page["overview"]["kpis"], page["locations"]
+    check("old dental and ancillary records exist", int(sql("SELECT (SELECT COUNT(*) FROM dental_consultation WHERE Archived=1) + (SELECT COUNT(*) FROM ancillary_service WHERE Archived=1)")) > 0)
+    check("dashboard patients", (kpis["totalClients"], kpis["newClientsThisMonth"]), (26, 26))
+    check("dashboard encounters are the new patients' only", (kpis["totalEncounters"], kpis["encountersThisMonth"], kpis["avgEncountersPerClient"]), (70, 70, 2.7))
+    check("dashboard pharmacy", (kpis["pendingPharmacyOrders"], kpis["pharmacyDispenseRate"]), (4, 66.7))
+    check("dashboard projection counts encounters only", page["overview"]["insights"]["projectedMonthlyEncounters"], 70)
+    check("dashboard locations", sorted((p["patients"], p["visits"]) for p in places if p["patients"] or p["visits"]), [(10, 18), (16, 52)])
+    labs = page["overview"]["labSurveillance"]
+    check("dashboard positive tests", (labs["malariaPositives"], labs["hivPositives"], labs["tbPositives"], labs["totalLabTests"]), (2, 1, 0, 18))
+else:
+    check("dashboard", (status, page), 200)
 for path in ("patients", "triage", "laboratory", "consultations", "pharmacy", "care-programs", "stakeholders-dashboard", "referrals/queue/Triage"):
     status, reply = call(path, token=token)
     check("opens " + path, status, 200)

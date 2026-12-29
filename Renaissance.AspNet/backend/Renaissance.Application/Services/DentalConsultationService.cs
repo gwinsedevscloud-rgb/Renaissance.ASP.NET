@@ -21,6 +21,7 @@ public class DentalConsultationService : IDentalConsultationService
     public async Task<List<DentalConsultation>> GetAllAsync(CancellationToken cancellationToken = default)
     {
         return await _db.DentalConsultations.AsNoTracking()
+            .Where(d => !d.Archived)
             .OrderByDescending(d => d.CreatedDate)
             .ToListAsync(cancellationToken);
     }
@@ -34,7 +35,7 @@ public class DentalConsultationService : IDentalConsultationService
     public async Task<List<DentalConsultation>> GetByPatientAsync(Guid patientId, CancellationToken cancellationToken = default)
     {
         return await _db.DentalConsultations.AsNoTracking()
-            .Where(d => d.PatientId == patientId)
+            .Where(d => d.PatientId == patientId && !d.Archived)
             .OrderByDescending(d => d.CreatedDate)
             .ToListAsync(cancellationToken);
     }
