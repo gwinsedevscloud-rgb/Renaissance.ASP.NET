@@ -42,9 +42,18 @@
                             </span>
                         </div>
                         <small class="text-muted d-block">@Outreach.ModuleLabel(item.SourceModule) → @Outreach.ModuleLabel(item.TargetModule)</small>
-                        <small class="@(item.Status == ReferralStatus.Pending ? "text-teal" : "text-muted")">
-                            @ReferralDisplayHelper.StatusLabel(item.Status) · @ReferralDisplayHelper.WaitLabel(item.WaitMinutes)
-                        </small>
+                        @if (Unfinished(item))
+                        {
+                            <small class="text-danger fw-semibold">
+                                Not finished@(string.IsNullOrWhiteSpace(item.AttendedBy) ? null : $" · {item.AttendedBy}") · @ReferralDisplayHelper.WaitLabel(item.WaitMinutes)
+                            </small>
+                        }
+                        else
+                        {
+                            <small class="@(item.Status == ReferralStatus.Pending ? "text-teal" : "text-muted")">
+                                @ReferralDisplayHelper.StatusLabel(item.Status) · @ReferralDisplayHelper.WaitLabel(item.WaitMinutes)
+                            </small>
+                        }
                     </button>
                 }
             </div>
@@ -90,9 +99,12 @@
         if (!Auth.IsAuthenticated) return;
         _loading = _items.Count == 0;
         _items = await Api.GetReferralInboxAsync();
-        _unreadCount = _items.Count(i => !i.IsRead && i.Status is ReferralStatus.Pending or ReferralStatus.InProgress);
+        _unreadCount = _items.Count(i => Unfinished(i) || (!i.IsRead && i.Status is ReferralStatus.Pending or ReferralStatus.InProgress));
         _loading = false;
     }
+
+    /// <summary>MedReach: someone clicked Attend and has not saved the record. It stays in the count even once read.</summary>
+    private bool Unfinished(ReferralInboxItem item) => Outreach.ChoosesProgramme && item.Status == ReferralStatus.InProgress;
 
     private async Task OpenItemAsync(ReferralInboxItem item)
     {

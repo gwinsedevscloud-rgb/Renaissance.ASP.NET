@@ -47,9 +47,9 @@
                     </div>
                     <div class="queue-glance-from">
                         <span>From @Outreach.ModuleLabel(item.SourceModule)</span>
-                        @if (attended && !string.IsNullOrWhiteSpace(item.AttendedBy))
+                        @if (attended)
                         {
-                            <span class="queue-glance-with">With @item.AttendedBy</span>
+                            <span class="queue-glance-with">Not finished@(string.IsNullOrWhiteSpace(item.AttendedBy) ? null : $": {item.AttendedBy}")</span>
                         }
                     </div>
                     <div class="queue-glance-wait">
@@ -109,11 +109,11 @@
     {
         get
         {
-            var waiting = _items?.Count(i => i.Status == ReferralStatus.Pending) ?? 0;
-            var attended = (_items?.Count ?? 0) - waiting;
-            return _items is not { Count: > 0 } ? "Priority first, then first come first served"
-                : attended == 0 ? $"{waiting} waiting"
-                : $"{waiting} waiting · {attended} being attended to";
+            var waiting = _items?.Count ?? 0;
+            var unfinished = _items?.Count(i => i.Status == ReferralStatus.InProgress) ?? 0;
+            return waiting == 0 ? "Priority first, then first come first served"
+                : unfinished == 0 ? $"{waiting} waiting"
+                : $"{waiting} waiting · {unfinished} not finished";
         }
     }
 

@@ -102,7 +102,7 @@
                             }
                             @if (item.Status == ReferralStatus.InProgress && !string.IsNullOrWhiteSpace(item.AttendedBy))
                             {
-                                <p class="referral-queue-attending"><i class="bi bi-person-check me-1"></i>Attending: @item.AttendedBy</p>
+                                <p class="referral-queue-attending"><i class="bi bi-person-check me-1"></i>@(Outreach.ChoosesProgramme ? "Not finished" : "Attending"): @item.AttendedBy</p>
                             }
                         </div>
                         <div class="referral-queue-actions">
@@ -228,7 +228,8 @@
 
         _loading = _expanded && _items.Count == 0;
         _items = await Api.GetReferralQueueAsync(Module);
-        _pendingCount = _items.Count(i => i.Status == ReferralStatus.Pending);
+        // MedReach: a patient someone started on is still waiting until the record is saved or marked done.
+        _pendingCount = _items.Count(i => i.Status == ReferralStatus.Pending || Outreach.ChoosesProgramme);
         _loading = false;
         UpdateExpandedState();
     }

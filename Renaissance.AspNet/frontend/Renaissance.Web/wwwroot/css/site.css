@@ -9447,6 +9447,9 @@ textarea.form-control::placeholder {
   overflow: hidden;
 }
 
+/* MedReach: the list stays inside the side menu instead of being cut off at its edge. */
+.ren-sidebar:has(.ren-sidebar-nav.is-slim) .referral-inbox-menu { width: calc(var(--ren-sidebar-width) - 1.75rem); }
+
 .referral-inbox-header {
   display: flex;
   justify-content: space-between;

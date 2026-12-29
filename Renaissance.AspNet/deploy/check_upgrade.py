@@ -131,6 +131,12 @@ for path in ("patients", "triage", "laboratory", "consultations", "pharmacy", "c
     check("opens " + path, status, 200)
 triage = call("referrals/queue/Triage", token=token)[1]
 check("waiting for triage", len(triage) if isinstance(triage, list) else triage, 5)
+if isinstance(triage, list) and triage:
+    check("attend", call("referrals/%s/claim" % triage[0]["id"], {}, token)[0], 200)
+    counts = call("referrals/module-counts", token=token)[1]
+    check("an unfinished patient still counts as waiting", next((c["pendingCount"] for c in counts if c["module"] == "Triage"), None) if isinstance(counts, list) else counts, 5)
+    inbox = call("referrals/inbox", token=token)[1]
+    check("an unfinished patient comes first in the bell", inbox[0]["status"] if isinstance(inbox, list) and inbox else inbox, "InProgress")
 him = "dddddddd-dddd-dddd-dddd-dddddddddddd"
 status, reply = call("care-programs/register-patient", {"careProgramId": him, "fullName": "Rehearsal Person", "age": 40, "ageUnit": "Years", "sex": "Female"}, token)
 check("a new patient can still be registered", status in (200, 201), True) if status in (200, 201) else check("register", (status, reply), 201)

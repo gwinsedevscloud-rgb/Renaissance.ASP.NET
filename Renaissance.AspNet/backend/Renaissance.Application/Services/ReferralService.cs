@@ -64,10 +64,12 @@ public class ReferralService : IReferralService
             return [];
         }
 
+        // MedReach: a patient someone started on still counts as waiting until the record is saved or marked done.
         var counts = await _db.Referrals.AsNoTracking()
             .Where(r => !r.Archived
                         && modules.Contains(r.TargetModule)
-                        && r.Status == ReferralStatus.Pending)
+                        && (r.Status == ReferralStatus.Pending
+                            || (r.Status == ReferralStatus.InProgress && r.Patient!.TenantId == Tenant.DefaultTenantId)))
             .GroupBy(r => r.TargetModule)
             .Select(g => new
             {
@@ -410,9 +412,12 @@ public class ReferralService : IReferralService
             .Include(r => r.Patient)
             .Where(r => !r.Archived
                         && modules.Contains(r.TargetModule)
-                        && r.CreatedDate >= cutoff
+                        && (r.CreatedDate >= cutoff
+                            || (r.Status == ReferralStatus.InProgress && r.Patient!.TenantId == Tenant.DefaultTenantId))
                         && r.Status != ReferralStatus.Cancelled)
-            .OrderByDescending(r => r.CreatedDate)
+            // MedReach: patients started on and not finished come first, however many arrive after them.
+            .OrderByDescending(r => r.Status == ReferralStatus.InProgress && r.Patient!.TenantId == Tenant.DefaultTenantId)
+            .ThenByDescending(r => r.CreatedDate)
             .Take(50)
             .ToListAsync(cancellationToken);
 
@@ -433,6 +438,7 @@ public class ReferralService : IReferralService
             SourceModule = r.SourceModule,
             TargetModule = r.TargetModule,
             Status = r.Status,
+            AttendedBy = r.AttendedBy,
             Priority = r.Priority,
             Notes = r.Notes,
             CreatedDate = r.CreatedDate,

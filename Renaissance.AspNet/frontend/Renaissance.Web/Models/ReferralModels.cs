@@ -79,6 +79,7 @@ public class ReferralInboxItem
     public AppModule SourceModule { get; set; }
     public AppModule TargetModule { get; set; }
     public ReferralStatus Status { get; set; }
+    public string? AttendedBy { get; set; }
     public ReferralPriority Priority { get; set; }
     public string? Notes { get; set; }
     public DateTime? CreatedDate { get; set; }

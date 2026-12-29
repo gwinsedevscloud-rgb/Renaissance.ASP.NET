@@ -13,7 +13,7 @@
 .queue-glance-who, .queue-glance-from { display: grid; gap: 0.1rem; min-width: 0; }
 .queue-glance-who strong { color: var(--ren-text); overflow-wrap: anywhere; }
 .queue-glance-who span, .queue-glance-from, .queue-glance-wait { color: var(--ren-text-muted); font-size: var(--fs-sm); }
-.queue-glance-with { color: var(--ecews-green-dark); font-weight: 600; }
+.queue-glance-with { color: var(--ecews-danger); font-weight: 600; }
 .queue-glance-wait { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; }
 .queue-glance-wait .is-late { color: var(--ecews-danger); font-weight: 600; }
 .queue-glance li .btn { min-height: 2.5rem; display: inline-flex; align-items: center; justify-content: center; }
