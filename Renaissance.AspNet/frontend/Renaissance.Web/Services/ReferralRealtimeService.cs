@@ -80,7 +80,7 @@ public sealed class ReferralRealtimeService : IAsyncDisposable
             await _connection.DisposeAsync();
         }
 
-        var apiBase = _config["ApiSettings:BaseUrl"]?.TrimEnd('/') ?? "http://localhost:5280";
+        var apiBase = _config["ApiSettings:BaseUrl"]?.TrimEnd('/') ?? "http://127.0.0.1:5280";
         var hubUrl = $"{apiBase}/hubs/referrals?access_token={Uri.EscapeDataString(_auth.Token!)}";
 
         _connection = new HubConnectionBuilder()

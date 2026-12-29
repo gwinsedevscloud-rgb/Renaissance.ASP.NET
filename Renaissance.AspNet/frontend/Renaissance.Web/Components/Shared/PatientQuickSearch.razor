@@ -110,7 +110,7 @@
 
         try
         {
-            var all = await Api.GetPatientsAsync(_search);
+            var all = await Api.GetPatientsAsync(_search, history: false);
             _matches = all.Take(8).ToList();
             _searched = true;
             _failed = false;

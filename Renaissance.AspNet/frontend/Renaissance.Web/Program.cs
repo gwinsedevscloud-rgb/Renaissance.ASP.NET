@@ -16,6 +16,15 @@ builder.Services.AddRazorComponents()
 var apiBaseUrl = builder.Configuration["ApiSettings:BaseUrl"]
     ?? throw new InvalidOperationException("ApiSettings:BaseUrl is not configured.");
 
+// Everyone shares one set of open connections to the API, so a click never waits for a new one to be made.
+// No cookies: each request carries its own user's sign-in.
+var apiConnections = new SocketsHttpHandler
+{
+    UseCookies = false,
+    PooledConnectionIdleTimeout = TimeSpan.FromMinutes(10),
+    PooledConnectionLifetime = TimeSpan.FromMinutes(30)
+};
+
 builder.Services.AddScoped<AuthStateService>();
 builder.Services.AddScoped<LanAccessStateService>();
 builder.Services.AddScoped(sp =>
@@ -28,11 +37,11 @@ builder.Services.AddScoped(sp =>
         {
             InnerHandler = new ProgrammeDelegatingHandler(sp.GetRequiredService<OutreachStateService>())
             {
-                InnerHandler = new HttpClientHandler()
+                InnerHandler = apiConnections
             }
         }
     };
-    var http = new HttpClient(handler)
+    var http = new HttpClient(handler, disposeHandler: false)
     {
         BaseAddress = new Uri(apiBaseUrl.TrimEnd('/') + "/")
     };

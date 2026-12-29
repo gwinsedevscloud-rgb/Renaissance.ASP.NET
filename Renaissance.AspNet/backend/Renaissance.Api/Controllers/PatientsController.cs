@@ -21,9 +21,12 @@ public class PatientsController : ControllerBase
 
     [HttpGet]
     [RequirePatientAccess]
-    public async Task<ActionResult<List<PatientListItemDto>>> GetAll([FromQuery] string? q, CancellationToken cancellationToken)
+    public async Task<ActionResult<List<PatientListItemDto>>> GetAll(
+        [FromQuery] string? q,
+        CancellationToken cancellationToken,
+        [FromQuery] bool history = true)
     {
-        var patients = await _patients.GetAllAsync(q, cancellationToken);
+        var patients = await _patients.GetAllAsync(q, history, cancellationToken);
         return Ok(patients);
     }
 

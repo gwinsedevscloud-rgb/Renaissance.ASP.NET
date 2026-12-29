@@ -157,13 +157,17 @@ public class RenaissanceApiClient
 
     // ----- Patients -----
 
-    public async Task<List<Patient>> GetPatientsAsync(string? q = null, CancellationToken ct = default)
+    public async Task<List<Patient>> GetPatientsAsync(string? q = null, bool history = true, CancellationToken ct = default)
     {
         var url = string.IsNullOrWhiteSpace(q)
             ? "api/patients"
-            : $"api/patients?q={Uri.EscapeDataString(q.Trim())}";
+            : $"api/patients?q={Uri.EscapeDataString(q.Trim())}&history={(history ? "true" : "false")}";
         return await GetRequiredAsync<List<Patient>>(url, ct);
     }
+
+    /// <summary>Patients by id without their visit history, which lists of records do not show and is slow to gather.</summary>
+    public async Task<Dictionary<Guid, Patient>> GetPatientLookupAsync(CancellationToken ct = default)
+        => (await GetRequiredAsync<List<Patient>>("api/patients?history=false", ct)).ToDictionary(p => p.Id);
 
     public Task<Patient?> GetPatientAsync(Guid id, CancellationToken ct = default)
         => GetOrDefaultAsync<Patient>($"api/patients/{id}", ct);

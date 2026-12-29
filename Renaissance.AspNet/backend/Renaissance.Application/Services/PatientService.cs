@@ -20,7 +20,7 @@ public class PatientService : IPatientService
         _tenant = tenant;
     }
 
-    public async Task<List<PatientListItemDto>> GetAllAsync(string? q, CancellationToken cancellationToken = default)
+    public async Task<List<PatientListItemDto>> GetAllAsync(string? q, bool history = true, CancellationToken cancellationToken = default)
     {
         var tenantId = _tenant.RequireTenantId();
         var query = _db.Patients.AsNoTracking().Where(p => !p.Archived && p.TenantId == tenantId);
@@ -58,7 +58,7 @@ public class PatientService : IPatientService
             .GroupBy(x => x.PatientId)
             .ToDictionary(g => g.Key, g => g.First().RegisteredAtUtc);
 
-        var history = await BuildClinicalHistoryAsync(patientIds, cancellationToken);
+        var visits = history ? await BuildClinicalHistoryAsync(patientIds, cancellationToken) : [];
         var staff = await StaffNames.LoadAsync(_db, tenantId, cancellationToken);
 
         return patients.Select(p => new PatientListItemDto
@@ -88,7 +88,7 @@ public class PatientService : IPatientService
             CareProgramType = p.CareProgram?.ProgramType.ToString(),
             OutreachCode = p.CareProgram?.OutreachCode,
             OutreachRegisteredAt = programIdByPatient.GetValueOrDefault(p.Id) ?? p.CreatedDate,
-            ClinicalHistory = history.GetValueOrDefault(p.Id, [])
+            ClinicalHistory = visits.GetValueOrDefault(p.Id, [])
         }).ToList();
     }
 

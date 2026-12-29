@@ -93,10 +93,11 @@
 
     protected override async Task OnInitializedAsync()
     {
-        await Stock.RefreshAsync();
-        var patients = await Api.GetPatientsAsync();
-        _patients = patients.ToDictionary(p => p.Id);
-        var all = await Api.GetPharmacyPrescriptionsAsync();
+        var patients = Api.GetPatientLookupAsync();
+        var prescriptions = Api.GetPharmacyPrescriptionsAsync();
+        await Task.WhenAll(Stock.RefreshAsync(), patients, prescriptions);
+        _patients = await patients;
+        var all = await prescriptions;
 
         // Longest waiting first.
         _waiting = all

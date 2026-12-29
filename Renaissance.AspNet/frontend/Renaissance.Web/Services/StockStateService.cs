@@ -46,8 +46,11 @@ public sealed class StockStateService
 
         try
         {
-            Levels = await _api.GetStockLevelsAsync(programId: _outreach.Chosen?.Program.Id);
-            Alerts = await _api.GetStockAlertsAsync();
+            var levels = _api.GetStockLevelsAsync(programId: _outreach.Chosen?.Program.Id);
+            var alerts = _api.GetStockAlertsAsync();
+            await Task.WhenAll(levels, alerts);
+            Levels = await levels;
+            Alerts = await alerts;
         }
         catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException)
         {

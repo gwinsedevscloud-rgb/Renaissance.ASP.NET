@@ -80,9 +80,11 @@
 
     protected override async Task OnInitializedAsync()
     {
-        var patients = await Api.GetPatientsAsync();
-        _patients = patients.ToDictionary(p => p.Id);
-        _items = (await Api.GetDentalsAsync()).Take(50).ToList();
+        var patients = Api.GetPatientLookupAsync();
+        var items = Api.GetDentalsAsync();
+        await Task.WhenAll(patients, items);
+        _patients = await patients;
+        _items = (await items).Take(50).ToList();
         _loading = false;
     }
 
