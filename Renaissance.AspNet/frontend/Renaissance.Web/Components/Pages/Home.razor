@@ -240,6 +240,13 @@
         <Renaissance.Web.Components.Pages.HimReports.HomeSummary ProgramId="MainProgram?.Id" ProgramName="@MainProgram?.Name" ProgramType="MainProgram?.ProgramType ?? CareProgramType.Primary" />
     }
 
+    @* Clinicians, who do not have the report above, see who is waiting for them. *@
+    @if (Outreach.ChoosesProgramme && !Auth.HasModule(AppModule.Stakeholders) && Auth.HasModule(AppModule.Consultations)
+         && ServicePoints.Any(p => p.Module == AppModule.Consultations))
+    {
+        <QueueGlance Module="AppModule.Consultations" ProgramId="MainProgram?.Id" />
+    }
+
     @{
         // MedReach opens its service points from the menu and the chart above.
         var allModules = Outreach.ChoosesProgramme ? [] : ModuleNav.All

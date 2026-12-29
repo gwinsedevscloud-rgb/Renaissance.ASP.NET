@@ -1,0 +1,186 @@
+@inject RenaissanceApiClient Api
+@inject NavigationManager Nav
+@inject ReferralRealtimeService Realtime
+@inject OutreachStateService Outreach
+@implements IDisposable
+
+@* The people waiting at one service point, five at a time, for Home. The order is the service point's own. *@
+<section class="queue-glance" aria-labelledby="queueGlanceTitle">
+    <header>
+        <div>
+            <h2 id="queueGlanceTitle" class="home-modules-eyebrow">Queue for @Label.ToLowerInvariant()</h2>
+            <p>@Summary</p>
+        </div>
+        <a href="@Href">Open @Label.ToLowerInvariant() <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+    </header>
+
+    @if (_problem is not null)
+    {
+        <div class="alert alert-warning mt-3 mb-0" role="alert">@_problem</div>
+    }
+
+    @if (_items is null)
+    {
+        <p class="queue-glance-note">@(_failed ? "The queue could not be loaded. It is tried again every 30 seconds." : "Loading the queue…")</p>
+    }
+    else if (_items.Count == 0)
+    {
+        <div class="queue-glance-empty">
+            <i class="bi bi-check2-circle" aria-hidden="true"></i>
+            <div>
+                <strong>Nobody is waiting</strong>
+                <span>Patients appear here as soon as they are sent for @Label.ToLowerInvariant().</span>
+            </div>
+        </div>
+    }
+    else
+    {
+        <ol>
+            @foreach (var item in _items.Skip(_page * PageSize).Take(PageSize))
+            {
+                var attended = item.Status == ReferralStatus.InProgress;
+                <li @key="item.Id" class="@(item.Priority == ReferralPriority.Routine ? null : "is-urgent")">
+                    <span class="queue-glance-place" aria-label="@($"Number {item.QueuePosition}")">@item.QueuePosition</span>
+                    <div class="queue-glance-who">
+                        <strong>@item.PatientFullName</strong>
+                        <span>@string.Join(" · ", new[] { item.ClientNumber, item.PatientAge is null ? null : $"{item.PatientAge} {item.PatientAgeUnit}".Trim(), item.PatientSex }.Where(t => !string.IsNullOrWhiteSpace(t)))</span>
+                    </div>
+                    <div class="queue-glance-from">
+                        <span>From @Outreach.ModuleLabel(item.SourceModule)</span>
+                        @if (attended && !string.IsNullOrWhiteSpace(item.AttendedBy))
+                        {
+                            <span class="queue-glance-with">With @item.AttendedBy</span>
+                        }
+                    </div>
+                    <div class="queue-glance-wait">
+                        <span class="@(item.IsSlaBreached ? "is-late" : null)"><i class="bi bi-hourglass-split" aria-hidden="true"></i> @ReferralDisplayHelper.WaitLabel(item.WaitMinutes)</span>
+                        @if (item.Priority != ReferralPriority.Routine)
+                        {
+                            <span class="referral-priority-chip @ReferralDisplayHelper.PriorityClass(item.Priority)">@ReferralDisplayHelper.PriorityLabel(item.Priority)</span>
+                        }
+                    </div>
+                    @if (attended)
+                    {
+                        <a class="btn btn-outline-primary btn-sm" href="@ModuleNav.QueueActionHref(Module, item.PatientId)" aria-label="@($"Continue with {item.PatientFullName}")">Continue</a>
+                    }
+                    else
+                    {
+                        <button type="button" class="btn btn-primary btn-sm" disabled="@_busy" @onclick="() => AttendAsync(item)" aria-label="@($"Attend to {item.PatientFullName}")">Attend</button>
+                    }
+                </li>
+            }
+        </ol>
+
+        @if (Pages > 1)
+        {
+            <nav aria-label="Queue pages">
+                <span role="status">@(_page * PageSize + 1)–@Math.Min((_page + 1) * PageSize, _items.Count) of @_items.Count</span>
+                <div>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@(_page == 0)" @onclick="() => _page--"><i class="bi bi-chevron-left" aria-hidden="true"></i> Previous</button>
+                    <span>Page @(_page + 1) of @Pages</span>
+                    <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@(_page >= Pages - 1)" @onclick="() => _page++">Next <i class="bi bi-chevron-right" aria-hidden="true"></i></button>
+                </div>
+            </nav>
+        }
+    }
+</section>
+
+@code {
+    private const int PageSize = 5;
+
+    [Parameter, EditorRequired] public AppModule Module { get; set; }
+
+    /// <summary>The outreach shown on Home; another one starts the list again.</summary>
+    [Parameter] public Guid? ProgramId { get; set; }
+
+    private List<ReferralQueueItem>? _items;
+    private Guid? _loadedFor;
+    private int _load;
+    private int _page;
+    private bool _failed;
+    private bool _busy;
+    private string? _problem;
+
+    private string Label => Outreach.ModuleLabel(Module);
+    private string Href => ModuleNav.All.First(m => m.Module == Module).Href;
+    private int Pages => ((_items?.Count ?? 0) + PageSize - 1) / PageSize;
+
+    private string Summary
+    {
+        get
+        {
+            var waiting = _items?.Count(i => i.Status == ReferralStatus.Pending) ?? 0;
+            var attended = (_items?.Count ?? 0) - waiting;
+            return _items is not { Count: > 0 } ? "Priority first, then first come first served"
+                : attended == 0 ? $"{waiting} waiting"
+                : $"{waiting} waiting · {attended} being attended to";
+        }
+    }
+
+    protected override void OnInitialized() => Realtime.ModuleCountsChanged += OnCountsChanged;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_load > 0 && _loadedFor == ProgramId)
+        {
+            return;
+        }
+
+        _loadedFor = ProgramId;
+        _items = null;
+        _page = 0;
+        await LoadAsync();
+    }
+
+    // Fires when a queue changes and at least every 30 seconds.
+    private void OnCountsChanged() => _ = InvokeAsync(async () =>
+    {
+        await LoadAsync();
+        StateHasChanged();
+    });
+
+    private async Task LoadAsync()
+    {
+        var load = ++_load;
+        try
+        {
+            var items = await Api.GetReferralQueueAsync(Module);
+            if (load != _load)
+            {
+                // A newer request, perhaps for another outreach, answers instead.
+                return;
+            }
+
+            _items = items;
+            _failed = false;
+            _page = Math.Clamp(_page, 0, Math.Max(0, Pages - 1));
+        }
+        catch
+        {
+            // The last list stays on screen until the next refresh.
+            _failed = true;
+        }
+    }
+
+    private async Task AttendAsync(ReferralQueueItem item)
+    {
+        _busy = true;
+        _problem = null;
+        try
+        {
+            await Api.ClaimReferralAsync(item.Id);
+            Nav.NavigateTo(ModuleNav.QueueActionHref(Module, item.PatientId));
+        }
+        catch (Exception)
+        {
+            _problem = $"{item.PatientFullName} could not be opened. Someone else may have just attended to them.";
+            await LoadAsync();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    public void Dispose() => Realtime.ModuleCountsChanged -= OnCountsChanged;
+}
