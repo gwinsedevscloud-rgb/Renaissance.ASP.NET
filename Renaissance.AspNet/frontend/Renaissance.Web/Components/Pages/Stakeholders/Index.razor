@@ -5,10 +5,10 @@
 @inject IJSRuntime JS
 @implements IAsyncDisposable
 
-<PageTitle>Stakeholders Dashboard - MedReach</PageTitle>
+<PageTitle>@(Outreach.ChoosesProgramme ? "Dashboard" : "Stakeholders Dashboard") - MedReach</PageTitle>
 
 <PageHeader
-    Title="Stakeholders Dashboard"
+    Title="@(Outreach.ChoosesProgramme ? "Dashboard" : "Stakeholders Dashboard")"
     Subtitle="Operational analysis and forecast across all clinical modules"
     Icon="bi-graph-up-arrow"
     IconBgClass="feature-icon-blue">

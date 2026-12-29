@@ -35,7 +35,9 @@
         nav('/service/post-eye-surgery', 'Post Eye Surgery', 'Record the eye surgery that was done.', 'Modules'),
         nav('/service/ecg', 'ECG Screening', 'Record the heart tracing result.', 'Modules'),
         menu('.ren-side-toggle[title="Outreach"]', 'Outreach', 'Side activities such as deworming and nets, and the people enrolled in them.'),
-        nav('/stakeholders', 'Stakeholders dashboard', 'Program totals, trends and alerts for partners and managers.'),
+        // Only the one whose name the menu shows is used.
+        menu('.ren-sidebar-nav a[title="Dashboard"]', 'Dashboard', 'Program totals, trends and alerts for partners and managers.'),
+        menu('.ren-sidebar-nav a[title="Stakeholders"]', 'Stakeholders dashboard', 'Program totals, trends and alerts for partners and managers.'),
         nav('/admin/tenants', 'Organizations', 'Platform administrators add organizations here.'),
         menu('.ren-side-toggle[title="Admin"]', 'Admin', 'Set-up and housekeeping for administrators.'),
         nav('/admin/users', 'Users', 'Create staff accounts, reset access and switch accounts on or off.', 'Admin'),
