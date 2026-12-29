@@ -241,6 +241,10 @@ using (var scope = app.Services.CreateScope())
 
         await CareProgramModuleSeeder.EnsureAsync(db, logger);
         await SecondaryOutreachSeeder.EnsureAsync(db, logger);
+        if (app.Configuration.GetValue("SampleData:NewPatients", false))
+        {
+            await ActivatorUtilities.CreateInstance<NewSamplePatients>(scope.ServiceProvider).RunOnceAsync();
+        }
     }
     catch (Exception ex)
     {

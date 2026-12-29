@@ -8,7 +8,7 @@
 #   .\Install-MedReachFromGitHub.ps1 -RotateJwtKey     # issue a new login signing key (everyone signs in again)
 #
 # Server secrets (database connection string, JWT key) are kept in <SitePath>\config\api-secrets.json,
-# readable by Administrators only, and injected into the API's web.config on every deploy.
+# readable by Administrators only, together with the mailbox that sends staff their sign-in details, and injected into the API's web.config on every deploy.
 
 param(
     [string]$Repo = "gwinsedevscloud-rgb/Renaissance.ASP.NET",
@@ -77,14 +77,25 @@ function Get-ServerSecrets([string]$ApiRoot) {
     $configDir = Join-Path $SitePath "config"
     $secretsFile = Join-Path $configDir "api-secrets.json"
     $secrets = @{ ConnectionString = ""; JwtKey = "" }
+    $mail = @{ EmailUserName = ""; EmailPassword = "" }
 
     if (Test-Path $secretsFile) {
         $stored = Get-Content $secretsFile -Raw | ConvertFrom-Json
         $secrets.ConnectionString = [string]$stored.ConnectionString
         $secrets.JwtKey = [string]$stored.JwtKey
+        $mail.EmailUserName = [string]$stored.EmailUserName
+        $mail.EmailPassword = [string]$stored.EmailPassword
     } else {
         $secrets = Get-DeployedApiSecrets $ApiRoot
     }
+
+    # GitHub Actions passes these from the repository's encrypted secrets, when they are set there.
+    if ($env:MEDREACH_EMAIL_USER -and $env:MEDREACH_EMAIL_PASSWORD) {
+        $mail.EmailUserName = $env:MEDREACH_EMAIL_USER
+        $mail.EmailPassword = $env:MEDREACH_EMAIL_PASSWORD
+    }
+    $secrets.EmailUserName = $mail.EmailUserName
+    $secrets.EmailPassword = $mail.EmailPassword
 
     if ($JwtKey) { $secrets.JwtKey = $JwtKey }
     if ($RotateJwtKey -or -not $secrets.JwtKey) {
@@ -258,6 +269,15 @@ Ensure-AspNetCoreEnv $apiPath @{
     ASPNETCORE_ENVIRONMENT              = "Production"
     RENAISSANCE_JWT_KEY                 = $serverSecrets.JwtKey
     ConnectionStrings__DefaultConnection = $serverSecrets.ConnectionString
+}
+if ($serverSecrets.EmailUserName -and $serverSecrets.EmailPassword) {
+    Ensure-AspNetCoreEnv $apiPath @{
+        Email__UserName = $serverSecrets.EmailUserName
+        Email__From     = $serverSecrets.EmailUserName
+        Email__Password = $serverSecrets.EmailPassword
+    }
+} else {
+    Write-Host "No email account is set, so staff are not emailed their sign-in details."
 }
 
 try {

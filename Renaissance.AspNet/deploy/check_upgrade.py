@@ -1,0 +1,121 @@
+"""Rehearses a release: starts the live version on an empty SQL Server, adds old records, then starts the new version twice."""
+import json, os, subprocess, sys, time, urllib.error, urllib.request
+
+LIVE, NEW = sys.argv[1:3]
+SA = os.environ["SA"]
+DB = f"Server=localhost,1433;Database=RenaissanceDb;User Id=sa;Password={SA};TrustServerCertificate=True;MultipleActiveResultSets=True"
+MED = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+failed = []
+
+
+def sql(text, db="RenaissanceDb"):
+    done = subprocess.run(["docker", "exec", "-i", "sql", "/opt/mssql-tools18/bin/sqlcmd", "-S", "localhost", "-U", "sa", "-P", SA, "-C", "-b",
+                           "-I", "-d", db, "-h", "-1", "-W", "-s", "|", "-Q", "SET NOCOUNT ON; " + text], capture_output=True, text=True)
+    if done.returncode:
+        raise RuntimeError(done.stdout + done.stderr)
+    return done.stdout.strip()
+
+
+def check(name, got, want=True):
+    ok = got == want
+    print("ok  " if ok else "FAIL", name, "" if ok else f"got {got!r}, wanted {want!r}", flush=True)
+    failed.extend([] if ok else [name])
+
+
+def call(path, body=None, token=None, method=None):
+    headers = {"Content-Type": "application/json", "Host": "medreach.ecews.org", **({"Authorization": "Bearer " + token} if token else {})}
+    request = urllib.request.Request("http://127.0.0.1:5290/api/" + path, json.dumps(body).encode() if body is not None else None, headers, method=method)
+    try:
+        with urllib.request.urlopen(request, timeout=60) as reply:
+            text = reply.read().decode()
+            return reply.status, json.loads(text) if text else None
+    except urllib.error.HTTPError as error:
+        return error.code, error.read().decode()[:300]
+
+
+def start(folder, **settings):
+    env = {**os.environ, "ConnectionStrings__DefaultConnection": DB, "RENAISSANCE_JWT_KEY": "rehearsal-only-" + "k" * 40,
+           "ASPNETCORE_URLS": "http://127.0.0.1:5290", **settings}
+    log = open("api.log", "w+")
+    process = subprocess.Popen(["dotnet", "Renaissance.Api.dll"], cwd=folder, env=env, stdout=log, stderr=subprocess.STDOUT)
+    for _ in range(150):
+        time.sleep(1)
+        if process.poll() is not None:
+            break
+        try:
+            urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:5290/api/auth/me", headers={"Host": "medreach.ecews.org"}), timeout=5)
+        except urllib.error.HTTPError:
+            return process
+        except OSError:
+            continue
+    log.seek(0)
+    print(log.read()[-6000:])
+    sys.exit("The API did not start.")
+
+
+def stop(process):
+    process.terminate()
+    process.wait(30)
+    text = open("api.log").read()
+    print("\n".join(line for line in text.splitlines() if "rchived" in line or "not replaced" in line or "xception" in line)[:3000])
+
+
+for _ in range(60):
+    try:
+        sql("SELECT 1", "master")
+        break
+    except RuntimeError:
+        time.sleep(2)
+
+stop(start(LIVE, ASPNETCORE_ENVIRONMENT="Development", SampleData__Enabled="true"))
+upgrading = sql("SELECT COUNT(*) FROM __EFMigrationsHistory WHERE MigrationId LIKE '%AddStaffEmail'") == "0"
+print("Upgrading from a version without staff email:", upgrading)
+copy = lambda table, where, changes: f"SELECT TOP 1 * INTO #x FROM {table} WHERE {where}; UPDATE #x SET {changes}; INSERT INTO {table} SELECT * FROM #x; DROP TABLE #x;"
+sql(copy("tenant", f"Id='{MED}'", "Id='bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', Code='acme', Name='Acme'")
+    + copy("patient", "Archived=0", "Id='cccccccc-cccc-cccc-cccc-cccccccccccc', TenantId='bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', ClientNumber='ACME-1', CreatedBy='staff'")
+    + copy("ren_triage", "Archived=0", "Id=NEWID(), PatientId='cccccccc-cccc-cccc-cccc-cccccccccccc'")
+    + copy("care_program", f"TenantId='{MED}'", "Id='dddddddd-dddd-dddd-dddd-dddddddddddd', Name='Running HIM', OutreachCode='HIMX', ProgramType='Primary', LinkedClinicalModule=NULL, Status='Active'")
+    + copy("patient", f"Archived=0 AND TenantId='{MED}'", "Id=NEWID(), ClientNumber='HIMX-0001', CreatedBy='nurse', CareProgramId='dddddddd-dddd-dddd-dddd-dddddddddddd'")
+    + copy("app_user", "UserName='nurse'", "Id='eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', UserName='meo', RoleId='a1000000-0000-0000-0000-000000000004'")
+    + "INSERT INTO user_module_access (UserId, Module) VALUES ('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee','Administration'),('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee','Stakeholders');")
+old = int(sql(f"SELECT COUNT(*) FROM patient WHERE TenantId='{MED}' AND Archived=0"))
+total = int(sql("SELECT COUNT(*) FROM patient"))
+print("Old MedReach patients:", old)
+
+process = start(NEW, ASPNETCORE_ENVIRONMENT="Production")
+live = "SELECT COUNT(*) FROM patient WHERE TenantId='" + MED + "' AND Archived=0"
+check("only new patients are left", sql(live + " AND CreatedBy<>'sample-2026-12'"), "0")
+check("new patients", sql(live), "26")
+check("old ones are kept, archived", sql("SELECT COUNT(*) FROM patient WHERE Archived=1 AND UpdatedBy='sample-2026-12'"), str(old))
+check("nothing erased", int(sql("SELECT COUNT(*) FROM patient")), total + 26)
+check("other organization untouched", sql("SELECT COUNT(*) FROM patient p JOIN ren_triage t ON t.PatientId=p.Id WHERE p.ClientNumber='ACME-1' AND p.Archived=0 AND t.Archived=0"), "1")
+for table in "ren_triage consultation ren_laboratory ren_pharmacy_prescription ren_optometrist dental_consultation service_record ancillary_service ren_referral ren_ophthalmologist".split():
+    check(table + " has no old record", sql(f"SELECT COUNT(*) FROM {table} r JOIN patient p ON p.Id=r.PatientId WHERE p.Archived=1 AND r.Archived=0"), "0")
+check("HIM patients join the running outreach", sql("SELECT COUNT(*) FROM patient WHERE Archived=0 AND CareProgramId='dddddddd-dddd-dddd-dddd-dddddddddddd'"), "16")
+check("patient numbers are unique", sql(f"SELECT COUNT(*)-COUNT(DISTINCT ClientNumber) FROM patient WHERE TenantId='{MED}'"), "0")
+modules = "('Clients','Triage','Consultations','Pharmacy','Laboratory','Dental','CancerCare','Ecg')"
+check("M&E role opens patient care", sql(f"SELECT COUNT(*) FROM role_module_access WHERE RoleId='a1000000-0000-0000-0000-000000000004' AND Module IN {modules}"), "8")
+if upgrading:
+    check("M&E officers open patient care", sql(f"SELECT COUNT(*) FROM user_module_access WHERE UserId='eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee' AND Module IN {modules}"), "8")
+
+status, signed = call("auth/login", {"organizationCode": "medreach", "userName": "admin", "password": "Admin@123"})
+check("sign in", status, 200)
+status, reply = call("auth/change-password", {"currentPassword": "Admin@123", "newPassword": "River-stone-88"}, signed["token"])
+print("change password:", status)
+status, signed = call("auth/login", {"organizationCode": "medreach", "userName": "admin", "password": "River-stone-88"})
+token = signed["token"]
+status, report = call("stakeholders-dashboard/him-report", token=token)
+check("HIM report", (status, report["registered"], [b["title"] for b in report["registration"]]) if status == 200 else (status, report), (200, 16, ["Gender", "Marital status"]))
+for path in ("patients", "triage", "laboratory", "consultations", "pharmacy", "care-programs", "stakeholders-dashboard", "referrals/queue/Triage"):
+    status, reply = call(path, token=token)
+    check("opens " + path, status, 200)
+triage = call("referrals/queue/Triage", token=token)[1]
+check("waiting for triage", len(triage) if isinstance(triage, list) else triage, 5)
+him = "dddddddd-dddd-dddd-dddd-dddddddddddd"
+status, reply = call("care-programs/register-patient", {"careProgramId": him, "fullName": "Rehearsal Person", "age": 40, "ageUnit": "Years", "sex": "Female"}, token)
+check("a new patient can still be registered", status in (200, 201), True) if status in (200, 201) else check("register", (status, reply), 201)
+stop(process)
+
+stop(start(NEW, ASPNETCORE_ENVIRONMENT="Production"))
+check("a restart changes nothing", sql(live), "27")
+sys.exit("Failed: " + ", ".join(failed) if failed else 0)

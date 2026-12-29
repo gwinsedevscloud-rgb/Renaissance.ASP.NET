@@ -1,0 +1,37 @@
+name: Check database upgrade
+
+# Rehearses a release on a throwaway SQL Server: the live version first, then this branch on top of it.
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths:
+      - "Renaissance.AspNet/backend/**"
+      - ".github/workflows/check-upgrade.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SA: Rehearsal-${{ github.run_id }}-Only
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Start SQL Server and build both versions
+        run: |
+          docker run -d --name sql -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD="$SA" -p 1433:1433 mcr.microsoft.com/mssql/server:2022-latest
+          git worktree add ../live origin/main
+          dotnet publish ../live/Renaissance.AspNet/backend/Renaissance.Api -c Release -o "$RUNNER_TEMP/live" -v q &
+          live=$!
+          dotnet publish Renaissance.AspNet/backend/Renaissance.Api -c Release -o "$RUNNER_TEMP/new" -v q
+          wait $live
+      - name: Upgrade and check
+        run: python3 Renaissance.AspNet/deploy/check_upgrade.py "$RUNNER_TEMP/live" "$RUNNER_TEMP/new"

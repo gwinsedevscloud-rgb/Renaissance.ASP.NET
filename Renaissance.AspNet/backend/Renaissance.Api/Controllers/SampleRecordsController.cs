@@ -15,7 +15,7 @@ namespace Renaissance.Api.Controllers;
 public class SampleRecordsController(RenaissanceDbContext db) : ControllerBase
 {
     /// <summary>What the demonstration seeders write in <see cref="AuditEntity.CreatedBy"/>.</summary>
-    private static readonly string[] Markers = ["sample-seed", "demo-surveillance", "demo-clinical"];
+    private static readonly string[] Markers = ["sample-seed", "demo-surveillance", "demo-clinical", NewSamplePatients.Marker];
 
     [HttpGet]
     public async Task<ActionResult<List<SampleRecordPatientDto>>> Get(CancellationToken cancellationToken)

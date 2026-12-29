@@ -143,6 +143,9 @@ jobs:
 
       - name: Deploy to IIS
         shell: powershell
+        env:
+          MEDREACH_EMAIL_USER: ${{ secrets.MEDREACH_EMAIL_USER }}
+          MEDREACH_EMAIL_PASSWORD: ${{ secrets.MEDREACH_EMAIL_PASSWORD }}
         run: |
           $ErrorActionPreference = "Stop"
           $zip = Get-ChildItem "${{ runner.temp }}/medreach-pkg" -Filter "*.zip" | Select-Object -First 1
