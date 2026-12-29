@@ -1,0 +1,103 @@
+name: Recover MedReach API
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  recover:
+    runs-on: [self-hosted, Windows, medreach-iis]
+    timeout-minutes: 15
+    steps:
+      - name: Check SQL, start it if stopped, and recycle the API
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Continue"
+
+          function Redact([string]$text) {
+            if (-not $text) { return $text }
+            $text = [regex]::Replace($text, '(?i)(Password|Pwd)\s*=\s*[^;]*', '$1=***')
+            $text = [regex]::Replace($text, '(?i)(Jwt:Key|RENAISSANCE_JWT_KEY)\s*[:=]\s*\S+', '$1=***')
+            return $text
+          }
+
+          Write-Host "=== SQL services ==="
+          $sql = @(Get-Service | Where-Object { $_.Name -eq 'MSSQLSERVER' -or $_.Name -like 'MSSQL$*' -or $_.Name -eq 'SQLSERVERAGENT' -or $_.Name -like 'SQLAgent$*' })
+          if ($sql.Count -eq 0) { Write-Host "No SQL Server service found." }
+          $sql | ForEach-Object { Write-Host "$($_.Name) $($_.Status) $($_.StartType)" }
+
+          Write-Host "=== Listeners on 1433 ==="
+          $listeners = @(Get-NetTCPConnection -LocalPort 1433 -State Listen -ErrorAction SilentlyContinue)
+          if ($listeners.Count -eq 0) { Write-Host "Nothing is listening on 1433." }
+          $listeners | ForEach-Object { Write-Host "$($_.LocalAddress):$($_.LocalPort) pid $($_.OwningProcess)" }
+
+          $engine = @($sql | Where-Object { $_.Name -eq 'MSSQLSERVER' -or $_.Name -like 'MSSQL$*' })
+          foreach ($svc in $engine) {
+            if ($svc.Status -ne 'Running') {
+              Write-Host "Starting $($svc.Name)..."
+              try {
+                Start-Service -Name $svc.Name -ErrorAction Stop
+                Write-Host "$($svc.Name) started."
+              } catch {
+                Write-Host "Could not start $($svc.Name): $($_.Exception.Message)"
+              }
+            }
+          }
+
+          if ($engine.Count -gt 0) {
+            $deadline = (Get-Date).AddSeconds(40)
+            do {
+              $up = @(Get-NetTCPConnection -LocalPort 1433 -State Listen -ErrorAction SilentlyContinue)
+              if ($up.Count -gt 0) { break }
+              Start-Sleep -Seconds 2
+            } while ((Get-Date) -lt $deadline)
+            $up = @(Get-NetTCPConnection -LocalPort 1433 -State Listen -ErrorAction SilentlyContinue)
+            Write-Host "1433 listeners after wait: $($up.Count)"
+          }
+
+          Write-Host "=== Recent application errors ==="
+          try {
+            Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 2; StartTime = (Get-Date).AddHours(-18) } -MaxEvents 12 -ErrorAction Stop |
+              ForEach-Object {
+                $msg = Redact (($_.Message -replace '\s+', ' ').Substring(0, [Math]::Min(400, ($_.Message -replace '\s+', ' ').Length)))
+                Write-Host "$($_.TimeCreated.ToString('s')) $($_.ProviderName): $msg"
+              }
+          } catch {
+            Write-Host "Event log: $($_.Exception.Message)"
+          }
+
+          Write-Host "=== API stdout logs ==="
+          $roots = @('C:\inetpub\wwwroot\MedReach\api\logs', 'C:\inetpub\MedReach\api\logs')
+          $foundLog = $false
+          foreach ($root in $roots) {
+            if (-not (Test-Path $root)) { continue }
+            Get-ChildItem $root -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 2 | ForEach-Object {
+              $foundLog = $true
+              Write-Host $_.FullName
+              Get-Content $_.FullName -Tail 30 | ForEach-Object { Write-Host (Redact $_) }
+            }
+          }
+          if (-not $foundLog) { Write-Host "No API stdout log folder." }
+
+          Write-Host "=== Recycle API app pool ==="
+          Import-Module WebAdministration
+          $pool = 'MedReach-api'
+          if (Test-Path "IIS:\AppPools\$pool") {
+            Restart-WebAppPool -Name $pool
+            Write-Host "Recycled $pool"
+          } else {
+            Write-Host "App pool $pool was not found."
+            Get-ChildItem IIS:\AppPools | ForEach-Object { Write-Host "$($_.Name) $($_.State)" }
+          }
+
+          Start-Sleep -Seconds 12
+          Write-Host "=== Local API check ==="
+          try {
+            $resp = Invoke-WebRequest -UseBasicParsing -Uri 'https://medreach.ecews.org/api/api/settings/public' -TimeoutSec 30
+            Write-Host "settings $($resp.StatusCode)"
+          } catch {
+            $code = $_.Exception.Response.StatusCode.value__
+            Write-Host "settings failed $code $($_.Exception.Message)"
+          }
