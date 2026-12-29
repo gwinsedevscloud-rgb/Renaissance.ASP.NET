@@ -302,6 +302,11 @@
         try
         {
             var result = await SyncOrch.PullConfigAsync();
+            if (await Cache.StartAsync(Auth.User!.Id) is { } notice)
+            {
+                Notifications.ToastInfo("Programme", notice);
+            }
+
             if (result.Ok) Notifications.ShowSuccess(result.Message);
             else Notifications.ShowWarning(result.Message);
         }

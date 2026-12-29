@@ -235,6 +235,11 @@
             {
                 Notifications.ToastSuccess("Welcome", Auth.User?.FullName ?? "Signed in");
             }
+            if (await Cache.StartAsync(Auth.User!.Id) is { } notice)
+            {
+                Notifications.ShowInfo(notice);
+            }
+
             Nav.NavigateTo(Cache.NeedsChoice ? "programme" : "");
         }
         catch (Exception ex)

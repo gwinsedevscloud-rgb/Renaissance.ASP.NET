@@ -6,6 +6,7 @@
 @inject RenaissanceApiClient Api
 @inject HospitalModuleStateService ModuleState
 @inject OutreachStateService Outreach
+@inject NotificationService Notifications
 @inject NavigationManager Nav
 
 <PageTitle>Sign in - MedReach</PageTitle>
@@ -184,8 +185,12 @@
             {
                 await ModuleState.LoadAsync(Api);
                 await Outreach.ForgetChoiceAsync();
-                await Outreach.LoadAsync(Api);
-                Nav.NavigateTo(Outreach.NeedsChoice ? "/programme" : "/");
+                if (await Outreach.StartAsync(Api, result.User.Id) is { } notice)
+                {
+                    Notifications.ShowSuccess(notice);
+                }
+
+                Nav.NavigateTo("/");
             }
         }
         catch (Exception ex)

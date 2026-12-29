@@ -417,6 +417,11 @@ else
                 Notifications.ShowWarning(result.Message);
             }
 
+            if (await Cache.StartAsync(Auth.User!.Id) is { } notice)
+            {
+                Notifications.ToastInfo("Programme", notice);
+            }
+
             if (Cache.NeedsChoice)
             {
                 Nav.NavigateTo("programme");

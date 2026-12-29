@@ -74,7 +74,7 @@
 
     private async Task ChooseAsync(Guid programId)
     {
-        await Cache.ChooseAsync(programId);
+        await Cache.ChooseAsync(programId, Auth.User?.Id);
         Nav.NavigateTo("");
     }
 }

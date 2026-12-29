@@ -450,14 +450,43 @@ public sealed class OutreachCacheService
         return owner is not null && IsOtherProgramme(owner.Program.Id) ? owner.Program : null;
     }
 
-    public async Task ChooseAsync(Guid programId)
+    /// <param name="rememberFor">The person who chose, so their next sign-in opens on the same programme.</param>
+    public async Task ChooseAsync(Guid programId, Guid? rememberFor = null)
     {
         _chosenId = programId;
         Show();
         await _js.InvokeVoidAsync("localStorage.setItem", ChoiceKey, programId.ToString());
+        if (rememberFor is { } userId)
+        {
+            await _js.InvokeVoidAsync("localStorage.setItem", LastKey(userId), programId.ToString());
+        }
     }
 
-    /// <summary>Each sign-in starts by choosing again.</summary>
+    /// <summary>
+    /// Opens the tablet on a programme without asking: the one this person used last here, else the first that is
+    /// running. A programme that ended while in use is not replaced, so staff notice and choose. Returns a message
+    /// to show when the tablet had to pick between several.
+    /// </summary>
+    public async Task<string?> StartAsync(Guid userId)
+    {
+        if (_chosenId is not null || Programmes.Count == 0)
+        {
+            return null;
+        }
+
+        var last = Guid.TryParse(await _js.InvokeAsync<string?>("localStorage.getItem", LastKey(userId)), out var id)
+            ? Programmes.FirstOrDefault(p => p.Program.Id == id)
+            : null;
+        var start = last ?? Programmes[0];
+        await ChooseAsync(start.Program.Id);
+        return last is null && Programmes.Count > 1
+            ? $"You are working on {ProgrammeNames.Short(start.Program.ProgramType)}: {start.Program.Name}. To change it, open the menu under your name."
+            : null;
+    }
+
+    private static string LastKey(Guid userId) => $"{ChoiceKey}.last.{userId}";
+
+    /// <summary>Each sign-in starts afresh, because another person may be using this tablet.</summary>
     public async Task ForgetChoiceAsync()
     {
         _chosenId = null;

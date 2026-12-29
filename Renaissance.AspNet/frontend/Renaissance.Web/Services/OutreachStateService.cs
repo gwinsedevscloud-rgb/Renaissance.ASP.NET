@@ -12,11 +12,16 @@ public sealed class OutreachStateService
     private const string ChoiceKey = "renaissance.programme";
 
     private readonly ProtectedSessionStorage _session;
+    private readonly ProtectedLocalStorage _local;
     private OutreachStatusDto _loaded = new();
     private OutreachStatusDto _status = new();
     private Guid? _chosenId;
 
-    public OutreachStateService(ProtectedSessionStorage session) => _session = session;
+    public OutreachStateService(ProtectedSessionStorage session, ProtectedLocalStorage local)
+    {
+        _session = session;
+        _local = local;
+    }
 
     public event Action? Changed;
 
@@ -65,13 +70,17 @@ public sealed class OutreachStateService
         Update();
     }
 
-    public async Task ChooseAsync(Guid programId, Guid userId)
+    public async Task ChooseAsync(Guid programId, Guid userId, bool remember = true)
     {
         _chosenId = programId;
         Update();
         try
         {
             await _session.SetAsync(ChoiceKey, $"{userId}|{programId}");
+            if (remember)
+            {
+                await _local.SetAsync(LastKey(userId), $"{userId}|{programId}");
+            }
         }
         catch
         {
@@ -79,24 +88,48 @@ public sealed class OutreachStateService
         }
     }
 
-    /// <summary>Brings the choice back after a page reload.</summary>
-    public async Task RestoreChoiceAsync(Guid userId)
+    /// <summary>
+    /// Opens the app on a programme without asking: the one in use in this browser tab, else the one this person
+    /// used last, else the first that is running. A programme that ended while in use is not replaced, so staff
+    /// notice and choose. Returns a message to show when the app had to pick between several.
+    /// </summary>
+    public async Task<string?> StartAsync(RenaissanceApiClient api, Guid userId, CancellationToken ct = default)
+    {
+        var status = await api.GetOutreachStatusAsync(ct);
+        bool IsRunning(Guid? id) => status.Programmes.Any(p => p.Program.Id == id);
+
+        var picked = false;
+        _chosenId = await ReadChoiceAsync(_session, ChoiceKey, userId);
+        if (_chosenId is null && status.Programmes.Count > 0)
+        {
+            var last = await ReadChoiceAsync(_local, LastKey(userId), userId);
+            picked = !IsRunning(last) && status.Programmes.Count > 1;
+            await ChooseAsync(IsRunning(last) ? last!.Value : status.Programmes[0].Program.Id, userId, remember: false);
+        }
+
+        Apply(status);
+        return picked && Chosen is { } chosen
+            ? $"You are working on {ProgrammeNames.Short(chosen.Program.ProgramType)}: {chosen.Program.Name}. To change it, open Programme in the menu."
+            : null;
+    }
+
+    private static string LastKey(Guid userId) => $"{ChoiceKey}.last.{userId}";
+
+    private static async Task<Guid?> ReadChoiceAsync(ProtectedBrowserStorage storage, string key, Guid userId)
     {
         try
         {
-            var stored = await _session.GetAsync<string>(ChoiceKey);
+            var stored = await storage.GetAsync<string>(key);
             var parts = stored.Success ? stored.Value?.Split('|') : null;
-            _chosenId = parts is [var user, var program] && user == userId.ToString() && Guid.TryParse(program, out var id) ? id : null;
+            return parts is [var user, var program] && user == userId.ToString() && Guid.TryParse(program, out var id) ? id : null;
         }
         catch
         {
-            _chosenId = null;
+            return null;
         }
-
-        Update();
     }
 
-    /// <summary>Each sign-in starts by choosing again.</summary>
+    /// <summary>Each sign-in starts afresh, because another person may be using this browser.</summary>
     public async Task ForgetChoiceAsync()
     {
         _chosenId = null;

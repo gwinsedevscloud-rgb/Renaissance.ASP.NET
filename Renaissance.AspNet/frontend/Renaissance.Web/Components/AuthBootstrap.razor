@@ -2,6 +2,7 @@
 @inject RenaissanceApiClient Api
 @inject HospitalModuleStateService ModuleState
 @inject OutreachStateService Outreach
+@inject NotificationService Notifications
 
 @if (!Auth.IsReady)
 {
@@ -48,8 +49,10 @@ else
                     if (!me.MustChangePassword)
                     {
                         await ModuleState.LoadAsync(Api, cts.Token);
-                        await Outreach.RestoreChoiceAsync(me.Id);
-                        await Outreach.LoadAsync(Api, cts.Token);
+                        if (await Outreach.StartAsync(Api, me.Id, cts.Token) is { } notice)
+                        {
+                            Notifications.ShowSuccess(notice);
+                        }
                     }
                 }
             }

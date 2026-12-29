@@ -232,6 +232,11 @@
         BgSync.Changed += OnBg;
         Notifications.BannerChanged += OnBanner;
         Nav.LocationChanged += OnLocationChanged;
+        if (Auth.IsAuthenticated && await Cache.StartAsync(Auth.User!.Id) is { } notice)
+        {
+            Notifications.ShowInfo(notice);
+        }
+
         _banner = Notifications.TakeBanner();
         _bannerKind = Notifications.BannerKind;
 
@@ -249,7 +254,7 @@
         RequireProgramme();
     }
 
-    // Records cannot be mixed between HIM and VF+, so a programme is chosen before anything is captured.
+    // Records cannot be mixed between HIM and VF+, so there is always one in use before anything is captured.
     // Checked on moving between pages only, so a form that is being filled in is never closed.
     private void RequireProgramme()
     {
