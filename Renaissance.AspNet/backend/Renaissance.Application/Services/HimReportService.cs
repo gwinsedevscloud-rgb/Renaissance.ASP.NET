@@ -32,7 +32,7 @@ public class HimReportService(IApplicationDbContext db, ITenantContext tenant) :
     ];
 
     private sealed record Person(
-        Guid Id, string Sex, int Age, string AgeUnit, string? MaritalStatus, string? Occupation, string? Education, DateTime? At)
+        Guid Id, string Sex, int Age, string AgeUnit, string? MaritalStatus, DateTime? At)
     {
         public int? Years => ClinicalRanges.AgeInYears(Age, AgeUnit);
 
@@ -58,7 +58,7 @@ public class HimReportService(IApplicationDbContext db, ITenantContext tenant) :
 
         var people = await db.Patients.AsNoTracking()
             .Where(p => !p.Archived && p.CareProgramId != null && ids.Contains(p.CareProgramId.Value))
-            .Select(p => new Person(p.Id, p.Sex, p.Age, p.AgeUnit, p.MaritalStatus, p.Occupation, p.Education, p.CreatedDate))
+            .Select(p => new Person(p.Id, p.Sex, p.Age, p.AgeUnit, p.MaritalStatus, p.CreatedDate))
             .ToDictionaryAsync(p => p.Id, cancellationToken);
 
         // Medicine counts on the day it was given, everything else on the day it was recorded. Oldest first.
@@ -158,9 +158,7 @@ public class HimReportService(IApplicationDbContext db, ITenantContext tenant) :
             Registration =
             [
                 Answers("Gender", registered, p => p.Sex),
-                Answers("Marital status", registered, p => p.MaritalStatus),
-                Answers("Occupation", registered, p => p.Occupation),
-                Answers("Level of education", registered, p => p.Education)
+                Answers("Marital status", registered, p => p.MaritalStatus)
             ],
             AgeAndSex = ByAge(group =>
             {
