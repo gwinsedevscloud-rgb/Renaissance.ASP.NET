@@ -44,11 +44,42 @@ jobs:
               Write-Host "$($_.LocalAddress):$($_.LocalPort) pid $($_.OwningProcess) $($proc.ProcessName)"
             }
 
-          Write-Host "=== Local SQL probes ==="
-          foreach ($target in @('localhost,1433', '127.0.0.1,1433', '.\SQLEXPRESS', '.\TMSEXPRESS', 'tcp:108.143.65.128,1433')) {
+          function Test-Sql([string]$target) {
             $out = & sqlcmd -S $target -E -l 8 -W -h -1 -Q "SET NOCOUNT ON; SELECT @@SERVERNAME;" 2>&1 | Out-String
-            $ok = $LASTEXITCODE -eq 0
-            Write-Host ("probe {0}: exit {1} {2}" -f $target, $LASTEXITCODE, (Redact ($out.Trim() -replace '\s+', ' ')))
+            $code = $LASTEXITCODE
+            Write-Host ("probe {0}: exit {1} {2}" -f $target, $code, (Redact ($out.Trim() -replace '\s+', ' ')))
+            return ($code -eq 0)
+          }
+
+          Write-Host "=== Local SQL probes ==="
+          $sqlOk = Test-Sql 'localhost,1433'
+          [void](Test-Sql '.\SQLEXPRESS')
+          [void](Test-Sql '.\TMSEXPRESS')
+
+          if (-not $sqlOk) {
+            Write-Host "=== Restart SQLEXPRESS ==="
+            $svc = Get-Service -Name 'MSSQL$SQLEXPRESS' -ErrorAction SilentlyContinue
+            if (-not $svc) {
+              Write-Host "MSSQL`$SQLEXPRESS was not found."
+            } else {
+              try {
+                Restart-Service -Name 'MSSQL$SQLEXPRESS' -Force -ErrorAction Stop
+                Write-Host "Restarted MSSQL`$SQLEXPRESS. Status $((Get-Service 'MSSQL$SQLEXPRESS').Status)"
+              } catch {
+                Write-Host "Could not restart MSSQL`$SQLEXPRESS: $($_.Exception.Message)"
+              }
+              $deadline = (Get-Date).AddSeconds(90)
+              do {
+                Start-Sleep -Seconds 5
+                $sqlOk = Test-Sql 'localhost,1433'
+                if ($sqlOk) { break }
+              } while ((Get-Date) -lt $deadline)
+            }
+          }
+
+          if ($sqlOk) {
+            $db = & sqlcmd -S 'localhost,1433' -E -l 8 -W -h -1 -Q "SET NOCOUNT ON; SELECT name FROM sys.databases WHERE name = N'RenaissanceDb';" 2>&1 | Out-String
+            Write-Host ("RenaissanceDb present: {0}" -f ($(if ($db -match 'RenaissanceDb') { 'yes' } else { 'no' })))
           }
 
           Write-Host "=== Firewall rules mentioning 1433 ==="
@@ -71,6 +102,8 @@ jobs:
           if (Test-Path $secretsFile) {
             $stored = Get-Content $secretsFile -Raw | ConvertFrom-Json
             Show-ConnectionTarget ([string]$stored.ConnectionString)
+            $pool = if ([string]$stored.ConnectionString -match '(?i)Max Pool Size\s*=\s*(\d+)') { $Matches[1] } else { 'default' }
+            Write-Host "Max Pool Size: $pool"
             Write-Host ("JWT key length: {0}" -f ([string]$stored.JwtKey).Length)
           }
 
@@ -150,18 +183,14 @@ jobs:
           Start-Sleep -Seconds 15
 
           Write-Host "=== Local API check ==="
-          foreach ($url in @(
-            'http://127.0.0.1/api/api/settings/public',
-            'https://127.0.0.1/api/api/settings/public'
-          )) {
-            try {
-              $resp = Invoke-WebRequest -UseBasicParsing -Uri $url -Headers @{ Host = 'medreach.ecews.org' } -TimeoutSec 45
-              Write-Host "$url $($resp.StatusCode)"
-            } catch {
-              $code = $null
-              if ($_.Exception.Response) { $code = [int]$_.Exception.Response.StatusCode }
-              Write-Host "$url failed $code $($_.Exception.Message)"
-            }
+          $apiCode = $null
+          try {
+            $resp = Invoke-WebRequest -UseBasicParsing -Uri 'https://127.0.0.1/api/api/settings/public' -Headers @{ Host = 'medreach.ecews.org' } -TimeoutSec 45
+            $apiCode = [int]$resp.StatusCode
+            Write-Host "https://127.0.0.1/api/api/settings/public $apiCode"
+          } catch {
+            if ($_.Exception.Response) { $apiCode = [int]$_.Exception.Response.StatusCode }
+            Write-Host "https://127.0.0.1/api/api/settings/public failed $apiCode $($_.Exception.Message)"
           }
 
           Write-Host "=== stdout tail ==="
@@ -179,3 +208,5 @@ jobs:
               Write-Host "stdout logging disabled again"
             }
           }
+
+          if ($apiCode -ne 200) { exit 1 }
