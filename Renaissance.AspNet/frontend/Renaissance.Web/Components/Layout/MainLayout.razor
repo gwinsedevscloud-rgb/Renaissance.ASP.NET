@@ -121,9 +121,9 @@
 
             @if (Auth.HasModule(AppModule.Stakeholders))
             {
-                <a class="ren-side-link @(_stakeholdersActive ? "active" : null)" href="/stakeholders" @onclick="CloseSidebar" title="Stakeholders">
+                <a class="ren-side-link @(_stakeholdersActive ? "active" : null)" href="/stakeholders" @onclick="CloseSidebar" title="@(Outreach.ChoosesProgramme ? "Dashboard" : "Stakeholders")">
                     <span class="ren-side-ico"><i class="bi bi-graph-up-arrow"></i></span>
-                    <span>Stakeholders</span>
+                    <span>@(Outreach.ChoosesProgramme ? "Dashboard" : "Stakeholders")</span>
                 </a>
                 @if (Outreach.ChoosesProgramme)
                 {
