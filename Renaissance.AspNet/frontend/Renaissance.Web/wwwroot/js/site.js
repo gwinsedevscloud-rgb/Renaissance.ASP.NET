@@ -150,3 +150,54 @@ window.renaissanceCopyText = async (text) => {
     document.addEventListener('DOMContentLoaded', syncHeader);
     syncHeader();
 })();
+
+// Cuts the empty white or clear border off MedReach's uploaded logo, so the logo itself fills the space it is given.
+(() => {
+    const trim = img => {
+        const { naturalWidth: w, naturalHeight: h } = img;
+        if (!w || !h) {
+            return;
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(img, 0, 0);
+        const px = ctx.getImageData(0, 0, w, h).data;
+        let left = w, top = h, right = -1, bottom = -1;
+        for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+                const i = (y * w + x) * 4;
+                if (px[i + 3] > 12 && Math.min(px[i], px[i + 1], px[i + 2]) < 235) {
+                    left = Math.min(left, x);
+                    right = Math.max(right, x);
+                    top = Math.min(top, y);
+                    bottom = y;
+                }
+            }
+        }
+
+        const width = right - left + 1;
+        const height = bottom - top + 1;
+        // Nothing to see, or already close to the edges.
+        if (right < 0 || (width > w * 0.97 && height > h * 0.97)) {
+            return;
+        }
+
+        canvas.width = width;
+        canvas.height = height;
+        ctx.drawImage(img, -left, -top);
+        img.src = canvas.toDataURL('image/png');
+    };
+
+    document.addEventListener('load', e => {
+        if (e.target.matches?.('.is-full .brand-logo')) {
+            try {
+                trim(e.target);
+            } catch {
+                // The logo is shown as it was uploaded.
+            }
+        }
+    }, true);
+})();

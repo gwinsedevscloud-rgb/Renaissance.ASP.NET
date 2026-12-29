@@ -328,6 +328,13 @@ h2:focus-visible,
 .ren-sidebar-brand .brand-logo { max-height: 4.25rem; }
 .ren-mobile-brand .brand-logo { max-height: 2.6rem; }
 
+/* An uploaded logo on its own row, with the menu button above it. */
+.ren-sidebar-brand.is-full { flex-direction: column-reverse; align-items: stretch; gap: 0.2rem; padding: 0.4rem 0.5rem 0.75rem; }
+.ren-sidebar-brand.is-full .ren-sidebar-collapse,
+.ren-sidebar-brand.is-full .ren-sidebar-close { align-self: flex-end; }
+.ren-sidebar-brand.is-full .brand-logo { width: 100%; max-height: 9rem; object-position: center; }
+.ren-mobile-bar.is-full .brand-logo { max-height: 3.4rem; }
+
 .ren-sidebar-brand-link.has-logo { flex-direction: column; align-items: flex-start; gap: 0.45rem; }
 .ren-sidebar-brand-link.has-logo .brand-icon { display: none; }
 

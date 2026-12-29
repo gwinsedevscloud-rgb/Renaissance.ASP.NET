@@ -24,6 +24,9 @@ public class BrandLogoService
         ? (id == _loadedFor ? _uploaded : null) ?? BuiltIn(user.OrganizationCode)
         : null;
 
+    /// <summary>True when the logo was uploaded, so its shape is not known in advance.</summary>
+    public bool IsUploaded => _uploaded is not null && _auth.User?.TenantId is { } id && id == _loadedFor;
+
     public event Action? Changed;
 
     /// <summary>The MedReach company comes with the Renaissance logo; an uploaded one replaces it.</summary>

@@ -20,7 +20,7 @@
     <aside class="ren-sidebar" id="mainNav" aria-label="Main navigation">
         <div class="ren-sidebar-glow" aria-hidden="true"></div>
 
-        <div class="ren-sidebar-brand">
+        <div class="ren-sidebar-brand @(FullLogo ? "is-full" : null)">
             <a class="ren-sidebar-brand-link @(Brand.Url is null ? null : "has-logo")" href="/" @onclick="CloseSidebar" title="@(_facilityName ?? "MedReach")">
                 <span class="brand-icon"><i class="bi bi-heart-pulse-fill"></i></span>
                 @if (Brand.Url is { } logo)
@@ -254,7 +254,7 @@
     <div class="ren-sidebar-backdrop" @onclick="CloseSidebar" aria-hidden="true"></div>
 
     <div class="ren-shell-body">
-        <header class="ren-mobile-bar d-lg-none">
+        <header class="ren-mobile-bar d-lg-none @(FullLogo ? "is-full" : null)">
             <button type="button" class="ren-mobile-toggle" @onclick="OpenSidebar" aria-label="Open menu">
                 <i class="bi bi-list"></i>
             </button>
@@ -326,6 +326,9 @@
 </div>
 
 @code {
+    // MedReach's uploaded logo gets the menu's whole width, so a wide one with several company names stays readable.
+    private bool FullLogo => Outreach.ChoosesProgramme && Brand.IsUploaded;
+
     private string? _successMessage;
     private bool _passingOn;
     private bool _homeActive;
