@@ -119,11 +119,27 @@ jobs:
     steps:
       # No git checkout — the IIS host may not have Git on PATH.
       # Install script ships inside the MedReach-IIS.zip under deploy/.
+      # Download the release zip with PowerShell. The Node artifact action
+      # ran out of memory on this server.
       - name: Download IIS package
-        uses: actions/download-artifact@v4
-        with:
-          name: MedReach-IIS
-          path: ${{ runner.temp }}/medreach-pkg
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $os = Get-CimInstance Win32_OperatingSystem
+          $freeMb = [math]::Round($os.FreePhysicalMemory / 1024)
+          $totalMb = [math]::Round($os.TotalVisibleMemorySize / 1024)
+          Write-Host "Memory free ${freeMb} MB of ${totalMb} MB"
+          $dir = "${{ runner.temp }}/medreach-pkg"
+          if (Test-Path $dir) { Remove-Item $dir -Recurse -Force }
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          $zip = Join-Path $dir "MedReach-IIS.zip"
+          $url = "https://github.com/${{ github.repository }}/releases/download/iis-latest/MedReach-IIS.zip"
+          Write-Host "Downloading $url"
+          Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $zip
+          if (-not (Test-Path $zip) -or (Get-Item $zip).Length -lt 1000000) {
+            throw "MedReach-IIS.zip download failed."
+          }
+          Write-Host "Downloaded $((Get-Item $zip).Length) bytes"
 
       - name: Deploy to IIS
         shell: powershell
