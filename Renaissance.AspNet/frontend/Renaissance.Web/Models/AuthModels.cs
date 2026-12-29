@@ -192,6 +192,22 @@ public static class ModuleNav
     public static string DisplayName(AppModule module)
         => All.FirstOrDefault(m => m.Module == module)?.Label ?? module.ToString();
 
+    public static bool IsPatientDashboard(string path)
+        => path.StartsWith("patient-dashboard", StringComparison.OrdinalIgnoreCase)
+           || path.StartsWith("client-dashboard", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Where staff who may not open the patient dashboard go instead: the patient's details, their own station, or home.</summary>
+    public static string WithoutDashboard(Func<AppModule, bool> has, Guid patientId)
+    {
+        if (has(AppModule.Clients))
+        {
+            return $"/patients/details/{patientId}";
+        }
+
+        var stations = Clinical.Where(m => has(m.Module)).ToList();
+        return stations.Count == 1 ? stations[0].Href : "/";
+    }
+
     public static AppModule? ModuleForPath(string path)
     {
         if (string.IsNullOrEmpty(path)

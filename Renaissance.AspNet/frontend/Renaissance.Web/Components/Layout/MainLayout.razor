@@ -330,6 +330,7 @@
 
 @code {
     private string? _successMessage;
+    private bool _passingOn;
     private bool _homeActive;
     private bool _clientsActive;
     private bool _clinicalActive;
@@ -418,6 +419,12 @@
     private async void OnLocationChanged(object? sender, LocationChangedEventArgs e)
     {
         ApplyRouteState();
+        // A page that only passes on to another one leaves the message for that page.
+        if (!_passingOn)
+        {
+            _successMessage = Notifications.TakeMessage();
+        }
+
         _sidebarOpen = false;
         try
         {
@@ -463,6 +470,9 @@
             .ToList();
 
         _denied = required is not null && !Auth.HasModule(required.Value);
+        // The patient dashboard sends staff without access to a page they may open.
+        _passingOn = _denied && ModuleNav.IsPatientDashboard(path);
+        _denied &= !_passingOn;
         _outreachActive = false;
         if (TryParseOutreachEnrolled(path, out var enrolledProgramId))
         {

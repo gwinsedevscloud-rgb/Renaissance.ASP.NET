@@ -3,12 +3,19 @@
 @rendermode InteractiveServer
 @inject RenaissanceApiClient Api
 @inject AuthStateService Auth
+@inject NavigationManager Nav
 
 <PageTitle>Patient Dashboard - MedReach</PageTitle>
 
 @if (_loading)
 {
     <LoadingState Message="Loading dashboard..." />
+}
+else if (_refused)
+{
+    <EmptyPanel Icon="bi-shield-x" Title="You do not have access to this page" Message="Your work is saved. Ask an administrator if you need to open patient dashboards.">
+        <a class="btn btn-primary" href="/">Back to home</a>
+    </EmptyPanel>
 }
 else if (_dashboard is null)
 {
@@ -287,6 +294,7 @@ else
 
     private ClientDashboardViewModel? _dashboard;
     private bool _loading = true;
+    private bool _refused;
 
     private int TotalRecords =>
         _dashboard is null ? 0
@@ -304,7 +312,23 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        _dashboard = await Api.GetDashboardAsync(Id);
+        // Every service point comes here after saving, also for staff who may not open this page.
+        if (!Auth.HasModule(AppModule.ClientDashboard))
+        {
+            Nav.NavigateTo(ModuleNav.WithoutDashboard(Auth.HasModule, Id), replace: true);
+            return;
+        }
+
+        try
+        {
+            _dashboard = await Api.GetDashboardAsync(Id);
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Forbidden)
+        {
+            // The right was taken away since this person signed in.
+            _refused = true;
+        }
+
         _loading = false;
     }
 }

@@ -85,7 +85,7 @@
                             @if (Outreach.ChoosesProgramme)
                             {
                                 @* Covers the whole row, so a click anywhere on it opens the patient. *@
-                                <a class="triage-feed-open" href="@PatientHref(t.PatientId)"
+                                <a class="triage-feed-open" href="@($"/patient-dashboard/{t.PatientId}")"
                                    aria-label="@($"Open {(patient is null ? "patient" : ClientDisplayHelper.DisplayName(patient))}")"></a>
                             }
                             @if (_positives[t.PatientId].Any())
@@ -208,10 +208,6 @@
             _positivesFailed = true;
         }
     }
-
-    // The patient dashboard needs its own permission; without it the plain details page still opens.
-    private string PatientHref(Guid id)
-        => Auth.HasModule(AppModule.ClientDashboard) ? $"/patient-dashboard/{id}" : $"/patients/details/{id}";
 
     private Patient? Patient(Guid id) => _patients.GetValueOrDefault(id);
 }
