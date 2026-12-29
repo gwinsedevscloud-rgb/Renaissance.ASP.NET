@@ -184,10 +184,7 @@
                         </p>
 
                         <div class="client-card-outreach">
-                            @if (ShowsOutreach)
-                            {
-                                <PatientOutreachCell Patient="p" />
-                            }
+                            <PatientOutreachCell Patient="p" />
 
                             @if (p.ClinicalHistory.Count > 0)
 
@@ -271,7 +268,7 @@
 
                 <table class="table table-hover mb-0 clients-table">
 
-                    <ModuleRecordColGroup Widths="@(ShowsOutreach ? new[] { "17%", "13%", "12%", "8%", "8%", "15%", "15%", "12%" } : new[] { "21%", "15%", "9%", "10%", "13%", "15%", "17%" })" />
+                    <ModuleRecordColGroup Widths="@(Outreach.ChoosesProgramme ? new[] { "18%", "15%", "13%", "8%", "9%", "8%", "13%", "16%" } : new[] { "17%", "13%", "12%", "8%", "8%", "15%", "15%", "12%" })" />
 
                     <thead>
 
@@ -279,10 +276,7 @@
 
                             <th>Patient</th>
 
-                            @if (ShowsOutreach)
-                            {
-                                <th>Outreach</th>
-                            }
+                            <th>Outreach</th>
 
                             <th>Visit history</th>
 
@@ -330,10 +324,7 @@
 
                             </td>
 
-                            @if (ShowsOutreach)
-                            {
-                                <td><PatientOutreachCell Patient="p" /></td>
-                            }
+                            <td><PatientOutreachCell Patient="p" /></td>
 
                             <td>
 
@@ -456,7 +447,7 @@
 
                             <tr class="patient-history-row">
 
-                                <td colspan="@(ShowsOutreach ? 8 : 7)">
+                                <td colspan="8">
 
                                     <div class="patient-history-panel">
 
@@ -505,8 +496,6 @@
 
 
 @code {
-    // MedReach leaves it out: the patient number already begins with the outreach code.
-    private bool ShowsOutreach => !Outreach.ChoosesProgramme;
 
     private List<Patient> _patients = [];
 

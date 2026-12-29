@@ -1,9 +1,14 @@
+@inject OutreachStateService Outreach
+
 @if (Patient.CareProgramId.HasValue && !string.IsNullOrWhiteSpace(Patient.CareProgramName))
 {
     <span class="patient-outreach-badge outreach-primary">
         <i class="bi bi-megaphone"></i>
         @Patient.CareProgramName
     </span>
+    @* MedReach shows the date in its own column. *@
+    @if (!Outreach.ChoosesProgramme)
+    {
     <span class="patient-outreach-meta">
         Registered @((Patient.OutreachRegisteredAt ?? Patient.CreatedDate)?.ToLocalTime().ToString("d") ?? "—")
         @if (!string.IsNullOrWhiteSpace(Patient.OutreachCode))
@@ -11,6 +16,7 @@
             <text> · @Patient.OutreachCode</text>
         }
     </span>
+    }
 }
 else
 {
