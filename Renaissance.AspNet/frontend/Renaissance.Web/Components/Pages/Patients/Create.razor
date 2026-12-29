@@ -48,10 +48,13 @@
                         <i class="bi @ChecklistIcon(!string.IsNullOrWhiteSpace(_patient.PhoneNumber))"></i>
                         Phone (recommended)
                     </li>
-                    <li class="@ChecklistClass(!string.IsNullOrWhiteSpace(_patient.Address))">
-                        <i class="bi @ChecklistIcon(!string.IsNullOrWhiteSpace(_patient.Address))"></i>
-                        Address (recommended)
-                    </li>
+                    @if (!Outreach.ChoosesProgramme)
+                    {
+                        <li class="@ChecklistClass(!string.IsNullOrWhiteSpace(_patient.Address))">
+                            <i class="bi @ChecklistIcon(!string.IsNullOrWhiteSpace(_patient.Address))"></i>
+                            Address (recommended)
+                        </li>
+                    }
                 </ul>
             </div>
 

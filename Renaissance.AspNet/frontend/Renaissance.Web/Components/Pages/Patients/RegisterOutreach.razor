@@ -208,7 +208,7 @@
                         </div>
                     </FormSection>
 
-                    <FormSection Title="Background" Subtitle="Social and cultural details" Icon="bi-journal-text" IconBgClass="feature-icon-blue">
+                    <FormSection Title="Background" Subtitle="@(Outreach.ChoosesProgramme ? "Marital status, work, and education" : "Social and cultural details")" Icon="bi-journal-text" IconBgClass="feature-icon-blue">
                         <div class="row g-3">
                             <div class="col-md-6">
                                 <FormLabel Text="Marital status" />
@@ -221,19 +221,22 @@
                                     <option value="Widowed">Widowed</option>
                                 </InputSelect>
                             </div>
-                            <div class="col-md-6">
-                                <FormLabel Text="Tribe" />
-                                <InputText class="form-control" @bind-Value="_request.Tribe" placeholder="e.g. Hausa, Yoruba, Igbo, Fulani, Ijaw, Kanuri, Ibibio, Tiv, Edo, Nupe…" />
-                            </div>
-                            <div class="col-md-6">
-                                <FormLabel Text="Religion" />
-                                <InputSelect class="form-select" @bind-Value="_request.Religion">
-                                    <option value="">Select</option>
-                                    <option value="Christian">Christian</option>
-                                    <option value="Islam">Islam</option>
-                                    <option value="Trad">Trad</option>
-                                </InputSelect>
-                            </div>
+                            @if (!Outreach.ChoosesProgramme)
+                            {
+                                <div class="col-md-6">
+                                    <FormLabel Text="Tribe" />
+                                    <InputText class="form-control" @bind-Value="_request.Tribe" placeholder="e.g. Hausa, Yoruba, Igbo, Fulani, Ijaw, Kanuri, Ibibio, Tiv, Edo, Nupe…" />
+                                </div>
+                                <div class="col-md-6">
+                                    <FormLabel Text="Religion" />
+                                    <InputSelect class="form-select" @bind-Value="_request.Religion">
+                                        <option value="">Select</option>
+                                        <option value="Christian">Christian</option>
+                                        <option value="Islam">Islam</option>
+                                        <option value="Trad">Trad</option>
+                                    </InputSelect>
+                                </div>
+                            }
                             <div class="col-md-6">
                                 <FormLabel Text="Occupation" Icon="bi-briefcase" />
                                 <InputSelect class="form-select" @bind-Value="_request.Occupation">
@@ -266,17 +269,20 @@
                         </div>
                     </FormSection>
 
-                    <FormSection Title="Address" Subtitle="Where the patient can be reached" Icon="bi-geo-alt" IconBgClass="feature-icon-violet">
-                        <div class="row g-3">
-                            <div class="col-12">
-                                <FormLabel Text="Address" Icon="bi-geo-alt" />
-                                <div class="form-input-group form-input-group-top">
-                                    <span class="form-input-icon align-top"><i class="bi bi-geo-alt"></i></span>
-                                    <InputTextArea class="form-control" rows="2" @bind-Value="_request.Address" placeholder="Community, street, landmark…" />
+                    @if (!Outreach.ChoosesProgramme)
+                    {
+                        <FormSection Title="Address" Subtitle="Where the patient can be reached" Icon="bi-geo-alt" IconBgClass="feature-icon-violet">
+                            <div class="row g-3">
+                                <div class="col-12">
+                                    <FormLabel Text="Address" Icon="bi-geo-alt" />
+                                    <div class="form-input-group form-input-group-top">
+                                        <span class="form-input-icon align-top"><i class="bi bi-geo-alt"></i></span>
+                                        <InputTextArea class="form-control" rows="2" @bind-Value="_request.Address" placeholder="Community, street, landmark…" />
+                                    </div>
                                 </div>
                             </div>
-                        </div>
-                    </FormSection>
+                        </FormSection>
+                    }
 
                     @if (!string.IsNullOrWhiteSpace(_error))
                     {

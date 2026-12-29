@@ -173,26 +173,29 @@
                             </span>
                         </label>
 
-                        <label class="field-field">
-                            <span class="field-field-label">Tribe</span>
-                            <span class="field-input">
-                                <i class="bi bi-people" aria-hidden="true"></i>
-                                <InputText class="form-control" @bind-Value="_form.Tribe" placeholder="e.g. Hausa, Yoruba, Igbo…" />
-                            </span>
-                        </label>
+                        @if (!MedReachRules)
+                        {
+                            <label class="field-field">
+                                <span class="field-field-label">Tribe</span>
+                                <span class="field-input">
+                                    <i class="bi bi-people" aria-hidden="true"></i>
+                                    <InputText class="form-control" @bind-Value="_form.Tribe" placeholder="e.g. Hausa, Yoruba, Igbo…" />
+                                </span>
+                            </label>
 
-                        <label class="field-field">
-                            <span class="field-field-label">Religion</span>
-                            <span class="field-input">
-                                <i class="bi bi-brightness-alt-high" aria-hidden="true"></i>
-                                <InputSelect class="form-select" @bind-Value="_form.Religion">
-                                    <option value="">Select</option>
-                                    <option value="Christian">Christian</option>
-                                    <option value="Islam">Islam</option>
-                                    <option value="Trad">Trad</option>
-                                </InputSelect>
-                            </span>
-                        </label>
+                            <label class="field-field">
+                                <span class="field-field-label">Religion</span>
+                                <span class="field-input">
+                                    <i class="bi bi-brightness-alt-high" aria-hidden="true"></i>
+                                    <InputSelect class="form-select" @bind-Value="_form.Religion">
+                                        <option value="">Select</option>
+                                        <option value="Christian">Christian</option>
+                                        <option value="Islam">Islam</option>
+                                        <option value="Trad">Trad</option>
+                                    </InputSelect>
+                                </span>
+                            </label>
+                        }
 
                         <label class="field-field">
                             <span class="field-field-label">Occupation</span>
@@ -234,13 +237,16 @@
                             </label>
                         }
 
-                        <label class="field-field field-field-wide">
-                            <span class="field-field-label">Address</span>
-                            <span class="field-input">
-                                <i class="bi bi-geo-alt" aria-hidden="true"></i>
-                                <InputText class="form-control" @bind-Value="_form.Address" placeholder="Community / street / landmark" />
-                            </span>
-                        </label>
+                        @if (!MedReachRules)
+                        {
+                            <label class="field-field field-field-wide">
+                                <span class="field-field-label">Address</span>
+                                <span class="field-input">
+                                    <i class="bi bi-geo-alt" aria-hidden="true"></i>
+                                    <InputText class="form-control" @bind-Value="_form.Address" placeholder="Community / street / landmark" />
+                                </span>
+                            </label>
+                        }
                     </div>
                 </section>
 

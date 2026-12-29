@@ -1,6 +1,7 @@
 @page "/patients/details/{Id:guid}"
 @rendermode InteractiveServer
 @inject RenaissanceApiClient Api
+@inject OutreachStateService Outreach
 
 <PageTitle>Patient Details - MedReach</PageTitle>
 
@@ -53,15 +54,24 @@ else
         <dl class="row mb-0 detail-grid">
             <dt class="col-sm-3 text-muted">Registered by</dt><dd class="col-sm-9">@(_patient.RegisteredByName ?? "Not recorded")@(_patient.CreatedDate is { } at ? $" on {at.ToLocalTime():g}" : "")</dd>
             <dt class="col-sm-3 text-muted">Marital Status</dt><dd class="col-sm-9">@(_patient.MaritalStatus ?? "—")</dd>
-            <dt class="col-sm-3 text-muted">Tribe</dt><dd class="col-sm-9">@(_patient.Tribe ?? "—")</dd>
-            <dt class="col-sm-3 text-muted">Religion</dt><dd class="col-sm-9">@(_patient.Religion ?? "—")</dd>
+            @if (Shows(_patient.Tribe))
+            {
+                <dt class="col-sm-3 text-muted">Tribe</dt><dd class="col-sm-9">@(_patient.Tribe ?? "—")</dd>
+            }
+            @if (Shows(_patient.Religion))
+            {
+                <dt class="col-sm-3 text-muted">Religion</dt><dd class="col-sm-9">@(_patient.Religion ?? "—")</dd>
+            }
             <dt class="col-sm-3 text-muted">Occupation</dt><dd class="col-sm-9">@(_patient.Occupation ?? "—")</dd>
             <dt class="col-sm-3 text-muted">Education</dt><dd class="col-sm-9">@(_patient.Education ?? "—")</dd>
             @if (_patient.MonthlyIncome is { } income)
             {
                 <dt class="col-sm-3 text-muted">Average monthly income</dt><dd class="col-sm-9">₦@income.ToString("N0")</dd>
             }
-            <dt class="col-sm-3 text-muted">Address</dt><dd class="col-sm-9">@(_patient.Address ?? "—")</dd>
+            @if (Shows(_patient.Address))
+            {
+                <dt class="col-sm-3 text-muted">Address</dt><dd class="col-sm-9">@(_patient.Address ?? "—")</dd>
+            }
         </dl>
     </div>
 }
@@ -72,6 +82,9 @@ else
 
     private Patient? _patient;
     private bool _loading = true;
+
+    // MedReach no longer asks for these, so they show only for patients who already gave them.
+    private bool Shows(string? value) => !Outreach.ChoosesProgramme || !string.IsNullOrWhiteSpace(value);
 
     protected override async Task OnInitializedAsync()
     {
