@@ -184,7 +184,10 @@
                         </p>
 
                         <div class="client-card-outreach">
-                            <PatientOutreachCell Patient="p" />
+                            @if (ShowsOutreach)
+                            {
+                                <PatientOutreachCell Patient="p" />
+                            }
 
                             @if (p.ClinicalHistory.Count > 0)
 
@@ -268,7 +271,7 @@
 
                 <table class="table table-hover mb-0 clients-table">
 
-                    <ModuleRecordColGroup Widths="@(new[] { "17%", "13%", "12%", "8%", "8%", "15%", "15%", "12%" })" />
+                    <ModuleRecordColGroup Widths="@(ShowsOutreach ? new[] { "17%", "13%", "12%", "8%", "8%", "15%", "15%", "12%" } : new[] { "21%", "15%", "9%", "10%", "13%", "15%", "17%" })" />
 
                     <thead>
 
@@ -276,7 +279,10 @@
 
                             <th>Patient</th>
 
-                            <th>Outreach</th>
+                            @if (ShowsOutreach)
+                            {
+                                <th>Outreach</th>
+                            }
 
                             <th>Visit history</th>
 
@@ -324,7 +330,10 @@
 
                             </td>
 
-                            <td><PatientOutreachCell Patient="p" /></td>
+                            @if (ShowsOutreach)
+                            {
+                                <td><PatientOutreachCell Patient="p" /></td>
+                            }
 
                             <td>
 
@@ -447,7 +456,7 @@
 
                             <tr class="patient-history-row">
 
-                                <td colspan="8">
+                                <td colspan="@(ShowsOutreach ? 8 : 7)">
 
                                     <div class="patient-history-panel">
 
@@ -496,6 +505,8 @@
 
 
 @code {
+    // MedReach leaves it out: the patient number already begins with the outreach code.
+    private bool ShowsOutreach => !Outreach.ChoosesProgramme;
 
     private List<Patient> _patients = [];
 
