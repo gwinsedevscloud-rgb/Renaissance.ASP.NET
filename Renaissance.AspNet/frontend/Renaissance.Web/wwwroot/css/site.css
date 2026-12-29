@@ -328,13 +328,6 @@ h2:focus-visible,
 .ren-sidebar-brand .brand-logo { max-height: 4.25rem; }
 .ren-mobile-brand .brand-logo { max-height: 2.6rem; }
 
-/* An uploaded logo on its own row, with the menu button above it. */
-.ren-sidebar-brand.is-full { flex-direction: column-reverse; align-items: stretch; gap: 0.2rem; padding: 0.4rem 0.5rem 0.75rem; }
-.ren-sidebar-brand.is-full .ren-sidebar-collapse,
-.ren-sidebar-brand.is-full .ren-sidebar-close { align-self: flex-end; }
-.ren-sidebar-brand.is-full .brand-logo { width: 100%; max-height: 9rem; object-position: center; }
-.ren-mobile-bar.is-full .brand-logo { max-height: 3.4rem; }
-
 .ren-sidebar-brand-link.has-logo { flex-direction: column; align-items: flex-start; gap: 0.45rem; }
 .ren-sidebar-brand-link.has-logo .brand-icon { display: none; }
 
@@ -413,6 +406,19 @@ h2:focus-visible,
   background: color-mix(in srgb, var(--ren-primary) 35%, #c5e6d4);
   border-radius: 999px;
 }
+
+/* A slim, faint bar without arrow buttons that darkens under the pointer. Chrome and Edge only draw it
+   this way while the standard scrollbar properties are unset; Firefox keeps those above. */
+@supports selector(::-webkit-scrollbar) {
+  .ren-sidebar-nav.is-slim { scrollbar-width: auto; scrollbar-color: auto; }
+}
+
+.ren-sidebar-nav.is-slim::-webkit-scrollbar { width: 6px; }
+.ren-sidebar-nav.is-slim::-webkit-scrollbar-button { display: none; }
+.ren-sidebar-nav.is-slim::-webkit-scrollbar-track { background: transparent; }
+.ren-sidebar-nav.is-slim::-webkit-scrollbar-thumb { background: rgba(var(--ecews-green-rgb), 0.16); border: 0; border-radius: 999px; }
+.ren-sidebar-nav.is-slim:hover::-webkit-scrollbar-thumb { background: rgba(var(--ecews-green-rgb), 0.32); }
+.ren-sidebar-nav.is-slim::-webkit-scrollbar-thumb:hover { background: rgba(var(--ecews-green-rgb), 0.55); }
 
 .ren-side-label {
   margin: 0.15rem 0.55rem 0.35rem;

@@ -103,6 +103,17 @@
 
 /* Dates and the overdue notice share a line while there is room. */
 .home-main-copy { display: flex; flex-wrap: wrap; align-items: center; column-gap: 1rem; }
+/* Beside the outreach's details, or below them on a phone. */
+.home-main-pick { display: flex; align-items: center; gap: 0.6rem; }
+.home-main-pick label { font-size: var(--fs-sm); font-weight: 600; color: var(--ren-text-muted); }
+.home-main-pick select { min-height: 2.75rem; }
+
+@media (min-width: 768px) {
+  .home-main-outreach { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .home-main-pick { grid-column: 2; }
+  .home-main-pick select { width: 17rem; }
+}
+
 .home-main-copy > .home-modules-eyebrow { flex: 0 0 100%; }
 
 .home-main-copy p { display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; margin: 0; color: var(--ren-text-muted); }

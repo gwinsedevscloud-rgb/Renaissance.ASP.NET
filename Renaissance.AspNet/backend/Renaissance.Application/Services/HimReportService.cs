@@ -10,7 +10,7 @@ namespace Renaissance.Application.Services;
 
 public interface IHimReportService
 {
-    /// <summary>Null outside MedReach. Days are Nigerian days; both ends are included.</summary>
+    /// <summary>One outreach, HIM or VF+, or every HIM outreach when none is given. Null outside MedReach. Days are Nigerian days; both ends are included.</summary>
     Task<HimReportDto?> GetAsync(Guid? careProgramId, DateTime? from, DateTime? to, CancellationToken cancellationToken = default);
 }
 
@@ -49,10 +49,11 @@ public class HimReportService(IApplicationDbContext db, ITenantContext tenant) :
         }
 
         var programs = await db.CarePrograms.AsNoTracking()
-            .Where(p => p.ProgramType == CareProgramType.Primary)
+            .Where(p => p.ProgramType == CareProgramType.Primary || p.ProgramType == CareProgramType.VisionFirstPlus)
             .OrderByDescending(p => p.StartDate)
             .ToListAsync(cancellationToken);
-        var ids = programs.Where(p => careProgramId is null || p.Id == careProgramId).Select(p => p.Id).ToList();
+        var ids = programs.Where(p => careProgramId is null ? p.ProgramType == CareProgramType.Primary : p.Id == careProgramId).Select(p => p.Id).ToList();
+        var isVisionFirst = programs.Any(p => p.Id == careProgramId && p.ProgramType == CareProgramType.VisionFirstPlus);
         var start = from is { } first ? NigeriaTime.StartOfDayUtc(first) : DateTime.MinValue;
         var end = to is { } last ? NigeriaTime.StartOfDayUtc(last.Date.AddDays(1)) : DateTime.MaxValue;
 
@@ -107,9 +108,15 @@ public class HimReportService(IApplicationDbContext db, ITenantContext tenant) :
             ("ECG Screening", others.Where(x => x.Module == AppModule.Ecg).Select(x => x.PatientId).ToList()),
             ("Pharmacy", given.Where(x => x.AncillaryId == null).Select(x => x.PatientId).ToList())
         };
-        if (ancillary.Count > 0)
+        if (isVisionFirst || ancillary.Count > 0)
         {
             services.Add(("Ancillary", ancillary.Select(x => x.PatientId).ToList()));
+        }
+
+        if (isVisionFirst)
+        {
+            services.Add(("Cancer Care", others.Where(x => x.Module == AppModule.CancerCare).Select(x => x.PatientId).ToList()));
+            services.Add(("Post Eye Surgery", others.Where(x => x.Module == AppModule.PostEyeSurgery).Select(x => x.PatientId).ToList()));
         }
 
         var attended = services.SelectMany(s => s.Patients).ToHashSet();

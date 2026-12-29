@@ -5,7 +5,7 @@
 @inject OutreachStateService Outreach
 @inject IJSRuntime Js
 
-<PageTitle>HIM report - MedReach</PageTitle>
+<PageTitle>@ProgrammeNames.Short(ReportType) report - MedReach</PageTitle>
 
 @if (!Outreach.ChoosesProgramme)
 {
@@ -14,7 +14,7 @@
 }
 
 <div class="him-report">
-    <PageHeader Title="Health-in-Motion report"
+    <PageHeader Title="@(ReportType == CareProgramType.VisionFirstPlus ? "Vision First Plus report" : "Health-in-Motion report")"
                 Subtitle="@Scope"
                 Icon="bi-file-earmark-bar-graph"
                 IconBgClass="feature-icon-teal">
@@ -36,9 +36,14 @@
             <label class="form-label" for="himOutreach">Outreach</label>
             <select id="himOutreach" class="form-select" @bind="_outreachId" @bind:after="LoadAsync">
                 <option value="">All HIM outreaches</option>
-                @foreach (var outreach in _outreaches)
+                @foreach (var programme in _outreaches.GroupBy(o => o.ProgramType).OrderBy(g => g.Key))
                 {
-                    <option value="@outreach.Id">@outreach.Name@(string.IsNullOrWhiteSpace(outreach.Location) ? "" : $" ({outreach.Location})")</option>
+                    <optgroup label="@ProgrammeNames.Full(programme.Key)" @key="programme.Key">
+                        @foreach (var outreach in programme)
+                        {
+                            <option value="@outreach.Id" @key="outreach.Id">@outreach.Name@(string.IsNullOrWhiteSpace(outreach.Location) ? "" : $" ({outreach.Location})")</option>
+                        }
+                    </optgroup>
                 }
             </select>
         </div>
@@ -244,6 +249,10 @@
     private string? _error;
     private int _request;
 
+    private CareProgramType ReportType
+        => _outreaches.FirstOrDefault(o => o.Id == _outreachId)?.ProgramType
+            ?? (_outreachId is not null && _outreachId == Outreach.Chosen?.Program.Id ? Outreach.Chosen!.Program.ProgramType : CareProgramType.Primary);
+
     private string Scope
     {
         get
@@ -262,13 +271,13 @@
         }
     }
 
-    /// <summary>The outreach to open on, for example from the summary on Home.</summary>
+    /// <summary>The outreach to open on, for example from the summary on Home. Otherwise the one being worked on.</summary>
     [SupplyParameterFromQuery(Name = "outreach")]
     public Guid? OpenOn { get; set; }
 
     protected override Task OnInitializedAsync()
     {
-        _outreachId = OpenOn;
+        _outreachId = OpenOn ?? Outreach.Chosen?.Program.Id;
         return Outreach.ChoosesProgramme ? LoadAsync() : Task.CompletedTask;
     }
 

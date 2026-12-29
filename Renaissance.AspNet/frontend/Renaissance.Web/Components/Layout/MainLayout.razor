@@ -20,7 +20,7 @@
     <aside class="ren-sidebar" id="mainNav" aria-label="Main navigation">
         <div class="ren-sidebar-glow" aria-hidden="true"></div>
 
-        <div class="ren-sidebar-brand @(FullLogo ? "is-full" : null)">
+        <div class="ren-sidebar-brand">
             <a class="ren-sidebar-brand-link @(Brand.Url is null ? null : "has-logo")" href="/" @onclick="CloseSidebar" title="@(_facilityName ?? "MedReach")">
                 <span class="brand-icon"><i class="bi bi-heart-pulse-fill"></i></span>
                 @if (Brand.Url is { } logo)
@@ -47,7 +47,7 @@
             </button>
         </div>
 
-        <nav class="ren-sidebar-nav">
+        <nav class="ren-sidebar-nav @(Outreach.ChoosesProgramme ? "is-slim" : null)">
             <p class="ren-side-label">Workspace</p>
 
             <a class="ren-side-link @(_homeActive ? "active" : null)" href="/" @onclick="CloseSidebar" title="Home">
@@ -254,7 +254,7 @@
     <div class="ren-sidebar-backdrop" @onclick="CloseSidebar" aria-hidden="true"></div>
 
     <div class="ren-shell-body">
-        <header class="ren-mobile-bar d-lg-none @(FullLogo ? "is-full" : null)">
+        <header class="ren-mobile-bar d-lg-none">
             <button type="button" class="ren-mobile-toggle" @onclick="OpenSidebar" aria-label="Open menu">
                 <i class="bi bi-list"></i>
             </button>
@@ -326,10 +326,8 @@
 </div>
 
 @code {
-    // MedReach's uploaded logo gets the menu's whole width, so a wide one with several company names stays readable.
-    private bool FullLogo => Outreach.ChoosesProgramme && Brand.IsUploaded;
-
     private string? _successMessage;
+    private Guid? _programmeId;
     private bool _passingOn;
     private bool _homeActive;
     private bool _clientsActive;
@@ -356,6 +354,7 @@
     {
         Auth.Changed += OnAuthChanged;
         Outreach.Changed += OnOutreachChanged;
+        _programmeId = Outreach.Chosen?.Program.Id;
         Brand.Changed += OnBrandChanged;
         Nav.LocationChanged += OnLocationChanged;
         _successMessage = Notifications.TakeMessage();
@@ -412,6 +411,14 @@
 
     private void OnOutreachChanged() => InvokeAsync(() =>
     {
+        // "You are working on ..." no longer holds once another outreach is picked.
+        var chosen = Outreach.Chosen?.Program.Id;
+        if (_programmeId is not null && chosen != _programmeId)
+        {
+            _successMessage = null;
+        }
+
+        _programmeId = chosen;
         ApplyRouteState();
         StateHasChanged();
     });

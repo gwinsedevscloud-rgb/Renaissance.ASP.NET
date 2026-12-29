@@ -4,6 +4,7 @@
 @inject ReferralRealtimeService Referrals
 @inject RenaissanceApiClient Api
 @inject OutreachStateService Outreach
+@inject StockStateService Stock
 @implements IDisposable
 
 <PageTitle>Home - MedReach</PageTitle>
@@ -83,6 +84,23 @@
                                 </div>
                             }
                         </div>
+                        @if (Outreach.Programmes.Count > 1)
+                        {
+                            <div class="home-main-pick">
+                                <label for="homeOutreach">Outreach</label>
+                                <select id="homeOutreach" class="form-select" value="@Outreach.Chosen?.Program.Id" disabled="@_switching" @onchange="SwitchAsync">
+                                    @foreach (var programme in Outreach.Programmes.GroupBy(p => p.Program.ProgramType).OrderBy(g => g.Key))
+                                    {
+                                        <optgroup label="@ProgrammeNames.Full(programme.Key)" @key="programme.Key">
+                                            @foreach (var option in programme)
+                                            {
+                                                <option value="@option.Program.Id" @key="option.Program.Id">@option.Program.Name</option>
+                                            }
+                                        </optgroup>
+                                    }
+                                </select>
+                            </div>
+                        }
                         @if (main.BatchSize is > 0)
                         {
                             <div class="home-main-progress" aria-hidden="true">
@@ -253,10 +271,9 @@
         </div>
     }
 
-    @* The report covers HIM only, so it is left out while working on VF+. *@
-    @if (Outreach.ChoosesProgramme && Auth.HasModule(AppModule.Stakeholders) && MainProgram?.ProgramType is null or CareProgramType.Primary)
+    @if (Outreach.ChoosesProgramme && Auth.HasModule(AppModule.Stakeholders))
     {
-        <Renaissance.Web.Components.Pages.HimReports.HomeSummary ProgramId="MainProgram?.Id" ProgramName="@MainProgram?.Name" />
+        <Renaissance.Web.Components.Pages.HimReports.HomeSummary ProgramId="MainProgram?.Id" ProgramName="@MainProgram?.Name" ProgramType="MainProgram?.ProgramType ?? CareProgramType.Primary" />
     }
 
     @{
@@ -327,6 +344,7 @@
     private PeopleSeenDto _seen = new();
     private Guid? _seenProgram;
     private bool _refreshing;
+    private bool _switching;
 
     private CareProgramSummaryDto? MainProgram => Outreach.ActiveProgram;
 
@@ -370,8 +388,33 @@
         StateHasChanged();
     });
 
+    /// <summary>Moves this person to another running outreach, so Home, the report and the patient lists agree.</summary>
+    private async Task SwitchAsync(ChangeEventArgs e)
+    {
+        if (!Guid.TryParse(e.Value?.ToString(), out var id) || Auth.User is not { } user)
+        {
+            return;
+        }
+
+        _switching = true;
+        try
+        {
+            await Outreach.ChooseAsync(id, user.Id);
+            await Task.WhenAll(Referrals.RefreshModuleCountsAsync(), Stock.RefreshAsync());
+        }
+        catch
+        {
+            // The counts refresh on their own within 30 seconds.
+        }
+        finally
+        {
+            _switching = false;
+        }
+    }
+
     private void OnOutreachChanged() => _ = InvokeAsync(async () =>
     {
+        ForgetOtherFigures();
         StateHasChanged();
         if (!_refreshing && Outreach.Chosen?.Program.Id != _seenProgram)
         {
@@ -392,16 +435,17 @@
         {
             _accessibleSecondary = await Api.GetAccessibleSecondaryProgramsAsync();
             Outreach.Apply(await Api.GetOutreachStatusAsync());
-            if (Outreach.Chosen?.Program.Id is { } chosen)
+            // Another outreach may be picked while the figures are on their way.
+            while (Outreach.Chosen?.Program.Id is { } chosen)
             {
-                if (chosen != _seenProgram)
+                ForgetOtherFigures();
+                var seen = await Api.GetPeopleSeenAsync(chosen);
+                if (Outreach.Chosen?.Program.Id == chosen)
                 {
-                    _seen = new();
-                    _seenProgram = null;
+                    _seen = seen;
+                    _seenProgram = chosen;
+                    break;
                 }
-
-                _seen = await Api.GetPeopleSeenAsync(chosen);
-                _seenProgram = chosen;
             }
         }
         catch
@@ -411,6 +455,16 @@
         finally
         {
             _refreshing = false;
+        }
+    }
+
+    /// <summary>One outreach's figures are never shown under another's name.</summary>
+    private void ForgetOtherFigures()
+    {
+        if (_seenProgram is not null && _seenProgram != Outreach.Chosen?.Program.Id)
+        {
+            _seen = new();
+            _seenProgram = null;
         }
     }
 

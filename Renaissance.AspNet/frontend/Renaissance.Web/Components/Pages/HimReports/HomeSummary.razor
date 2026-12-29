@@ -2,11 +2,11 @@
 @inject ReferralRealtimeService Referrals
 @implements IDisposable
 
-@* The Health-in-Motion report in brief, for Home. The figures are the full report's own. *@
+@* The outreach report in brief, for Home. The figures are the full report's own. *@
 <section class="him-report him-brief" aria-labelledby="himBriefTitle">
     <header class="him-brief-head">
         <div>
-            <h2 id="himBriefTitle" class="home-modules-eyebrow">HIM report</h2>
+            <h2 id="himBriefTitle" class="home-modules-eyebrow">@ProgrammeNames.Short(ProgramType) report</h2>
             <p>@(ProgramName ?? "All HIM outreaches") · All time</p>
         </div>
         <a class="him-brief-more" href="@FullReport">View full report <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
@@ -82,10 +82,12 @@
     private bool _loading;
     private bool _failed;
 
-    /// <summary>The HIM outreach in use, or null for all of them.</summary>
+    /// <summary>The outreach in use, or null for all the HIM ones.</summary>
     [Parameter] public Guid? ProgramId { get; set; }
 
     [Parameter] public string? ProgramName { get; set; }
+
+    [Parameter] public CareProgramType ProgramType { get; set; } = CareProgramType.Primary;
 
     private string FullReport => ProgramId is { } id ? $"/him-report?outreach={id}" : "/him-report";
 
