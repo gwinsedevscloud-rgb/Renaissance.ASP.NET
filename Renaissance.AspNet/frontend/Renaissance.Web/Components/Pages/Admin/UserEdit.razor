@@ -6,6 +6,7 @@
 @inject RenaissanceApiClient Api
 @inject NavigationManager Nav
 @inject NotificationService Notifications
+@inject OutreachStateService Outreach
 
 <PageTitle>@(IsNew ? "New user" : "Edit user") - MedReach</PageTitle>
 
@@ -112,11 +113,22 @@
                                     <div class="form-hint">Usernames cannot be changed after creation.</div>
                                 }
                             </div>
+                            @if (CanEmail)
+                            {
+                                <div class="col-md-6">
+                                    <label class="form-label" for="email">Email address</label>
+                                    <div class="form-input-group">
+                                        <span class="form-input-icon"><i class="bi bi-envelope"></i></span>
+                                        <InputText id="email" type="email" maxlength="254" class="form-control" @bind-Value="_model.Email" placeholder="e.g. ada.okon@gmail.com" autocomplete="off" />
+                                    </div>
+                                    <div class="form-hint">@(IsNew ? "Their username, password and outreach are emailed here when you save." : "Where their sign-in details are sent.")</div>
+                                </div>
+                            }
                             <div class="col-md-6">
                                 <label class="form-label" for="password">@(IsNew ? "Password" : "New password (optional)")</label>
                                 <div class="form-input-group">
                                     <span class="form-input-icon"><i class="bi bi-lock"></i></span>
-                                    <InputText id="password" type="password" class="form-control" @bind-Value="_model.Password" autocomplete="new-password" />
+                                    <InputText id="password" type="@(IsNew && CanEmail ? "text" : "password")" class="form-control" @bind-Value="_model.Password" autocomplete="new-password" />
                                 </div>
                                 <div class="form-hint">
                                     At least 8 characters, with a letter and a number. They choose their own at the next sign-in.@(IsNew ? null : " A new password also unlocks a locked account.")
@@ -240,6 +252,21 @@
                                  Saving="_saving" />
                 </EditForm>
 
+                @if (!IsNew && CanEmail && _user is not null)
+                {
+                    <div class="section-card admin-danger-zone sign-in-card mt-4">
+                        <div>
+                            <h2 class="h6 mb-1">Sign-in details</h2>
+                            <p class="text-muted small mb-0">@(_emailNote ?? (_user.HasOwnPassword
+                                ? "Email their username and outreach again, or reset their password and send a new one."
+                                : "Email their username and outreach again, with a new first password."))</p>
+                        </div>
+                        <button type="button" class="btn btn-outline-primary" disabled="@_saving" @onclick="() => _emailing = true">
+                            <i class="bi bi-envelope me-1"></i> Email or reset
+                        </button>
+                    </div>
+                }
+
                 @if (!IsNew)
                 {
                     <div class="section-card admin-danger-zone mt-4">
@@ -257,10 +284,29 @@
     }
 </div>
 
+@if (_emailing && _user is not null)
+{
+    <SignInEmailDialog User="_user" OnClosed="() => _emailing = false" OnSent="Emailed" />
+}
+
 @code {
     [Parameter] public Guid Id { get; set; }
 
     private bool IsNew => Id == Guid.Empty;
+
+    // MedReach sends its staff their sign-in details.
+    private bool CanEmail => Outreach.ChoosesProgramme;
+    private UserDto? _user;
+    private bool _emailing;
+    private string? _emailNote;
+
+    private void Emailed(UserDto user)
+    {
+        _user = user;
+        _emailing = false;
+        _emailNote = $"Sent to {user.Email} just now.";
+    }
+
     private bool _loading = true;
     private bool _saving;
     private bool _isAdministratorRole;
@@ -316,8 +362,10 @@
                 _roles.Insert(0, own);
             }
 
+            _user = user;
             _model = new UserForm
             {
+                Email = user.Email,
                 UserName = user.UserName,
                 FullName = user.FullName,
                 RoleId = user.RoleId,
@@ -329,6 +377,7 @@
         else if (_roles.Count > 0 && _model.RoleId == Guid.Empty)
         {
             _model.RoleId = _roles.FirstOrDefault(r => !r.IsSystem)?.Id ?? _roles[0].Id;
+            _model.Password = CanEmail ? StarterPassword.New() : null;
             await ApplyRoleModulesAsync();
         }
 
@@ -392,8 +441,9 @@
 
             if (IsNew)
             {
-                await Api.CreateUserAsync(new CreateUserRequest
+                var created = await Api.CreateUserAsync(new CreateUserRequest
                 {
+                    Email = CanEmail ? _model.Email : null,
                     UserName = _model.UserName,
                     FullName = _model.FullName,
                     Password = _model.Password ?? string.Empty,
@@ -402,12 +452,16 @@
                     Modules = modules,
                     CareProgramIds = _selectedOutreaches.ToList()
                 });
-                Notifications.ShowSuccess("User created.");
+                Notifications.ShowSuccess(!CanEmail ? "User created."
+                    : created.EmailSent == true ? $"User created. Their sign-in details were sent to {created.Email}."
+                    : created.EmailSent == false ? $"User created, but their details were not emailed. {created.EmailProblem} You can send them again from this list."
+                    : "User created. No email was sent, so give them their username and password yourself.");
             }
             else
             {
                 await Api.UpdateUserAsync(Id, new UpdateUserRequest
                 {
+                    Email = CanEmail ? _model.Email ?? string.Empty : null,
                     FullName = _model.FullName,
                     Password = string.IsNullOrWhiteSpace(_model.Password) ? null : _model.Password,
                     RoleId = _model.RoleId,
@@ -454,6 +508,7 @@
     {
         public string UserName { get; set; } = string.Empty;
         public string FullName { get; set; } = string.Empty;
+        public string? Email { get; set; }
         public string? Password { get; set; }
         public Guid RoleId { get; set; }
         public bool IsActive { get; set; } = true;

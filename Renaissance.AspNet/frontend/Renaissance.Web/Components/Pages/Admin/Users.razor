@@ -3,6 +3,7 @@
 @rendermode InteractiveServer
 
 @inject RenaissanceApiClient Api
+@inject OutreachStateService Outreach
 
 
 
@@ -37,6 +38,11 @@
     </PageHeader>
 
 
+
+    @if (_note is not null)
+    {
+        <div class="alert alert-success" role="status">@_note</div>
+    }
 
     @if (_loading)
 
@@ -74,7 +80,7 @@
 
                 <table class="table table-hover mb-0">
 
-                    <ModuleRecordColGroup Widths="@(new[] { "24%", "16%", "14%", "28%", "10%", "5.5rem" })" />
+                    <ModuleRecordColGroup Widths="@(new[] { "24%", "16%", "14%", "28%", "10%", CanEmail ? "8.5rem" : "5.5rem" })" />
 
                     <thead>
 
@@ -110,7 +116,13 @@
 
                                     <span class="client-avatar">@ClientDisplayHelper.InitialsFromName(user.FullName)</span>
 
-                                    <strong>@user.FullName</strong>
+                                    <span>
+                                        <strong>@user.FullName</strong>
+                                        @if (CanEmail)
+                                        {
+                                            <small class="d-block text-muted text-break">@(user.Email ?? "No email address")</small>
+                                        }
+                                    </span>
 
                                 </div>
 
@@ -165,6 +177,13 @@
                             </td>
 
                             <td class="text-end module-table-actions">
+                                @if (CanEmail)
+                                {
+                                    <button type="button" class="btn btn-sm btn-outline-secondary" title="Email sign-in details" aria-label="@($"Email sign-in details to {user.FullName}")" @onclick="() => _emailing = user">
+                                        <i class="bi bi-envelope"></i>
+                                    </button>
+                                }
+
 
                                 <a class="btn btn-sm btn-outline-primary" href="/admin/users/edit/@user.Id">
 
@@ -192,7 +211,23 @@
 
 
 
+@if (_emailing is not null)
+{
+    <SignInEmailDialog User="_emailing" EditHref="@($"/admin/users/edit/{_emailing.Id}")" OnClosed="() => _emailing = null" OnSent="Emailed" />
+}
+
 @code {
+    // MedReach sends its staff their sign-in details.
+    private bool CanEmail => Outreach.ChoosesProgramme;
+    private UserDto? _emailing;
+    private string? _note;
+
+    private void Emailed(UserDto user)
+    {
+        _emailing = null;
+        _note = $"Sign-in details sent to {user.FullName} at {user.Email}.";
+        _users = _users.Select(u => u.Id == user.Id ? user : u).ToList();
+    }
 
     private List<UserDto> _users = [];
 

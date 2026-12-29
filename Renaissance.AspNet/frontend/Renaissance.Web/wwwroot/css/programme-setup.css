@@ -266,6 +266,8 @@
 .setup-copy-first > p { margin-bottom: 1.1rem; }
 
 /* How many of an item are for each day */
+.cp-welcome.sign-in-email { width: min(100%, 34rem); overflow-wrap: anywhere; }
+.cp-welcome.sign-in-email > p { margin-bottom: 1rem; }
 .cp-welcome.day-share { width: min(100%, 36rem); }
 .day-share > p { margin-bottom: 1.1rem; }
 .day-share-days { display: grid; grid-template-columns: repeat(auto-fit, minmax(5.4rem, 1fr)); gap: 0.6rem; max-height: 45vh; padding: 0.25rem; overflow-y: auto; }

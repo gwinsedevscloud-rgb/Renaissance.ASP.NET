@@ -30,6 +30,18 @@ public class ChangePasswordRequest
     public string NewPassword { get; set; } = string.Empty;
 }
 
+public class ForgotPasswordRequest
+{
+    public string OrganizationCode { get; set; } = string.Empty;
+    public string UserName { get; set; } = string.Empty;
+}
+
+public class ResetPasswordRequest
+{
+    public string Code { get; set; } = string.Empty;
+    public string NewPassword { get; set; } = string.Empty;
+}
+
 public class CurrentUserDto
 {
     /// <summary>Until the password is changed, every other request is refused.</summary>
@@ -61,10 +73,23 @@ public class UserDto
     public bool HasDirectModuleAccess { get; set; }
     /// <summary>Outreaches the user belongs to.</summary>
     public List<Guid> CareProgramIds { get; set; } = [];
+    public string? Email { get; set; }
+    /// <summary>False while they still have the first password that was given to them.</summary>
+    public bool HasOwnPassword { get; set; }
+    /// <summary>After saving: whether their sign-in details were emailed. Null when nothing was to be sent.</summary>
+    public bool? EmailSent { get; set; }
+    public string? EmailProblem { get; set; }
+}
+
+public class SendSignInDetailsRequest
+{
+    /// <summary>Also gives them a new first password. Always done while they have not chosen their own.</summary>
+    public bool NewPassword { get; set; }
 }
 
 public class CreateUserRequest
 {
+    public string? Email { get; set; }
     public string UserName { get; set; } = string.Empty;
     public string FullName { get; set; } = string.Empty;
     public string Password { get; set; } = string.Empty;
@@ -76,6 +101,8 @@ public class CreateUserRequest
 
 public class UpdateUserRequest
 {
+    /// <summary>Null leaves the address unchanged; empty removes it.</summary>
+    public string? Email { get; set; }
     public string FullName { get; set; } = string.Empty;
     public string? Password { get; set; }
     public Guid RoleId { get; set; }

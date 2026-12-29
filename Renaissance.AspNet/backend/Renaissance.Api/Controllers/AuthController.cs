@@ -51,6 +51,39 @@ public class AuthController : ControllerBase
         }
     }
 
+    /// <summary>Always answers the same, so nobody can find out who has an account.</summary>
+    [AllowAnonymous]
+    [EnableRateLimiting("auth-login")]
+    [HttpPost("forgot-password")]
+    public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _auth.ForgotPasswordAsync(request, cancellationToken);
+            return NoContent();
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
+    [AllowAnonymous]
+    [EnableRateLimiting("auth-login")]
+    [HttpPost("reset-password")]
+    public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _auth.ResetPasswordAsync(request, cancellationToken);
+            return NoContent();
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
     [Authorize]
     [EnableRateLimiting("auth-login")]
     [HttpPost("change-password")]

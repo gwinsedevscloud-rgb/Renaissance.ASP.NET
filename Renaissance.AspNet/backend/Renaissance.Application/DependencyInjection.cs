@@ -25,6 +25,7 @@ public static class DependencyInjection
         services.AddScoped<ITenantService, TenantService>();
         services.AddScoped<ITenantLogoService, TenantLogoService>();
         services.AddScoped<IUserService, UserService>();
+        services.AddScoped<IStaffEmailService, StaffEmailService>();
         services.AddScoped<IReferralService, ReferralService>();
         services.AddScoped<IRoleService, RoleService>();
         services.AddScoped<ISettingsService, SettingsService>();

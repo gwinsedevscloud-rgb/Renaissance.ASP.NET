@@ -46,7 +46,10 @@ else
             <span class="setup-login"><input class="form-control" maxlength="50" autocomplete="off" value="@_userName" @onchange="SetUserName" /><b>@@@Code</b></span>
         </label>
         <label>First password
-            <span class="setup-login"><input class="form-control" autocomplete="off" @bind="_password" /><button type="button" title="Make another password" aria-label="Make another password" @onclick="() => _password = NewPassword()"><i class="bi bi-arrow-repeat" aria-hidden="true"></i></button></span>
+            <span class="setup-login"><input class="form-control" autocomplete="off" @bind="_password" /><button type="button" title="Make another password" aria-label="Make another password" @onclick="() => _password = StarterPassword.New()"><i class="bi bi-arrow-repeat" aria-hidden="true"></i></button></span>
+        </label>
+        <label class="is-wide">Email address
+            <input class="form-control" type="email" maxlength="254" autocomplete="off" placeholder="Their sign-in details are sent here" @bind="_email" />
         </label>
         <button type="submit" class="btn btn-primary" disabled="@_busy"><i class="bi bi-person-plus" aria-hidden="true"></i> Add</button>
     </form>
@@ -55,6 +58,11 @@ else
 @if (_error is not null)
 {
     <div class="alert alert-danger" role="alert">@_error</div>
+}
+
+@if (_note is not null)
+{
+    <div class="alert @(_noteWarns ? "alert-warning" : "alert-success")" role="status">@_note</div>
 }
 
 @if (Data.Program.Staff.Count == 0)
@@ -86,24 +94,17 @@ else
     [Parameter, EditorRequired] public Dictionary<Guid, string> Passwords { get; set; } = default!;
     [Parameter] public EventCallback OnChanged { get; set; }
 
-    private static readonly string[] Words =
-    [
-        "River", "Stone", "Mango", "Cedar", "Lantern", "Harbor", "Meadow", "Falcon", "Copper", "Maple", "Orbit", "Willow",
-        "Garden", "Silver", "Candle", "Bridge", "Forest", "Pebble", "Sunset", "Basket", "Cotton", "Island", "Marble", "Pepper",
-        "Rocket", "Saddle", "Timber", "Velvet", "Walnut", "Zebra", "Anchor", "Breeze", "Coral", "Desert", "Ember", "Feather",
-        "Ginger", "Hammer", "Ivory", "Jungle", "Kettle", "Lemon", "Mirror", "Nectar", "Olive", "Parrot", "Quartz", "Ribbon",
-        "Shadow", "Thunder", "Umbrella", "Valley", "Window", "Yellow", "Acorn", "Bamboo", "Canyon", "Dolphin", "Eagle", "Flute",
-        "Guitar", "Honey", "Indigo", "Jasmine"
-    ];
-
     private bool _existing;
     private bool _busy;
     private bool _typedUserName;
     private string? _error;
     private string _search = string.Empty;
     private string _name = string.Empty;
+    private string _email = string.Empty;
+    private string? _note;
+    private bool _noteWarns;
     private string _userName = string.Empty;
-    private string _password = NewPassword();
+    private string _password = StarterPassword.New();
     private Guid _roleId;
     private List<RoleDto> _roles = [];
     private List<UserDto> _users = [];
@@ -167,6 +168,7 @@ else
         var user = await Api.CreateUserAsync(new CreateUserRequest
         {
             FullName = _name.Trim(),
+            Email = _email,
             UserName = _userName,
             Password = password,
             RoleId = _roleId,
@@ -175,9 +177,16 @@ else
         });
         Passwords[user.Id] = password;
         _users.Add(user);
-        _name = _userName = string.Empty;
+        _noteWarns = user.EmailSent != true;
+        _note = user.EmailSent switch
+        {
+            true => $"{user.FullName} was added. Their sign-in details were sent to {user.Email}.",
+            false => $"{user.FullName} was added, but their details were not emailed. {user.EmailProblem} You can send them again under Admin, Users.",
+            _ => $"{user.FullName} was added. No email was sent, so give them their username and password yourself."
+        };
+        _name = _userName = _email = string.Empty;
         _typedUserName = false;
-        _password = NewPassword();
+        _password = StarterPassword.New();
         await OnChanged.InvokeAsync();
     });
 
@@ -194,7 +203,7 @@ else
     private async Task RunAsync(Func<Task> action)
     {
         _busy = true;
-        _error = null;
+        _error = _note = null;
         try
         {
             await action();
@@ -207,11 +216,5 @@ else
         {
             _busy = false;
         }
-    }
-
-    private static string NewPassword()
-    {
-        static int Pick(int max) => System.Security.Cryptography.RandomNumberGenerator.GetInt32(max);
-        return $"{Words[Pick(Words.Length)]}-{Words[Pick(Words.Length)].ToLowerInvariant()}-{Words[Pick(Words.Length)].ToLowerInvariant()}-{10 + Pick(90)}";
     }
 }

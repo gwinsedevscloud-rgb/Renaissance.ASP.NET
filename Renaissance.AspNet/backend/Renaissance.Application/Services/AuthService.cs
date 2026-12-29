@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.EntityFrameworkCore;
 using Renaissance.Application.Common;
 using Renaissance.Application.Common.Interfaces;
@@ -13,13 +14,26 @@ public class AuthService : IAuthService
     private readonly IPasswordHasher _passwordHasher;
     private readonly IJwtTokenGenerator _jwt;
     private readonly IHospitalModuleService _hospitalModules;
+    private readonly IEmailSender _sender;
+    private readonly IStaffEmailService _emails;
+    private readonly IPasswordResetCodes _resetCodes;
+
+    // When each person was last sent a link, so nobody's mailbox can be flooded from the sign-in page.
+    private static readonly ConcurrentDictionary<Guid, DateTime> LinkSentAt = new();
+    private static readonly TimeSpan BetweenLinks = TimeSpan.FromMinutes(2);
 
     public AuthService(
         IApplicationDbContext db,
         IPasswordHasher passwordHasher,
         IJwtTokenGenerator jwt,
-        IHospitalModuleService hospitalModules)
+        IHospitalModuleService hospitalModules,
+        IEmailSender sender,
+        IStaffEmailService emails,
+        IPasswordResetCodes resetCodes)
     {
+        _sender = sender;
+        _emails = emails;
+        _resetCodes = resetCodes;
         _db = db;
         _passwordHasher = passwordHasher;
         _jwt = jwt;
@@ -181,6 +195,70 @@ public class AuthService : IAuthService
             ExpiresAtUtc = _jwt.ReadTokenExpiryUtc(fresh),
             User = profile
         };
+    }
+
+    public async Task ForgotPasswordAsync(ForgotPasswordRequest request, CancellationToken cancellationToken = default)
+    {
+        var name = request.UserName?.Trim() ?? string.Empty;
+        var orgCode = (request.OrganizationCode ?? string.Empty).Trim().ToLowerInvariant();
+        if (name.Length == 0 || orgCode.Length == 0)
+        {
+            throw new InvalidOperationException("Enter your organization code and username.");
+        }
+
+        if (!_sender.IsSetUp || _sender.SignInUrl.Length == 0)
+        {
+            throw new InvalidOperationException("Passwords cannot be reset by email here. Ask your administrator or M&E Officer to reset it.");
+        }
+
+        var tenantId = await _db.Tenants.AsNoTracking().Where(t => t.Code == orgCode && t.IsActive).Select(t => (Guid?)t.Id).FirstOrDefaultAsync(cancellationToken);
+        var bare = name.LastIndexOf('@') is > 0 and var at ? name[..at].Trim() : name;
+        var names = new[] { name.ToLowerInvariant(), bare.ToLowerInvariant() };
+        var found = tenantId is null ? [] : await _db.Users.AsNoTracking()
+            .Where(u => u.TenantId == tenantId && !u.Archived && u.IsActive && u.Email != null && names.Contains(u.UserName.ToLower()))
+            .ToListAsync(cancellationToken);
+        var user = found.OrderByDescending(u => string.Equals(u.UserName, name, StringComparison.OrdinalIgnoreCase)).FirstOrDefault();
+        if (user is null)
+        {
+            return;
+        }
+
+        var now = DateTime.UtcNow;
+        if (LinkSentAt.TryGetValue(user.Id, out var last) && now - last < BetweenLinks)
+        {
+            return;
+        }
+
+        LinkSentAt[user.Id] = now;
+        var message = _emails.ResetLink(user, _resetCodes.Create(user.Id, user.PasswordHash));
+
+        // Not waited for: a slower answer would give away that the account exists.
+        _ = Task.Run(async () =>
+        {
+            if (await _sender.SendAsync(message, CancellationToken.None) is not null)
+            {
+                LinkSentAt.TryRemove(user.Id, out _);
+            }
+        }, CancellationToken.None);
+    }
+
+    public async Task ResetPasswordAsync(ResetPasswordRequest request, CancellationToken cancellationToken = default)
+    {
+        const string expired = "This link has expired or was already used. Ask for a new one.";
+        var userId = _resetCodes.ReadUserId(request.Code) ?? throw new InvalidOperationException(expired);
+        var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == userId && !u.Archived && u.IsActive, cancellationToken);
+        if (user is null || !_resetCodes.IsValid(request.Code, user.Id, user.PasswordHash))
+        {
+            throw new InvalidOperationException(expired);
+        }
+
+        PasswordRules.Validate(request.NewPassword, user.UserName);
+        user.PasswordHash = _passwordHasher.Hash(request.NewPassword);
+        user.MustChangePassword = false;
+        user.FailedLoginCount = 0;
+        user.LockoutEndUtc = null;
+        AuditHelper.SetUpdated(user, user.UserName);
+        await _db.SaveChangesAsync(cancellationToken);
     }
 
     public async Task<LoginResponse> ChangePasswordAsync(Guid userId, ChangePasswordRequest request, CancellationToken cancellationToken = default)

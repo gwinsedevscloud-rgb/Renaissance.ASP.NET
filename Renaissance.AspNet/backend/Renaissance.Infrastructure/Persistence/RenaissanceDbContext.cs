@@ -488,6 +488,7 @@ public partial class RenaissanceDbContext : DbContext, IApplicationDbContext
             e.HasIndex(x => new { x.TenantId, x.UserName }).IsUnique();
             e.Property(x => x.FullName).HasMaxLength(150).IsRequired();
             e.Property(x => x.PasswordHash).HasMaxLength(500).IsRequired();
+            e.Property(x => x.Email).HasMaxLength(254);
             e.HasOne(x => x.Tenant)
                 .WithMany(t => t.Users)
                 .HasForeignKey(x => x.TenantId)

@@ -128,8 +128,8 @@ public static class TenantSeeder
             "ECG clinicians and technicians.",
             [AppModule.Clients, AppModule.Ecg, AppModule.ClientDashboard]),
         (Guid.Parse("a1000000-0000-0000-0000-000000000004"), "M&E",
-            "Monitoring and evaluation: reporting, configuration and user management.",
-            [AppModule.Stakeholders, AppModule.Administration, AppModule.CarePrograms])
+            "Monitoring and evaluation: patient care, reporting, configuration and user management.",
+            [.. AppModuleCatalog.TenantAdminDefaults])
     ];
 
     /// <summary>Adds each role once. A role that was later renamed, changed or deleted keeps its ID, so it is left alone.</summary>

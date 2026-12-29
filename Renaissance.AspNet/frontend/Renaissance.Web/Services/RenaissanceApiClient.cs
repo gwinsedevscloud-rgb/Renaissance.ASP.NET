@@ -54,6 +54,14 @@ public class RenaissanceApiClient
         return (await response.Content.ReadFromJsonAsync<LoginResponse>(JsonOptions, ct))!;
     }
 
+    public async Task ForgotPasswordAsync(string organizationCode, string userName, CancellationToken ct = default)
+        => await EnsureSuccessWithMessageAsync(
+            await _http.PostAsJsonAsync("api/auth/forgot-password", new { organizationCode, userName }, JsonOptions, ct), ct);
+
+    public async Task ResetPasswordAsync(string code, string newPassword, CancellationToken ct = default)
+        => await EnsureSuccessWithMessageAsync(
+            await _http.PostAsJsonAsync("api/auth/reset-password", new { code, newPassword }, JsonOptions, ct), ct);
+
     public Task<List<SampleRecordPatient>> GetSampleRecordsAsync(CancellationToken ct = default)
         => GetRequiredAsync<List<SampleRecordPatient>>("api/sample-records", ct);
 
@@ -116,6 +124,14 @@ public class RenaissanceApiClient
     public async Task<UserDto> UpdateUserAsync(Guid id, UpdateUserRequest request, CancellationToken ct = default)
     {
         var response = await _http.PutAsJsonAsync($"api/users/{id}", request, JsonOptions, ct);
+        await EnsureSuccessWithMessageAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<UserDto>(JsonOptions, ct))!;
+    }
+
+    /// <summary>Emails a staff member their sign-in details, with a new password when asked or when they never chose their own.</summary>
+    public async Task<UserDto> SendSignInDetailsAsync(Guid id, bool newPassword, CancellationToken ct = default)
+    {
+        var response = await _http.PostAsJsonAsync($"api/users/{id}/send-sign-in-details", new { newPassword }, JsonOptions, ct);
         await EnsureSuccessWithMessageAsync(response, ct);
         return (await response.Content.ReadFromJsonAsync<UserDto>(JsonOptions, ct))!;
     }

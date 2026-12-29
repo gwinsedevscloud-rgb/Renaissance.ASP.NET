@@ -12,9 +12,11 @@ public class UserService : IUserService
     private readonly IApplicationDbContext _db;
     private readonly IPasswordHasher _passwordHasher;
     private readonly ITenantContext _tenant;
+    private readonly IStaffEmailService _emails;
 
-    public UserService(IApplicationDbContext db, IPasswordHasher passwordHasher, ITenantContext tenant)
+    public UserService(IApplicationDbContext db, IPasswordHasher passwordHasher, ITenantContext tenant, IStaffEmailService emails)
     {
+        _emails = emails;
         _db = db;
         _passwordHasher = passwordHasher;
         _tenant = tenant;
@@ -118,6 +120,7 @@ public class UserService : IUserService
             TenantId = tenantId,
             UserName = userName,
             FullName = request.FullName.Trim(),
+            Email = StaffEmailService.Tidy(request.Email),
             PasswordHash = _passwordHasher.Hash(request.Password),
             RoleId = request.RoleId,
             IsActive = request.IsActive,
@@ -129,7 +132,84 @@ public class UserService : IUserService
         await SetOutreachesAsync(user.Id, tenantId, request.CareProgramIds, cancellationToken);
         await _db.SaveChangesAsync(cancellationToken);
 
-        return (await GetByIdAsync(user.Id, cancellationToken))!;
+        // The account stands even when the message cannot go out; it can be sent again later.
+        var problem = user is { Email: not null, IsActive: true } && _emails.AppliesTo(tenantId)
+            ? await _emails.SendSignInDetailsAsync(user, role.Name, request.Password, SignInEmailKind.Welcome, cancellationToken)
+            : NotTried;
+        var created = (await GetByIdAsync(user.Id, cancellationToken))!;
+        if (!ReferenceEquals(problem, NotTried))
+        {
+            created.EmailSent = problem is null;
+            created.EmailProblem = problem;
+        }
+
+        return created;
+    }
+
+    private const string NotTried = "-";
+
+    public async Task<UserDto?> SendSignInDetailsAsync(Guid id, bool newPassword, CancellationToken cancellationToken = default)
+    {
+        var user = await (await VisibleUsersAsync(cancellationToken)).Include(u => u.Role).FirstOrDefaultAsync(u => u.Id == id, cancellationToken);
+        if (user is null)
+        {
+            return null;
+        }
+
+        if (!_emails.AppliesTo(_tenant.TenantId))
+        {
+            throw new InvalidOperationException("Sign-in details cannot be emailed for this organization.");
+        }
+
+        await EnsureMayManageAsync(user.Role?.IsSystem == true, cancellationToken);
+        if (!user.IsActive)
+        {
+            throw new InvalidOperationException("This account is disabled. Make it active first.");
+        }
+
+        if (string.IsNullOrEmpty(user.Email))
+        {
+            throw new InvalidOperationException("Add an email address for this person first.");
+        }
+
+        // Passwords are never kept in a readable form, so one that was given out earlier can only be replaced.
+        var replace = newPassword || user.MustChangePassword;
+        if (replace && string.Equals(user.UserName, _tenant.UserName, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException("To change your own password, use Change password in your account menu.");
+        }
+
+        string? password = null;
+        if (replace)
+        {
+            do
+            {
+                password = StarterPassword.New();
+            }
+            while (PasswordRules.Problem(password, user.UserName) is not null);
+        }
+
+        // Sent before it is saved: when the message fails, the old password keeps working.
+        var problem = await _emails.SendSignInDetailsAsync(user, user.Role?.Name ?? string.Empty, password,
+            newPassword ? SignInEmailKind.NewPassword : SignInEmailKind.Reminder, cancellationToken);
+        if (problem is not null)
+        {
+            throw new InvalidOperationException(password is null ? problem : $"{problem} The password was not changed.");
+        }
+
+        if (password is not null)
+        {
+            user.PasswordHash = _passwordHasher.Hash(password);
+            user.MustChangePassword = true;
+            user.FailedLoginCount = 0;
+            user.LockoutEndUtc = null;
+            AuditHelper.SetUpdated(user);
+            await _db.SaveChangesAsync(CancellationToken.None);
+        }
+
+        var dto = (await GetByIdAsync(id, cancellationToken))!;
+        dto.EmailSent = true;
+        return dto;
     }
 
     public async Task<UserDto?> UpdateAsync(Guid id, UpdateUserRequest request, CancellationToken cancellationToken = default)
@@ -176,6 +256,7 @@ public class UserService : IUserService
         modules = modules.Where(m => m != AppModule.Tenants).ToList();
 
         user.FullName = request.FullName.Trim();
+        user.Email = request.Email is null ? user.Email : StaffEmailService.Tidy(request.Email);
         user.RoleId = request.RoleId;
         user.IsActive = request.IsActive;
         if (!string.IsNullOrWhiteSpace(request.Password))
@@ -309,6 +390,8 @@ public class UserService : IUserService
         RoleId = user.RoleId,
         RoleName = user.Role?.Name ?? string.Empty,
         IsActive = user.IsActive,
+        Email = user.Email,
+        HasOwnPassword = !user.MustChangePassword,
         CreatedDate = user.CreatedDate,
         Modules = UserModuleResolver.Resolve(user),
         HasDirectModuleAccess = user.ModuleAccess.Count > 0

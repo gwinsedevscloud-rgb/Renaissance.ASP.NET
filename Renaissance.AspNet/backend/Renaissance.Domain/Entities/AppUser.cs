@@ -7,6 +7,8 @@ public class AppUser : AuditEntity
     public Guid? TenantId { get; set; }
     public string UserName { get; set; } = string.Empty;
     public string FullName { get; set; } = string.Empty;
+    /// <summary>Where sign-in details are sent. Optional.</summary>
+    public string? Email { get; set; }
     public string PasswordHash { get; set; } = string.Empty;
     public Guid RoleId { get; set; }
     public bool IsActive { get; set; } = true;

@@ -1,0 +1,96 @@
+@* Emails a staff member their sign-in details, with or without a new password. *@
+@inject RenaissanceApiClient Api
+
+<div class="cp-overlay" @onclick="CloseAsync">
+    <section class="cp-welcome sign-in-email" role="dialog" aria-modal="true" aria-labelledby="sign-in-email-title" tabindex="-1" @ref="_dialog"
+             @onclick:stopPropagation="true" @onkeydown="@(e => e.Key == "Escape" ? CloseAsync() : Task.CompletedTask)">
+        <button type="button" class="cp-close" aria-label="Close" @onclick="CloseAsync"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+        <h2 id="sign-in-email-title">Email sign-in details</h2>
+        @if (string.IsNullOrEmpty(User.Email))
+        {
+            <p><strong>@User.FullName</strong> has no email address yet. Add one first, then send the details.</p>
+        }
+        else if (!User.IsActive)
+        {
+            <p><strong>@User.FullName</strong>'s account is disabled. Make it active first, then send the details.</p>
+        }
+        else
+        {
+            <p>To <strong>@User.FullName</strong>, <strong>@User.Email</strong>. The message has their username, role and outreach.</p>
+            @if (User.HasOwnPassword)
+            {
+                <p>They have chosen their own password. Nobody can see it, so it is not in the message unless you reset it.</p>
+            }
+            else
+            {
+                <p>They have not chosen their own password yet. The message will have a new first password, and the one given before stops working.</p>
+            }
+        }
+
+        @if (_error is not null)
+        {
+            <div class="alert alert-danger" role="alert">@_error</div>
+        }
+
+        <div class="d-flex flex-wrap justify-content-center gap-2">
+            @if (string.IsNullOrEmpty(User.Email) || !User.IsActive)
+            {
+                @if (EditHref is not null)
+                {
+                    <a class="btn btn-primary" href="@EditHref">Edit user</a>
+                }
+            }
+            else if (User.HasOwnPassword)
+            {
+                <button type="button" class="btn btn-primary" disabled="@_busy" @onclick="() => SendAsync(false)">@(_busy ? "Sending…" : "Send details")</button>
+                <button type="button" class="btn btn-outline-danger" disabled="@_busy" @onclick="() => SendAsync(true)">Reset password and send</button>
+            }
+            else
+            {
+                <button type="button" class="btn btn-primary" disabled="@_busy" @onclick="() => SendAsync(false)">@(_busy ? "Sending…" : "Send details")</button>
+            }
+            <button type="button" class="btn btn-outline-secondary" disabled="@_busy" @onclick="CloseAsync">Cancel</button>
+        </div>
+    </section>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public UserDto User { get; set; } = default!;
+
+    /// <summary>Where the address can be added. Left out on the edit page itself.</summary>
+    [Parameter] public string? EditHref { get; set; }
+    [Parameter] public EventCallback OnClosed { get; set; }
+    [Parameter] public EventCallback<UserDto> OnSent { get; set; }
+
+    private ElementReference _dialog;
+    private bool _busy;
+    private string? _error;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await _dialog.FocusAsync();
+        }
+    }
+
+    private Task CloseAsync() => _busy ? Task.CompletedTask : OnClosed.InvokeAsync();
+
+    private async Task SendAsync(bool newPassword)
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            await OnSent.InvokeAsync(await Api.SendSignInDetailsAsync(User.Id, newPassword));
+        }
+        catch (Exception ex)
+        {
+            _error = ex is InvalidOperationException ? ex.Message : "The message could not be sent. Check the connection and try again.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

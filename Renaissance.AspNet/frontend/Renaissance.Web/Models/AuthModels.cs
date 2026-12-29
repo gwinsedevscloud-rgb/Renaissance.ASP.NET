@@ -111,10 +111,17 @@ public class UserDto
     public List<AppModule> Modules { get; set; } = [];
     public bool HasDirectModuleAccess { get; set; }
     public List<Guid> CareProgramIds { get; set; } = [];
+    public string? Email { get; set; }
+    /// <summary>False while they still have the first password that was given to them.</summary>
+    public bool HasOwnPassword { get; set; }
+    /// <summary>After saving: whether their sign-in details were emailed. Null when nothing was to be sent.</summary>
+    public bool? EmailSent { get; set; }
+    public string? EmailProblem { get; set; }
 }
 
 public class CreateUserRequest
 {
+    public string? Email { get; set; }
     public string UserName { get; set; } = string.Empty;
     public string FullName { get; set; } = string.Empty;
     public string Password { get; set; } = string.Empty;
@@ -126,6 +133,7 @@ public class CreateUserRequest
 
 public class UpdateUserRequest
 {
+    public string? Email { get; set; }
     public string FullName { get; set; } = string.Empty;
     public string? Password { get; set; }
     public Guid RoleId { get; set; }

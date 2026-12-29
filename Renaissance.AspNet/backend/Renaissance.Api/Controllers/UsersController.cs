@@ -57,6 +57,20 @@ public class UsersController : ControllerBase
         }
     }
 
+    [HttpPost("{id:guid}/send-sign-in-details")]
+    public async Task<ActionResult<UserDto>> SendSignInDetails(Guid id, [FromBody] SendSignInDetailsRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var user = await _users.SendSignInDetailsAsync(id, request.NewPassword, cancellationToken);
+            return user is null ? NotFound() : Ok(user);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {

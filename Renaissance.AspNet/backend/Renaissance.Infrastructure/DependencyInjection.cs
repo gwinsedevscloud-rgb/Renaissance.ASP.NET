@@ -32,6 +32,9 @@ public static class DependencyInjection
         services.AddScoped<IClientNumberGenerator, ClientNumberGenerator>();
         services.AddHttpClient("CloudMedReach");
         services.AddSingleton<IPasswordHasher, Security.Pbkdf2PasswordHasher>();
+        services.Configure<Services.EmailOptions>(configuration.GetSection(Services.EmailOptions.SectionName));
+        services.AddSingleton<IEmailSender, Services.SmtpEmailSender>();
+        services.AddSingleton<IPasswordResetCodes, Security.PasswordResetCodes>();
         services.AddSingleton<IJwtTokenGenerator, Security.JwtTokenGenerator>();
         return services;
     }
