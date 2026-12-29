@@ -2,20 +2,28 @@
 @using Renaissance.Web.Helpers
 @inject StockStateService Stock
 @inject OutreachStateService Outreach
+@inject RenaissanceApiClient Api
 
 @if (DualTests)
 {
-    <FormSection Title="Laboratory tests" Subtitle="Select up to two tests and enter a result for each" Icon="bi-droplet-half" IconBgClass="feature-icon-blue">
+    <FormSection Title="Laboratory tests" Subtitle="@(Many ? "Add every test done and choose its result" : "Select up to two tests and enter a result for each")" Icon="bi-droplet-half" IconBgClass="feature-icon-blue">
         <div class="lab-dual-stack">
-            @for (var i = 0; i < _lines.Length; i++)
+            @for (var i = 0; i < _lines.Count; i++)
             {
                 var index = i;
-                <div class="lab-test-line">
-                    <div class="lab-test-line-label">Test @(index + 1)@(index == 0 ? " *" : " (optional)")</div>
+                var line = _lines[i];
+                <div class="lab-test-line" @key="line">
+                    <div class="lab-test-line-label">
+                        Test @(index + 1)@(index == 0 ? " *" : Many ? "" : " (optional)")
+                        @if (Many && _lines.Count > 1)
+                        {
+                            <button type="button" class="lab-line-remove" aria-label="@($"Remove test {index + 1}")" @onclick="() => _lines.Remove(line)"><i class="bi bi-x-lg"></i></button>
+                        }
+                    </div>
                     <div class="row g-3">
                         <div class="col-md-6">
                             <FormLabel Text="Test name" Icon="bi-flask" Required="@(index == 0)" />
-                            <InputSelect class="form-select" @bind-Value="_lines[index].SelectedKey" @bind-Value:after="() => OnLineTestChanged(index)">
+                            <InputSelect class="form-select" @bind-Value="line.SelectedKey" @bind-Value:after="() => OnLineTestChanged(index)">
                                 <option value="">Select a test…</option>
                                 @foreach (var name in TestNames)
                                 {
@@ -26,18 +34,24 @@
                                     <option value="@LaboratoryTestCatalog.OtherKey">Other</option>
                                 }
                             </InputSelect>
-                            @if (_lines[index].SelectedKey == LaboratoryTestCatalog.OtherKey)
+                            @if (line.SelectedKey == LaboratoryTestCatalog.OtherKey)
                             {
-                                <InputText class="form-control mt-2" @bind-Value="_lines[index].CustomName" placeholder="Type the test name" />
+                                <InputText class="form-control mt-2" @bind-Value="line.CustomName" placeholder="Type the test name" />
                             }
                         </div>
                         <div class="col-md-6">
                             <FormLabel Text="Result" Icon="bi-check2-square" Required="@(index == 0)" />
-                            <InputText class="form-control" @bind-Value="_lines[index].Result" @bind-Value:event="oninput" placeholder="@ResultHint(_lines[index].ResolvedName)" />
-                            <ClinicalFlag Category="ClinicalRanges.ReadLabResult(_lines[index].ResolvedName, _lines[index].Result)?.Category" />
+                            <LabResultInput TestName="@line.ResolvedName" @bind-Value="line.Result" Enabled="Many" />
+                            <ClinicalFlag Category="ClinicalRanges.ReadLabResult(line.ResolvedName, line.Result)?.Category" />
                         </div>
                     </div>
                 </div>
+            }
+            @if (Many && (Outreach.Chosen?.LabTests is not { } all || _lines.Count < all.Count))
+            {
+                <button type="button" class="btn btn-outline-primary lab-line-add" @onclick="() => _lines.Add(new())">
+                    <i class="bi bi-plus-lg me-1"></i> Add another test
+                </button>
             }
         </div>
 
@@ -78,7 +92,7 @@ else
             </div>
             <div class="col-md-6">
                 <FormLabel Text="Result" Icon="bi-check2-square" Required="true" />
-                <InputText class="form-control" @bind-Value="Model!.Result" @bind-Value:event="oninput" placeholder="@ResultHint(Model!.TestName)" />
+                <LabResultInput TestName="@Model!.TestName" @bind-Value="Model!.Result" Enabled="Many" />
                 <ClinicalFlag Category="ClinicalRanges.ReadLabResult(Model!.TestName, Model!.Result)?.Category" />
             </div>
             <div class="col-12">
@@ -92,6 +106,7 @@ else
 @code {
     public sealed class LabTestLine
     {
+        public Guid Id { get; } = Guid.NewGuid();
         public string SelectedKey { get; set; } = string.Empty;
         public string? CustomName { get; set; }
         public string? Result { get; set; }
@@ -109,16 +124,40 @@ else
         ? LaboratoryTestCatalog.TestNames.Append(ServiceForms.Haemoglobin)
         : LaboratoryTestCatalog.TestNames;
 
-    private readonly LabTestLine[] _lines = [new(), new()];
+    /// <summary>MedReach adds as many tests as were done and picks the usual results. Other companies keep two typed lines.</summary>
+    private bool Many => Outreach.ChoosesProgramme;
+
+    private readonly List<LabTestLine> _lines = [new()];
     private string? SharedNote { get; set; }
     private string _selectedTestName = string.Empty;
     private string? _error;
 
-    protected override async Task OnInitializedAsync() => await Stock.RefreshAsync();
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Outreach.IsLoaded)
+        {
+            await Outreach.LoadAsync(Api);
+        }
 
-    private static string ResultHint(string? testName) => ClinicalRanges.IsClassifiedLabTest(testName)
-        ? "e.g. 150 mg/dL or 8.3 mmol/L"
-        : "Enter result";
+        if (!Many)
+        {
+            _lines.Add(new());
+        }
+
+        await Stock.RefreshAsync();
+    }
+
+    /// <summary>Drops a test that is already saved, so trying again after an error does not save it twice.</summary>
+    public void Saved(Laboratory record)
+    {
+        _lines.RemoveAll(l => l.Id == record.Id);
+        if (_lines.Count == 0)
+        {
+            _lines.Add(new());
+        }
+
+        StateHasChanged();
+    }
 
     private string StockNote(string testName) => Stock.Find(testName) switch
     {
@@ -146,6 +185,14 @@ else
     }
 
     public bool TryBuildRecords(Guid patientId, out List<Laboratory> records, out string? error)
+    {
+        var ok = Build(patientId, out records, out error);
+        // The page calls this, so the form has to redraw itself for the message to show.
+        StateHasChanged();
+        return ok;
+    }
+
+    private bool Build(Guid patientId, out List<Laboratory> records, out string? error)
     {
         records = [];
         error = null;
@@ -186,9 +233,15 @@ else
                 return false;
             }
 
+            if (records.Any(r => string.Equals(r.TestName, name, StringComparison.OrdinalIgnoreCase)))
+            {
+                error = _error = $"{name} is entered twice. Remove one of them.";
+                return false;
+            }
+
             records.Add(new Laboratory
             {
-                Id = Guid.NewGuid(),
+                Id = line.Id,
                 PatientId = patientId,
                 TestName = name,
                 Result = line.Result!.Trim(),
@@ -202,18 +255,12 @@ else
             return false;
         }
 
-        if (records.Count > 2)
-        {
-            error = _error = "A maximum of two tests can be saved at once.";
-            return false;
-        }
-
         return true;
     }
 
     private bool IsTakenByOtherLine(int index, string name)
     {
-        for (var i = 0; i < _lines.Length; i++)
+        for (var i = 0; i < _lines.Count; i++)
         {
             if (i == index) continue;
             if (string.Equals(_lines[i].SelectedKey, name, StringComparison.OrdinalIgnoreCase))

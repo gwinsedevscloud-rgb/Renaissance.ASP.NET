@@ -5364,10 +5364,71 @@ textarea.form-control::placeholder {
 }
 
 .lab-test-line {
+  position: relative;
   padding: 0.95rem 1rem;
   border-radius: var(--ren-radius);
   background: color-mix(in srgb, var(--ren-primary) 4%, #fff);
   border: 1px solid var(--ren-border);
+}
+
+.lab-results {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.lab-results button {
+  flex: 1 1 auto;
+  min-width: 4.5rem;
+  min-height: 2.75rem;
+  padding: 0.4rem 0.9rem;
+  border: 1px solid var(--ren-border);
+  border-radius: 0.65rem;
+  background: #fff;
+  color: var(--ren-text);
+  font-weight: 600;
+}
+
+.lab-results button:hover {
+  border-color: var(--ren-primary);
+}
+
+.lab-results button:focus-visible,
+.lab-line-remove:focus-visible {
+  outline: 3px solid var(--ren-primary);
+  outline-offset: 2px;
+}
+
+.lab-results .bi {
+  margin-right: 0.3rem;
+}
+
+.lab-results button.is-on {
+  background: var(--ren-primary);
+  border-color: var(--ren-primary);
+  color: #fff;
+}
+
+.lab-line-add {
+  align-self: flex-start;
+  min-height: 2.75rem;
+}
+
+.lab-line-remove {
+  position: absolute;
+  top: 0.3rem;
+  right: 0.4rem;
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 0;
+  border-radius: 0.6rem;
+  background: transparent;
+  color: var(--ren-text-muted);
+}
+
+.lab-line-remove:hover {
+  background: #fef2f2;
+  color: #b91c1c;
 }
 
 .lab-test-line-label {

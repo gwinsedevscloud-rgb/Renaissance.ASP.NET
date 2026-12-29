@@ -1,0 +1,71 @@
+@* Usual results as buttons, with Other for anything that has to be typed. *@
+@{ var choices = Enabled ? LabResults.Choices(TestName) : []; }
+@if (choices.Count > 0)
+{
+    <div class="lab-results" role="group" aria-label="@($"Result for {TestName}")">
+        @foreach (var choice in choices)
+        {
+            var chosen = !_typing && LabResults.Match(TestName, Value) == choice;
+            <button type="button" class="@(chosen ? "is-on" : null)" aria-pressed="@(chosen ? "true" : "false")" @onclick="() => ChooseAsync(choice)">
+                @if (chosen) { <i class="bi bi-check-lg" aria-hidden="true"></i> }
+                @choice
+            </button>
+        }
+        <button type="button" class="@(_typing ? "is-on" : null)" aria-pressed="@(_typing ? "true" : "false")" @onclick="TypeAsync">Other</button>
+    </div>
+}
+@if (choices.Count == 0 || _typing)
+{
+    <input class="form-control @(choices.Count > 0 ? "mt-2" : null)" aria-label="@($"Result for {TestName ?? "this test"}")"
+           value="@Value" @oninput="e => SetAsync(e.Value?.ToString())" placeholder="@Hint" />
+}
+
+@code {
+    [Parameter] public string? TestName { get; set; }
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+
+    /// <summary>False keeps the plain typing box.</summary>
+    [Parameter] public bool Enabled { get; set; }
+
+    private bool _typing;
+    private string? _shownFor;
+
+    private string Hint => ClinicalRanges.IsClassifiedLabTest(TestName) ? "e.g. 150 mg/dL or 8.3 mmol/L"
+        : _typing ? "Type the result" : "Enter result";
+
+    protected override void OnParametersSet()
+    {
+        if (_shownFor == TestName)
+        {
+            return;
+        }
+
+        // A new test starts with nothing chosen. A saved result that is not a usual one opens as typed text.
+        _shownFor = TestName;
+        _typing = !string.IsNullOrWhiteSpace(Value) && LabResults.Choices(TestName).Count > 0 && LabResults.Match(TestName, Value) is null;
+    }
+
+    private Task ChooseAsync(string choice)
+    {
+        _typing = false;
+        return SetAsync(choice);
+    }
+
+    private Task TypeAsync()
+    {
+        if (_typing)
+        {
+            return Task.CompletedTask;
+        }
+
+        _typing = true;
+        return SetAsync(null);
+    }
+
+    private Task SetAsync(string? value)
+    {
+        Value = value;
+        return ValueChanged.InvokeAsync(value);
+    }
+}

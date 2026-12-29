@@ -11,7 +11,7 @@
 
 <PageTitle>Laboratory - MedReach</PageTitle>
 
-<StationHeader Title="Laboratory" Subtitle="Select up to two tests and enter results" Icon="bi-eyedropper" />
+<StationHeader Title="Laboratory" Subtitle="@(Cache.UsesDrugList ? "Add every test done and choose its result" : "Select up to two tests and enter results")" Icon="bi-eyedropper" />
 <DataCollector />
 <div class="field-hint"><i class="bi bi-clipboard-data"></i><span>@(Cache.Chosen?.LabTests is null ? "Choose tests from the list, or Other to type a custom test." : "Choose from the tests this outreach offers.")</span></div>
 
@@ -31,15 +31,22 @@ else
                 <h3>Tests</h3>
             </div>
 
-            @for (var i = 0; i < _lines.Length; i++)
+            @for (var i = 0; i < _lines.Count; i++)
             {
                 var index = i;
-                <div class="lab-test-line mb-3">
-                    <div class="small text-muted mb-1">Test @(index + 1)@(index == 0 ? " *" : " (optional)")</div>
+                var line = _lines[i];
+                <div class="lab-test-line mb-3" @key="line">
+                    <div class="small text-muted mb-1">
+                        Test @(index + 1)@(index == 0 ? " *" : Cache.UsesDrugList ? "" : " (optional)")
+                        @if (Cache.UsesDrugList && _lines.Count > 1)
+                        {
+                            <button type="button" class="lab-line-remove" aria-label="@($"Remove test {index + 1}")" @onclick="() => _lines.Remove(line)"><i class="bi bi-x-lg"></i></button>
+                        }
+                    </div>
                     <div class="row g-2">
                         <div class="col-md-6">
                             <label class="form-label">Test name</label>
-                            <InputSelect class="form-select" @bind-Value="_lines[index].SelectedKey" @bind-Value:after="() => OnLineChanged(index)">
+                            <InputSelect class="form-select" @bind-Value="line.SelectedKey" @bind-Value:after="() => OnLineChanged(index)">
                                 <option value="">Select</option>
                                 @foreach (var name in TestNames)
                                 {
@@ -50,19 +57,24 @@ else
                                     <option value="@OtherKey">Other</option>
                                 }
                             </InputSelect>
-                            @if (_lines[index].SelectedKey == OtherKey)
+                            @if (line.SelectedKey == OtherKey)
                             {
-                                <InputText class="form-control mt-2" @bind-Value="_lines[index].CustomName" placeholder="Type the test name" />
+                                <InputText class="form-control mt-2" @bind-Value="line.CustomName" placeholder="Type the test name" />
                             }
                         </div>
                         <div class="col-md-6">
                             <label class="form-label">Result</label>
-                            <InputText class="form-control" @bind-Value="_lines[index].Result" @bind-Value:event="oninput"
-                                       placeholder="@(ClinicalRanges.IsClassifiedLabTest(_lines[index].ResolvedName) ? "e.g. 150 mg/dL or 8.3 mmol/L" : "Enter result")" />
-                            <ClinicalFlag Category="ClinicalRanges.ReadLabResult(_lines[index].ResolvedName, _lines[index].Result)?.Category" />
+                            <LabResultInput TestName="@line.ResolvedName" @bind-Value="line.Result" Enabled="Cache.UsesDrugList" />
+                            <ClinicalFlag Category="ClinicalRanges.ReadLabResult(line.ResolvedName, line.Result)?.Category" />
                         </div>
                     </div>
                 </div>
+            }
+            @if (Cache.UsesDrugList && (Cache.Chosen?.LabTests is not { } all || _lines.Count < all.Count))
+            {
+                <button type="button" class="btn btn-outline-primary lab-line-add mb-3" @onclick="() => _lines.Add(new())">
+                    <i class="bi bi-plus-lg me-1"></i> Add another test
+                </button>
             }
 
             <div class="row g-3">
@@ -93,7 +105,7 @@ else
     }
 
     private readonly object _anchor = new();
-    private readonly LabLine[] _lines = [new(), new()];
+    private readonly List<LabLine> _lines = [new(), new()];
     private List<LocalPatientOption> _patients = [];
     private string _patientKey = string.Empty;
     private string _displayName = "Lab";
@@ -124,6 +136,7 @@ else
             return;
         }
 
+        StartLines();
         if (Auth.IsAuthenticated)
         {
             _patients = await Waiting.GetPatientsAsync();
@@ -138,9 +151,20 @@ else
         _displayName = string.IsNullOrWhiteSpace(args.DisplayName) ? "Lab" : args.DisplayName;
     }
 
+    /// <summary>MedReach starts with one test and adds as many as were done. Other companies keep two.</summary>
+    private void StartLines()
+    {
+        _lines.Clear();
+        _lines.Add(new());
+        if (!Cache.UsesDrugList)
+        {
+            _lines.Add(new());
+        }
+    }
+
     private bool IsTaken(int index, string name)
     {
-        for (var i = 0; i < _lines.Length; i++)
+        for (var i = 0; i < _lines.Count; i++)
         {
             if (i == index) continue;
             if (string.Equals(_lines[i].SelectedKey, name, StringComparison.OrdinalIgnoreCase))
@@ -181,6 +205,11 @@ else
                 Notifications.ShowError($"Enter a result for {name}.");
                 return;
             }
+            if (entries.Any(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase)))
+            {
+                Notifications.ShowError($"{name} is entered twice. Remove one of them.");
+                return;
+            }
             entries.Add((name!, line.Result!.Trim()));
         }
 
@@ -209,12 +238,7 @@ else
             }
 
             Notifications.ShowSuccess(entries.Count == 1 ? "Laboratory result queued." : $"{entries.Count} laboratory results queued.");
-            foreach (var line in _lines)
-            {
-                line.SelectedKey = string.Empty;
-                line.CustomName = null;
-                line.Result = null;
-            }
+            StartLines();
             _note = null;
             await Stock.LoadAsync(fetch: false);
         }
