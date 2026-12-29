@@ -250,7 +250,9 @@ public class StakeholdersDashboardService : IStakeholdersDashboardService
             ? Math.Round(activityTrend.Average(d => d.Count), 1)
             : 0;
 
-        var projectedMonthlyEncounters = Math.Round(avgDaily * 30, 0);
+        // MedReach's projection uses the exact average, as rounding it first moves the monthly figure.
+        var projectedMonthlyEncounters = Math.Round(
+            (_tenant.TenantId == Tenant.DefaultTenantId && activityTrend.Count > 0 ? activityTrend.Average(d => d.Count) : avgDaily) * 30, 0);
         var avgDailyClients = clientTrend.Count > 0 ? clientTrend.Average(d => d.Count) : 0;
         var projectedMonthlyClients = Math.Round(avgDailyClients * 30, 0);
 
