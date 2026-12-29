@@ -2,6 +2,7 @@
 @rendermode InteractiveServer
 @inject RenaissanceApiClient Api
 @inject OutreachStateService Outreach
+@inject AuthStateService Auth
 @using Renaissance.Web.Helpers
 
 <PageTitle>Triage - MedReach</PageTitle>
@@ -73,9 +74,15 @@
                 @foreach (var t in _items)
                 {
                     var patient = Patient(t.PatientId);
-                    <article class="triage-feed-item">
+                    <article class="triage-feed-item @(Outreach.ChoosesProgramme ? "is-link" : null)">
                         <div class="triage-feed-patient">
                             <ClientIdentity Patient="patient" />
+                            @if (Outreach.ChoosesProgramme)
+                            {
+                                @* Covers the whole row, so a click anywhere on it opens the patient. *@
+                                <a class="triage-feed-open" href="@PatientHref(t.PatientId)"
+                                   aria-label="@($"Open {(patient is null ? "patient" : ClientDisplayHelper.DisplayName(patient))}")"></a>
+                            }
                         </div>
 
                         <div class="triage-feed-metrics">
@@ -115,10 +122,17 @@
 
                         <div class="triage-feed-actions">
                             <time class="triage-feed-time">@(t.CreatedDate?.ToLocalTime().ToString("MMM d, h:mm tt") ?? "—")</time>
-                            <a class="triage-feed-edit" href="@($"/triage/edit/{t.Id}")" title="Edit triage">
-                                <i class="bi bi-pencil"></i>
-                                <span>Edit</span>
-                            </a>
+                            @if (Outreach.ChoosesProgramme)
+                            {
+                                <i class="bi bi-chevron-right triage-feed-go" aria-hidden="true"></i>
+                            }
+                            else
+                            {
+                                <a class="triage-feed-edit" href="@($"/triage/edit/{t.Id}")" title="Edit triage">
+                                    <i class="bi bi-pencil"></i>
+                                    <span>Edit</span>
+                                </a>
+                            }
                         </div>
                     </article>
                 }
@@ -147,6 +161,10 @@
         _items = (await items).Take(50).ToList();
         _loading = false;
     }
+
+    // The patient dashboard needs its own permission; without it the plain details page still opens.
+    private string PatientHref(Guid id)
+        => Auth.HasModule(AppModule.ClientDashboard) ? $"/patient-dashboard/{id}" : $"/patients/details/{id}";
 
     private Patient? Patient(Guid id) => _patients.GetValueOrDefault(id);
 }
