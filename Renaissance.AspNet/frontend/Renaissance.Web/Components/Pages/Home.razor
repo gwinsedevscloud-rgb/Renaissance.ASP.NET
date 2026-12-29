@@ -60,54 +60,18 @@
     @if (MainProgram is not null || ShownSecondary.Count > 0)
     {
         <div class="home-modules-section home-outreach-section mt-2">
+            @* MedReach's outreach heads the figures from the page itself, above the white panel. *@
+            @if (Outreach.Chosen is not null && MainProgram is { } chosenMain)
+            {
+                @MainHeading(chosenMain)
+            }
             <div class="home-outreach-panel">
                 @if (MainProgram is { } main)
                 {
-                    <div class="home-main-outreach">
-                        <div class="home-main-copy">
-                            <span class="home-modules-eyebrow">@(Outreach.Chosen is null ? "Main outreach" : ProgrammeNames.Full(main.ProgramType))</span>
-                            <p>
-                                <span><i class="bi bi-calendar3" aria-hidden="true"></i> @main.StartDate.ToString("d MMM") – @main.EndDate.ToString("d MMM yyyy")</span>
-                                @if (!string.IsNullOrWhiteSpace(main.TargetCommunity))
-                                {
-                                    <span><i class="bi bi-geo-alt" aria-hidden="true"></i> @main.TargetCommunity</span>
-                                }
-                            </p>
-                            @if (main.EndDate.Date < DateTime.Today)
-                            {
-                                <div class="home-main-late">
-                                    <span><i class="bi bi-exclamation-circle" aria-hidden="true"></i> Past its end date, still running</span>
-                                    @if (Auth.HasModule(AppModule.CarePrograms))
-                                    {
-                                        <a href="@ManageHref(main)">Extend or close <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
-                                    }
-                                </div>
-                            }
-                        </div>
-                        @if (Outreach.Programmes.Count > 1)
-                        {
-                            <div class="home-main-pick">
-                                <label for="homeOutreach">Outreach</label>
-                                <select id="homeOutreach" class="form-select" value="@Outreach.Chosen?.Program.Id" disabled="@_switching" @onchange="SwitchAsync">
-                                    @foreach (var programme in Outreach.Programmes.GroupBy(p => p.Program.ProgramType).OrderBy(g => g.Key))
-                                    {
-                                        <optgroup label="@ProgrammeNames.Full(programme.Key)" @key="programme.Key">
-                                            @foreach (var option in programme)
-                                            {
-                                                <option value="@option.Program.Id" @key="option.Program.Id">@option.Program.Name</option>
-                                            }
-                                        </optgroup>
-                                    }
-                                </select>
-                            </div>
-                        }
-                        @if (main.BatchSize is > 0)
-                        {
-                            <div class="home-main-progress" aria-hidden="true">
-                                <span style="--bar-pct: @Percent(main.RegisteredCount, main.BatchSize.Value)%"></span>
-                            </div>
-                        }
-                    </div>
+                    @if (Outreach.Chosen is null)
+                    {
+                        @MainHeading(main)
+                    }
 
                     @* Where a programme is chosen, the chart below shows the service points instead. *@
                     @if (Outreach.Chosen is null)
@@ -345,6 +309,52 @@
     private Guid? _seenProgram;
     private bool _refreshing;
     private bool _switching;
+
+    private RenderFragment MainHeading(CareProgramSummaryDto main) => @<div class="home-main-outreach @(Outreach.Chosen is null ? null : "is-open")">
+        <div class="home-main-copy">
+            <span class="home-modules-eyebrow">@(Outreach.Chosen is null ? "Main outreach" : ProgrammeNames.Full(main.ProgramType))</span>
+            <p>
+                <span><i class="bi bi-calendar3" aria-hidden="true"></i> @main.StartDate.ToString("d MMM") – @main.EndDate.ToString("d MMM yyyy")</span>
+                @if (!string.IsNullOrWhiteSpace(main.TargetCommunity))
+                {
+                    <span><i class="bi bi-geo-alt" aria-hidden="true"></i> @main.TargetCommunity</span>
+                }
+            </p>
+            @if (main.EndDate.Date < DateTime.Today)
+            {
+                <div class="home-main-late">
+                    <span><i class="bi bi-exclamation-circle" aria-hidden="true"></i> Past its end date, still running</span>
+                    @if (Auth.HasModule(AppModule.CarePrograms))
+                    {
+                        <a href="@ManageHref(main)">Extend or close <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+                    }
+                </div>
+            }
+        </div>
+        @if (Outreach.Programmes.Count > 1)
+        {
+            <div class="home-main-pick">
+                <label for="homeOutreach">Outreach</label>
+                <select id="homeOutreach" class="form-select" value="@Outreach.Chosen?.Program.Id" disabled="@_switching" @onchange="SwitchAsync">
+                    @foreach (var programme in Outreach.Programmes.GroupBy(p => p.Program.ProgramType).OrderBy(g => g.Key))
+                    {
+                        <optgroup label="@ProgrammeNames.Full(programme.Key)" @key="programme.Key">
+                            @foreach (var option in programme)
+                            {
+                                <option value="@option.Program.Id" @key="option.Program.Id">@option.Program.Name</option>
+                            }
+                        </optgroup>
+                    }
+                </select>
+            </div>
+        }
+        @if (Outreach.Chosen is null && main.BatchSize is > 0)
+        {
+            <div class="home-main-progress" aria-hidden="true">
+                <span style="--bar-pct: @Percent(main.RegisteredCount, main.BatchSize.Value)%"></span>
+            </div>
+        }
+    </div>;
 
     private CareProgramSummaryDto? MainProgram => Outreach.ActiveProgram;
 
