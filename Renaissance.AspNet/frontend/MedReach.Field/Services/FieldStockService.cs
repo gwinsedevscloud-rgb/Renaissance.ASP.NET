@@ -50,7 +50,10 @@ public sealed class FieldStockService
     public FieldStockDto? Find(string? name)
         => Items.FirstOrDefault(i => string.Equals(i.Name, name?.Trim(), StringComparison.OrdinalIgnoreCase))
             // The drug list has one name for nets, whatever the stock calls them.
-            ?? (_cache.UsesDrugList && Medicines.Same(name, Medicines.NetName) ? Net : null);
+            ?? (!_cache.UsesDrugList ? null
+                : Medicines.Same(name, Medicines.NetName) ? Net
+                : ServiceForms.IsCondom(name) ? Items.FirstOrDefault(i => ServiceForms.IsCondom(i.Name))
+                : null);
 
     public FieldStockDto? Net => Items.FirstOrDefault(i => i.Category == FieldStockCategory.Net);
 

@@ -87,7 +87,7 @@ else
         entity.Id = Guid.NewGuid();
         entity.Referred = false;
         var saved = await Api.CreateConsultationAsync(entity);
-        _netAlreadyGiven = saved.ItnDispense == true && !_vm.ItnDispense;
+        _netAlreadyGiven = _vm.ItnOrder && saved.ItnDispense == true && !_vm.ItnDispense;
         _savedId = entity.Id;
     }
 

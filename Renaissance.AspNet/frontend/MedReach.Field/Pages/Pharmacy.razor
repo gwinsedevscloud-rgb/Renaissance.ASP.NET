@@ -57,6 +57,10 @@ else
         <h3 class="rx-step">2. Tap the medicine</h3>
         <input class="form-control form-control-lg rx-search" placeholder="Type to find a medicine…" aria-label="Find a medicine"
                @bind="_search" @bind:event="oninput" />
+        @if (Cache.IsHim)
+        {
+            <p class="text-muted small mb-2">Nets and condoms are not on this list. A clinician prescribes them in Consultation, and then they show here for the patient.</p>
+        }
         <div class="rx-tiles">
             @foreach (var option in VisibleOptions)
             {
@@ -120,7 +124,7 @@ else
                         <i class="bi bi-x-lg"></i> @(line.PrescriptionId is null ? "Remove" : "Not now")
                     </button>
                 </div>
-                @if (line.PrescriptionId is not null && line.Category != Medicines.Net)
+                @if (line.PrescriptionId is not null && !Medicines.IsSupply(line.Category, line.Name))
                 {
                     <div class="rx-substitute">
                         <span class="form-label mb-0">Substitute given?</span>
@@ -135,7 +139,7 @@ else
                             <div class="col-md-6">
                                 <select class="form-select" aria-label="Medicine given instead" @bind="line.SubstituteDrug">
                                     <option value="">Medicine given instead…</option>
-                                    @foreach (var option in Options.Where(o => o.Category != Medicines.Net && !Same(o.Name, line.Name)))
+                                    @foreach (var option in Options.Where(o => !Medicines.IsSupply(o.Category, o.Name) && !Same(o.Name, line.Name)))
                                     {
                                         <option value="@option.Name" disabled="@Stock.IsOut(option.Name)">@option.Name@(Stock.Note(option.Name))</option>
                                     }
@@ -159,7 +163,7 @@ else
                         <p class="text-muted small mb-0 mt-1">The quantity above is what you give of the substitute.</p>
                     }
                 }
-                @if (Cache.UsesDrugList && line.Category != Medicines.Net)
+                @if (Cache.UsesDrugList && !Medicines.IsSupply(line.Category, line.Name))
                 {
                     <div class="rx-days">
                         <label>For how many days <input type="number" min="1" max="365" class="form-control form-control-sm" value="@line.Days" @onchange="e => line.Days = int.TryParse(e.Value?.ToString(), out var days) ? Math.Clamp(days, 1, 365) : null" /></label>
@@ -340,6 +344,7 @@ else
             if (Cache.UsesDrugList)
             {
                 return Cache.Drugs
+                    .Where(d => !Cache.IsHim || !Medicines.IsSupply(d.Category, d.Name))
                     .Select(d => new Option(d.Category, d.Name, d.Dosage, d.Frequency, d.Duration))
                     .OrderBy(o => Stock.Find(o.Name) is null ? 1 : Stock.IsOut(o.Name) ? 2 : 0)
                     .ThenBy(o => o.Name)

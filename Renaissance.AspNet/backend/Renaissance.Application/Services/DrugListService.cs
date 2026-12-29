@@ -16,8 +16,14 @@ public interface IDrugListService
     Task<List<ListedDrug>> GetActiveAsync(Guid? programId, CancellationToken cancellationToken = default);
     Task<List<ListedDrug>> GetForPatientAsync(Guid patientId, CancellationToken cancellationToken = default);
 
-    /// <summary>Refuses a medicine that is not on the list of the patient's outreach. Does nothing for other organizations.</summary>
-    Task RequireListedAsync(Guid patientId, IEnumerable<string?> names, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Refuses a medicine that is not on the list of the patient's outreach. Does nothing for other organizations.
+    /// In Health-in-Motion only a consultation (<paramref name="inConsultation"/>) may start nets and condoms.
+    /// </summary>
+    Task RequireListedAsync(Guid patientId, IEnumerable<string?> names, CancellationToken cancellationToken = default, bool inConsultation = false);
+
+    /// <summary>True for a MedReach patient of a Health-in-Motion outreach.</summary>
+    Task<bool> IsHimPatientAsync(Guid patientId, CancellationToken cancellationToken = default);
 
     /// <summary>The whole list, switched-off medicines included, ready to be edited.</summary>
     Task<List<ProgramDrugDto>> GetForEditingAsync(Guid programId, string actor, CancellationToken cancellationToken = default);
@@ -45,7 +51,7 @@ public class DrugListService : IDrugListService
     public bool Applies => _tenant.TenantId == Tenant.DefaultTenantId;
 
     public async Task<List<ListedDrug>> GetActiveAsync(Guid? programId, CancellationToken cancellationToken = default)
-        => (await LoadAsync(programId, cancellationToken))
+        => (await LoadWithSuppliesAsync(programId, cancellationToken))
             .Where(d => d.IsActive)
             .Select(d => new ListedDrug
             {
@@ -60,7 +66,7 @@ public class DrugListService : IDrugListService
     public async Task<List<ListedDrug>> GetForPatientAsync(Guid patientId, CancellationToken cancellationToken = default)
         => await GetActiveAsync(await PatientProgramAsync(patientId, cancellationToken), cancellationToken);
 
-    public async Task RequireListedAsync(Guid patientId, IEnumerable<string?> names, CancellationToken cancellationToken = default)
+    public async Task RequireListedAsync(Guid patientId, IEnumerable<string?> names, CancellationToken cancellationToken = default, bool inConsultation = false)
     {
         var wanted = names.Where(n => !string.IsNullOrWhiteSpace(n)).ToList();
         if (!Applies || wanted.Count == 0)
@@ -68,11 +74,20 @@ public class DrugListService : IDrugListService
             return;
         }
 
-        var list = await LoadAsync(await PatientProgramAsync(patientId, cancellationToken), cancellationToken);
+        var programId = await PatientProgramAsync(patientId, cancellationToken);
+        var list = await LoadWithSuppliesAsync(programId, cancellationToken);
+        var him = await IsHimAsync(programId, cancellationToken);
 
         // Work already done on a tablet may use a medicine that was switched off or renamed since its last refresh.
         var done = _db.AllowStockShortfall;
-        var refused = wanted.FirstOrDefault(name => !list.Any(d =>
+        if (him && !inConsultation && !done
+            && wanted.FirstOrDefault(name => Medicines.IsSupply(list.FirstOrDefault(d => Medicines.Same(d.Name, name))?.Category, name)) is { } supply)
+        {
+            throw new InvalidOperationException(
+                $"{supply.Trim()}: in Health-in-Motion a clinician must prescribe this in Consultation first. Then the pharmacy gives it.");
+        }
+
+        var refused = wanted.FirstOrDefault(name => !(him && done && Medicines.IsSupply(null, name)) && !list.Any(d =>
             (d.IsActive && Medicines.Same(d.Name, name))
             || (done && (Medicines.Same(d.Name, name) || d.PreviousNames.Any(p => Medicines.Same(p, name))))));
         if (refused is not null)
@@ -80,6 +95,43 @@ public class DrugListService : IDrugListService
             throw new InvalidOperationException(
                 $"{refused!.Trim()} is not on this programme's drug list. Choose one from the list, or ask an administrator to add it.");
         }
+    }
+
+    public async Task<bool> IsHimPatientAsync(Guid patientId, CancellationToken cancellationToken = default)
+        => Applies && await IsHimAsync(await PatientProgramAsync(patientId, cancellationToken), cancellationToken);
+
+    private async Task<bool> IsHimAsync(Guid? programId, CancellationToken cancellationToken)
+        => Applies && programId is not null
+            && await _db.CarePrograms.AnyAsync(p => p.Id == programId && p.ProgramType == CareProgramType.Primary, cancellationToken);
+
+    /// <summary>The list in use. In Health-in-Motion clinicians can always prescribe a net and condoms from it too.</summary>
+    private async Task<List<ProgramDrug>> LoadWithSuppliesAsync(Guid? programId, CancellationToken cancellationToken)
+    {
+        var list = await LoadAsync(programId, cancellationToken);
+        if (!await IsHimAsync(programId, cancellationToken))
+        {
+            return list;
+        }
+
+        if (!list.Any(d => Medicines.SupplyGroup(d.Category, d.Name) == Medicines.Net))
+        {
+            var net = StandardDrugs.All.First(d => d.Category == Medicines.Net);
+            list.Add(new ProgramDrug { Name = net.Name, Category = net.Category, Dosage = net.Dosage, Frequency = net.Frequency, Duration = net.Duration });
+        }
+
+        if (!list.Any(d => Medicines.SupplyGroup(d.Category, d.Name) == Medicines.Condoms))
+        {
+            // Condoms are stock, not medicines: each kind the outreach carries, by its own name.
+            var kinds = (await _db.OutreachStockItems.AsNoTracking()
+                    .Where(i => !i.Archived && i.CareProgramId == programId)
+                    .OrderBy(i => i.Name).Select(i => i.Name).ToListAsync(cancellationToken))
+                .Where(ServiceForms.IsCondom)
+                .ToList();
+            list.AddRange(kinds.DefaultIfEmpty(Medicines.Condoms)
+                .Select(name => new ProgramDrug { Name = name.Trim(), Category = Medicines.Condoms }));
+        }
+
+        return list;
     }
 
     public async Task<List<ProgramDrugDto>> GetForEditingAsync(Guid programId, string actor, CancellationToken cancellationToken = default)

@@ -59,7 +59,7 @@ else
 
         @if (Cache.UsesDrugList)
         {
-            <PrescriptionPicker Items="_prescribed" Drugs="Cache.Drugs" />
+            <PrescriptionPicker Items="_prescribed" Drugs="Cache.Drugs" WithSupplies="Cache.IsHim" />
         }
 
         <FormActions SaveLabel="Save offline" SaveIcon="bi-clipboard2-pulse" Saving="_busy" CancelHref="" />

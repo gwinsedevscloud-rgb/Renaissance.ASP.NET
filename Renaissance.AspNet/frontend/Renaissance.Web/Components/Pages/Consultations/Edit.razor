@@ -66,7 +66,7 @@ else
         try
         {
             var saved = await Api.UpdateConsultationAsync(Id, entity);
-            Notifications.ShowSuccess(BuildSaveMessage(saved.ItnDispense == true && !_vm.ItnDispense));
+            Notifications.ShowSuccess(BuildSaveMessage(_vm.ItnOrder && saved.ItnDispense == true && !_vm.ItnDispense));
             Nav.NavigateTo($"/patient-dashboard/{_vm.PatientId}");
         }
         catch (InvalidOperationException ex) { _saveError = ex; }

@@ -429,6 +429,9 @@ public sealed class OutreachCacheService
     /// <summary>MedReach: medicines come from the programme's drug list only.</summary>
     public bool UsesDrugList => _pull?.ChoosesProgramme == true;
 
+    /// <summary>Health-in-Motion: nets and condoms are prescribed in Consultation and given at the Pharmacy.</summary>
+    public bool IsHim => UsesDrugList && Chosen?.Program.ProgramType == FieldCareProgramType.Primary;
+
     /// <summary>The medicines that may be chosen on the programme in use.</summary>
     public IReadOnlyList<ListedDrug> Drugs => Chosen?.Drugs ?? [];
 

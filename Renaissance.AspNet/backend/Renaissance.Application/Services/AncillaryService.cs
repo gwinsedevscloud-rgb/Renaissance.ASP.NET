@@ -11,9 +11,11 @@ public class AncillaryService : IAncillaryService
 {
     private readonly IApplicationDbContext _db;
     private readonly IReferralService _referrals;
+    private readonly IDrugListService _drugs;
 
-    public AncillaryService(IApplicationDbContext db, IReferralService referrals)
+    public AncillaryService(IApplicationDbContext db, IReferralService referrals, IDrugListService drugs)
     {
+        _drugs = drugs;
         _db = db;
         _referrals = referrals;
     }
@@ -52,6 +54,7 @@ public class AncillaryService : IAncillaryService
         }
 
         CheckCondoms(ancillary);
+        await CheckHimAsync(ancillary, 0, false, cancellationToken);
         ancillary.Services ??= new List<string>();
         AuditHelper.SetCreated(ancillary);
         _db.Ancillaries.Add(ancillary);
@@ -77,6 +80,7 @@ public class AncillaryService : IAncillaryService
 
         RecordChangedException.ThrowIfChanged(ancillary, incoming.UpdatedDate);
 
+        var (condomsBefore, netBefore) = (ancillary.CondomsDispensed ?? 0, ancillary.NetDispensed == true);
         ancillary.PatientId = incoming.PatientId;
         ancillary.Services = incoming.Services ?? new List<string>();
         ancillary.PregnancyStatus = incoming.PregnancyStatus;
@@ -84,6 +88,7 @@ public class AncillaryService : IAncillaryService
         ancillary.DewormingGiven = incoming.DewormingGiven;
         ancillary.NetDispensed = incoming.NetDispensed;
         CheckCondoms(ancillary);
+        await CheckHimAsync(ancillary, condomsBefore, netBefore, cancellationToken);
         AuditHelper.SetUpdated(ancillary);
         var orderClosed = await SettleNetOrderAsync(ancillary, ancillary.NetDispensed == true, cancellationToken);
 
@@ -169,6 +174,20 @@ public class AncillaryService : IAncillaryService
         {
             await _referrals.CompleteActiveForPatientModuleAsync(
                 ancillary.PatientId, AppModule.Pharmacy, ancillary.UpdatedBy ?? "system", cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// In Health-in-Motion condoms and nets are prescribed in Consultation and given at the Pharmacy. Older records
+    /// stay as they are and can be corrected downwards; what a tablet already gave out is still recorded.
+    /// </summary>
+    private async Task CheckHimAsync(Ancillary ancillary, int condomsBefore, bool netBefore, CancellationToken cancellationToken)
+    {
+        var more = (ancillary.CondomsDispensed ?? 0) > condomsBefore || (ancillary.NetDispensed == true && !netBefore);
+        if (more && !_db.AllowStockShortfall && await _drugs.IsHimPatientAsync(ancillary.PatientId, cancellationToken))
+        {
+            throw new InvalidOperationException(
+                "In Health-in-Motion, condoms and nets are prescribed in Consultation and given at the Pharmacy, not here.");
         }
     }
 

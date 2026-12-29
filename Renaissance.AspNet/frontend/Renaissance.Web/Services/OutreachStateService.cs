@@ -46,6 +46,10 @@ public sealed class OutreachStateService
     /// <summary>The running programmes this person may work on.</summary>
     public IReadOnlyList<ProgrammeOptionDto> Programmes => _loaded.Programmes;
 
+    /// <summary>True for a running Health-in-Motion outreach, where nets and condoms are prescribed and given at the Pharmacy.</summary>
+    public bool IsHim(Guid? programId)
+        => ChoosesProgramme && Programmes.Any(p => p.Program.Id == programId && p.Program.ProgramType == CareProgramType.Primary);
+
     /// <summary>The programme this person chose, while it is still running.</summary>
     public ProgrammeOptionDto? Chosen => _loaded.Programmes.FirstOrDefault(p => p.Program.Id == _chosenId);
 

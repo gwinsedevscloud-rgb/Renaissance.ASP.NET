@@ -116,7 +116,9 @@ public partial class RenaissanceDbContext
             : values.GetValue<string?>(nameof(PharmacyPrescription.DrugName));
         var isNet = string.Equals(values.GetValue<string?>(nameof(PharmacyPrescription.DrugCategory)),
             ConsultationService.ItnDrugCategory, StringComparison.OrdinalIgnoreCase);
-        var name = isNet ? AnyNet : given?.Trim();
+        var isCondom = string.Equals(values.GetValue<string?>(nameof(PharmacyPrescription.DrugCategory)),
+            Medicines.Condoms, StringComparison.OrdinalIgnoreCase);
+        var name = isNet ? AnyNet : isCondom ? AnyCondom + given?.Trim() : given?.Trim();
         if (quantity > 0 && !string.IsNullOrEmpty(name))
         {
             result[name] = quantity;
@@ -242,7 +244,10 @@ public partial class RenaissanceDbContext
         => name switch
         {
             AnyNet => items.FirstOrDefault(i => !i.Archived && i.Category == StockCategory.Net),
-            AnyCondom => items.FirstOrDefault(i => !i.Archived && ServiceForms.IsCondom(i.Name)),
+            // The kind that was prescribed, or whatever condoms the outreach has when that name is gone.
+            _ when name.StartsWith(AnyCondom, StringComparison.Ordinal)
+                => items.FirstOrDefault(i => string.Equals(i.Name.Trim(), name[AnyCondom.Length..], StringComparison.OrdinalIgnoreCase))
+                   ?? items.FirstOrDefault(i => !i.Archived && ServiceForms.IsCondom(i.Name)),
             AnyDewormer => items.FirstOrDefault(i => !i.Archived && ServiceForms.IsDewormer(i.Name)),
             _ => items.FirstOrDefault(i => string.Equals(i.Name.Trim(), name, StringComparison.OrdinalIgnoreCase))
         };

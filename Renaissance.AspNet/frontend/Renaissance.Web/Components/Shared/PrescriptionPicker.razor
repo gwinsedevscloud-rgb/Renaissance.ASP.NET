@@ -1,10 +1,11 @@
 @inject StockStateService Stock
+@implements IDisposable
 
 <FormSection Title="Medicines prescribed" Subtitle="Sent to the pharmacy when you save" Icon="bi-prescription2" IconBgClass="feature-icon-violet">
-    <label class="form-label" for="prescribe-drug">Add a medicine</label>
+    <label class="form-label" for="prescribe-drug">@(WithSupplies ? "Add a medicine, net or condoms" : "Add a medicine")</label>
     <select id="prescribe-drug" class="form-select" value="@_pick" @onchange="AddAsync">
         <option value="">Choose from the drug list…</option>
-        @foreach (var group in Drugs.Where(d => d.Category is not (Medicines.EyeCare or Medicines.Net)).GroupBy(d => d.Category))
+        @foreach (var group in Drugs.Where(CanPrescribe).GroupBy(GroupOf))
         {
             <optgroup label="@group.Key">
                 @foreach (var drug in group)
@@ -16,7 +17,7 @@
             </optgroup>
         }
     </select>
-    <div class="form-hint">Only medicines on this programme's drug list can be prescribed.</div>
+    <div class="form-hint">@(WithSupplies ? "Medicines, nets and condoms. The pharmacy gives them to the patient." : "Only medicines on this programme's drug list can be prescribed.")</div>
 
     @foreach (var item in Items)
     {
@@ -37,6 +38,8 @@
                         <input type="number" min="1" max="1000" aria-label="Quantity" @bind="item.Quantity" />
                         <button type="button" aria-label="One more" @onclick="() => item.Quantity++">+</button>
                     </div>
+                    var left = LeftToday(item);
+                    <span class="stock-pill @left.Look" role="status">@left.Text</span>
                     <button type="button" class="btn btn-outline-secondary rx-remove" @onclick="() => Items.Remove(item)"><i class="bi bi-x-lg"></i> Remove</button>
                 }
             </div>
@@ -48,7 +51,35 @@
     [Parameter, EditorRequired] public List<PrescribedDrug> Items { get; set; } = null!;
     [Parameter, EditorRequired] public List<ListedDrug> Drugs { get; set; } = null!;
 
+    /// <summary>Health-in-Motion: nets and condoms are prescribed here too.</summary>
+    [Parameter] public bool WithSupplies { get; set; }
+
     private string _pick = string.Empty;
+
+    protected override void OnInitialized() => Stock.Changed += OnStockChanged;
+
+    public void Dispose() => Stock.Changed -= OnStockChanged;
+
+    private void OnStockChanged() => InvokeAsync(StateHasChanged);
+
+    private bool CanPrescribe(ListedDrug drug)
+        => drug.Category != Medicines.EyeCare && (WithSupplies || drug.Category != Medicines.Net);
+
+    private string GroupOf(ListedDrug drug)
+        => WithSupplies && Medicines.IsSupply(drug.Category, drug.Name) ? "Nets and condoms" : drug.Category;
+
+    /// <summary>What the pharmacy can still give today, shown beside the quantity.</summary>
+    private (string Text, string Look) LeftToday(PrescribedDrug item)
+    {
+        if (Stock.Find(item.DrugName) is not { } stock)
+        {
+            return ("Not in the stock list", string.Empty);
+        }
+
+        return stock.CannotGive ? (stock.LeftText, "is-out")
+            : item.Quantity > stock.Left ? ($"Only {stock.Left} left today", "is-out")
+            : ($"{stock.Left} left today", stock.IsLow ? "is-low" : "is-ok");
+    }
 
     private async Task AddAsync(ChangeEventArgs e)
     {

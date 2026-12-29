@@ -24,15 +24,15 @@
 
 @if (Model.Prescribed is { } prescribed)
 {
-    <PrescriptionPicker Items="prescribed" Drugs="_drugs" />
+    <PrescriptionPicker Items="prescribed" Drugs="_drugs" WithSupplies="_him" />
 }
 
-<FormSection Title="Referrals & ITN"
+<FormSection Title="@(_him ? "Referrals" : "Referrals & ITN")"
              Icon="bi-arrow-right-circle"
              IconBgClass="feature-icon-blue"
              Collapsible
              InitiallyExpanded="@HasReferralContent"
-             CollapsedHint="Expand for ITN tasks or referral notes">
+             CollapsedHint="@(_him ? "Expand for referral notes" : "Expand for ITN tasks or referral notes")">
     <div class="row g-3">
         <div class="col-md-6">
             <CatalogTextPicker Label="Services Referred (notes)"
@@ -43,6 +43,8 @@
                                Rows="2"
                                @bind-Value="Model.ServicesReferredText" />
         </div>
+        @if (!_him)
+        {
         <div class="col-md-6 d-flex align-items-stretch gap-3 flex-wrap">
             <div class="checkbox-card flex-fill consultation-flag-card">
                 <div class="form-check">
@@ -67,6 +69,7 @@
                 }
             </div>
         </div>
+        }
         <div class="col-12">
             <div class="pharmacy-catalog-hint">
                 <i class="bi bi-info-circle"></i>
@@ -84,6 +87,9 @@
 
     private List<ListedDrug> _drugs = [];
 
+    // Health-in-Motion: nets are prescribed with the medicines, so the ITN boxes are not shown.
+    private bool _him;
+
     // Where medicines are prescribed from the drug list, the treatment list offers only advice and care.
     private IReadOnlyList<string> Treatments => Model.Prescribed is null
         ? ClinicalCatalog.ConsultationTreatments
@@ -95,7 +101,15 @@
         if (Outreach.ChoosesProgramme)
         {
             Model.Prescribed ??= [];
-            _drugs = await Api.GetDrugsForPatientAsync(Model.PatientId);
+            var drugs = Api.GetDrugsForPatientAsync(Model.PatientId);
+            var patient = Api.GetPatientAsync(Model.PatientId);
+            await Task.WhenAll(drugs, patient);
+            _drugs = await drugs;
+            _him = Outreach.IsHim((await patient)?.CareProgramId);
+            if (_him)
+            {
+                Model.ItnOrder = Model.ItnDispense = false;
+            }
         }
     }
 

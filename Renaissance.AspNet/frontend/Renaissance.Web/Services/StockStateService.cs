@@ -1,3 +1,4 @@
+using Renaissance.Application.Common;
 using Renaissance.Web.Models;
 
 namespace Renaissance.Web.Services;
@@ -30,7 +31,15 @@ public sealed class StockStateService
     public bool AppliesToUser => Audience.Any(_auth.HasModule);
 
     public StockItem? Find(string? name)
-        => Levels.FirstOrDefault(i => string.Equals(i.Name, name?.Trim(), StringComparison.OrdinalIgnoreCase));
+        => Find(Levels, name);
+
+    // The drug list has one name for nets, whatever the stock calls them.
+    public StockItem? Find(IReadOnlyList<StockItem> levels, string? name)
+        => levels.FirstOrDefault(i => string.Equals(i.Name.Trim(), name?.Trim(), StringComparison.OrdinalIgnoreCase))
+            ?? (!_outreach.ChoosesProgramme ? null
+                : Medicines.Same(name, Medicines.NetName) ? levels.FirstOrDefault(i => i.Category == StockCategory.Net)
+                : ServiceForms.IsCondom(name) ? levels.FirstOrDefault(i => ServiceForms.IsCondom(i.Name))
+                : null);
 
     /// <summary>None left at all, or none left for today.</summary>
     public bool CannotGive(string? name) => Find(name) is { CannotGive: true };

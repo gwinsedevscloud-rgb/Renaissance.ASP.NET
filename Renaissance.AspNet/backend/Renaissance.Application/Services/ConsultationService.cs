@@ -11,6 +11,7 @@ public class ConsultationService : IConsultationService
 {
     public const string ItnDrugCategory = Medicines.Net;
     private const string ItnDrugName = Medicines.NetName;
+    private const string HimNetRule = "In Health-in-Motion, prescribe the net under Medicines prescribed, with how many. The pharmacy gives it.";
 
     private readonly IApplicationDbContext _db;
     private readonly IReferralService _referrals;
@@ -39,8 +40,9 @@ public class ConsultationService : IConsultationService
             .FirstOrDefaultAsync(c => c.Id == id && !c.Archived, cancellationToken);
         if (consultation is not null && _drugs.Applies)
         {
+            var him = await _drugs.IsHimPatientAsync(consultation.PatientId, cancellationToken);
             consultation.Prescriptions = await _db.PharmacyPrescriptions.AsNoTracking()
-                .Where(p => p.ConsultationId == id && !p.Archived && p.DrugCategory != ItnDrugCategory)
+                .Where(p => p.ConsultationId == id && !p.Archived && (him || p.DrugCategory != ItnDrugCategory))
                 .OrderBy(p => p.CreatedDate).ThenBy(p => p.DrugName)
                 .ToListAsync(cancellationToken);
         }
@@ -68,6 +70,12 @@ public class ConsultationService : IConsultationService
             consultation.Id = Guid.NewGuid();
         }
 
+        var him = await _drugs.IsHimPatientAsync(consultation.PatientId, cancellationToken);
+        if (him && (consultation.ItnOrder == true || consultation.ItnDispense == true))
+        {
+            throw new InvalidOperationException(HimNetRule);
+        }
+
         if (consultation.ItnDispense == true)
         {
             await EnsureNetInStockAsync(consultation.PatientId, cancellationToken);
@@ -76,7 +84,7 @@ public class ConsultationService : IConsultationService
         NormalizeLists(consultation);
         AuditHelper.SetCreated(consultation);
         _db.Consultations.Add(consultation);
-        var prescribed = await ApplyPrescriptionsAsync(consultation, consultation.Prescriptions, cancellationToken);
+        var prescribed = await ApplyPrescriptionsAsync(consultation, consultation.Prescriptions, him, cancellationToken);
         await _db.SaveChangesAsync(cancellationToken);
 
         await _referrals.CompleteActiveForPatientModuleAsync(
@@ -95,16 +103,21 @@ public class ConsultationService : IConsultationService
             await EnsureOutreachPharmacyReferralAsync(consultation, cancellationToken);
         }
 
-        await SyncItnWorkflowAsync(consultation, wasItnOrder: false, wasItnDispense: false, cancellationToken);
+        if (!him)
+        {
+            await SyncItnWorkflowAsync(consultation, wasItnOrder: false, wasItnDispense: false, cancellationToken);
+        }
+
         return consultation;
     }
 
     /// <summary>
     /// Saves the medicines a clinician prescribed. Medicines the pharmacy already handled are never changed;
     /// ones taken off the consultation before that are withdrawn. Returns true when something waits for the pharmacy.
+    /// In Health-in-Motion nets are prescribed here like everything else, and the ITN marks follow from them.
     /// </summary>
     private async Task<bool> ApplyPrescriptionsAsync(
-        Consultation consultation, List<PharmacyPrescription>? incoming, CancellationToken cancellationToken)
+        Consultation consultation, List<PharmacyPrescription>? incoming, bool him, CancellationToken cancellationToken)
     {
         if (incoming is null || !_drugs.Applies)
         {
@@ -120,7 +133,7 @@ public class ConsultationService : IConsultationService
         await _drugs.RequireListedAsync(
             consultation.PatientId,
             wanted.Where(p => saved.All(s => s.Id != p.Id || !Medicines.Same(s.DrugName, p.DrugName))).Select(p => p.DrugName),
-            cancellationToken);
+            cancellationToken, inConsultation: true);
 
         var waiting = false;
         consultation.Prescriptions = [];
@@ -153,7 +166,7 @@ public class ConsultationService : IConsultationService
             }
 
             prescription.ConsultationId = consultation.Id;
-            prescription.DrugCategory = item.DrugCategory;
+            prescription.DrugCategory = (him ? Medicines.SupplyGroup(item.DrugCategory, item.DrugName) : null) ?? item.DrugCategory;
             prescription.DrugName = item.DrugName!.Trim();
             prescription.Dosage = item.Dosage;
             prescription.Frequency = item.Frequency;
@@ -163,10 +176,18 @@ public class ConsultationService : IConsultationService
             waiting = true;
         }
 
-        foreach (var withdrawn in saved.Where(s => !s.Archived && s.Status == DispensationStatus.PENDING
-                     && s.DrugCategory != ItnDrugCategory && !ids.Contains(s.Id)))
+        var withdrawn = saved.Where(s => !s.Archived && s.Status == DispensationStatus.PENDING
+            && (him || s.DrugCategory != ItnDrugCategory) && !ids.Contains(s.Id)).ToList();
+        withdrawn.ForEach(p => AuditHelper.SoftDelete(p));
+
+        if (him)
         {
-            AuditHelper.SoftDelete(withdrawn);
+            var nets = consultation.Prescriptions.Where(p => p.DrugCategory == ItnDrugCategory).ToList();
+            if (nets.Count > 0 || withdrawn.Any(p => p.DrugCategory == ItnDrugCategory))
+            {
+                consultation.ItnOrder = nets.Count > 0;
+                consultation.ItnDispense = nets.Any(p => !p.Archived && p.Status == DispensationStatus.DISPENSED);
+            }
         }
 
         return waiting;
@@ -216,6 +237,12 @@ public class ConsultationService : IConsultationService
 
         var wasItnOrder = consultation.ItnOrder == true;
         var wasItnDispense = consultation.ItnDispense == true;
+        var him = await _drugs.IsHimPatientAsync(incoming.PatientId, cancellationToken);
+        if (him && ((incoming.ItnOrder == true && !wasItnOrder) || (incoming.ItnDispense == true && !wasItnDispense)))
+        {
+            throw new InvalidOperationException(HimNetRule);
+        }
+
         if (incoming.ItnDispense == true && !wasItnDispense)
         {
             await EnsureNetInStockAsync(incoming.PatientId, cancellationToken);
@@ -228,10 +255,14 @@ public class ConsultationService : IConsultationService
         consultation.OthersDiagnosis = incoming.OthersDiagnosis ?? new List<string>();
         consultation.OthersTreatment = incoming.OthersTreatment ?? new List<string>();
         consultation.Referred = incoming.Referred;
-        consultation.ItnOrder = incoming.ItnOrder;
-        consultation.ItnDispense = incoming.ItnDispense;
+        if (!him)
+        {
+            consultation.ItnOrder = incoming.ItnOrder;
+            consultation.ItnDispense = incoming.ItnDispense;
+        }
+
         AuditHelper.SetUpdated(consultation);
-        var prescribed = await ApplyPrescriptionsAsync(consultation, incoming.Prescriptions, cancellationToken);
+        var prescribed = await ApplyPrescriptionsAsync(consultation, incoming.Prescriptions, him, cancellationToken);
 
         await _db.SaveChangesAsync(cancellationToken);
         if (prescribed)
@@ -239,7 +270,11 @@ public class ConsultationService : IConsultationService
             await EnsurePharmacyReferralAsync(consultation, consultation.UpdatedBy ?? "system", "Medicines prescribed in consultation", cancellationToken);
         }
 
-        await SyncItnWorkflowAsync(consultation, wasItnOrder, wasItnDispense, cancellationToken);
+        if (!him)
+        {
+            await SyncItnWorkflowAsync(consultation, wasItnOrder, wasItnDispense, cancellationToken);
+        }
+
         return consultation;
     }
 
@@ -249,6 +284,11 @@ public class ConsultationService : IConsultationService
         if (consultation is null)
         {
             return null;
+        }
+
+        if (await _drugs.IsHimPatientAsync(consultation.PatientId, cancellationToken))
+        {
+            throw new InvalidOperationException(HimNetRule);
         }
 
         var wasItnDispense = consultation.ItnDispense == true;

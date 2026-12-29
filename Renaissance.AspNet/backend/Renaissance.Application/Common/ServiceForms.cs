@@ -99,6 +99,13 @@ public static class ServiceForms
         new(NetGiven, "Insecticide-treated net given?", FormFieldKind.YesNo)
     ]);
 
+    /// <summary>Ancillary in Health-in-Motion, where condoms and nets are prescribed and given at the Pharmacy.</summary>
+    public static readonly ServiceForm AncillaryHim = Ancillary with
+    {
+        Intro = "Deworming. Condoms and nets are prescribed in Consultation and given at the Pharmacy",
+        Fields = [.. Ancillary.Fields.Where(f => f.Key == Dewormed)]
+    };
+
     /// <summary>Extra eye and dental choices for MedReach, from the forms its teams already use.</summary>
     public static readonly string[] EyeSurgeries = ["Cataract", "Pterygium", "Glaucoma", Others];
     public static readonly string[] SurgeryRefusalReasons =

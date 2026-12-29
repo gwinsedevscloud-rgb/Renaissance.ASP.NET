@@ -16,7 +16,7 @@
 }
 else
 {
-    <StationHeader Title="@_form.Title" Subtitle="@_form.Intro" Icon="@_form.Icon" />
+    <StationHeader Title="@_form.Title" Subtitle="@Shown.Intro" Icon="@_form.Icon" />
     <DataCollector />
 
     @if (!Cache.Forms.Contains(_form))
@@ -27,7 +27,7 @@ else
     {
         <EditForm Model="_answers" OnValidSubmit="SaveAsync" class="form-card form-card-create">
             <PatientPicker Patients="_patients" @bind-SelectedKey="_patientKey" />
-            <ServiceFormFields Form="_form" Answers="_answers" Sex="@Selected?.Patient?.Sex" Notes="_left" />
+            <ServiceFormFields Form="Shown" Answers="_answers" Sex="@Selected?.Patient?.Sex" Notes="_left" />
             <FormActions SaveLabel="@(_busy ? "Saving…" : "Save")" SaveIcon="bi-check2-circle" Saving="_busy" />
         </EditForm>
     }
@@ -42,6 +42,8 @@ else
     private List<LocalPatientOption> _patients = [];
     private string _patientKey = string.Empty;
     private bool _busy;
+
+    private ServiceForm Shown => _form == ServiceForms.Ancillary && Cache.IsHim ? ServiceForms.AncillaryHim : _form!;
 
     private LocalPatientOption? Selected => _patients.FirstOrDefault(p => p.ClientRecordId.ToString() == _patientKey);
 
@@ -101,7 +103,7 @@ else
             return;
         }
 
-        var answers = ServiceForms.Clean(_form!, _answers, patient.Patient?.Sex, DateTime.Today, out var problem);
+        var answers = ServiceForms.Clean(Shown, _answers, patient.Patient?.Sex, DateTime.Today, out var problem);
         if (problem is not null)
         {
             Notifications.ShowError(problem);

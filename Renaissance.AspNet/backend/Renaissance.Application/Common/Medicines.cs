@@ -35,7 +35,20 @@ public static class Medicines
     public const string Net = "ITN";
     public const string NetName = "Insecticide-Treated Net (ITN)";
 
+    public const string Condoms = "Condoms";
+
     public const string GivenAtAncillary = "Given at Ancillary";
+
+    /// <summary>
+    /// The group of a net or of condoms, or null for a real medicine. In Health-in-Motion these are prescribed
+    /// in Consultation only and given at the Pharmacy only.
+    /// </summary>
+    public static string? SupplyGroup(string? category, string? name = null)
+        => Same(category, Net) || Same(name, NetName) ? Net
+            : Same(category, Condoms) || ServiceForms.IsCondom(name) ? Condoms
+            : null;
+
+    public static bool IsSupply(string? category, string? name = null) => SupplyGroup(category, name) is not null;
 
     public static readonly string[] SubstituteReasons =
         ["Out of stock", "Expired", "Not supplied to this programme", "Patient reacts to it", "Patient already takes it"];

@@ -302,6 +302,8 @@ public class PharmacyService : IPharmacyService
             _ when Medicines.Same(prescription.SubstituteDrug, prescription.DrugName) => $"The substitute for {prescribed} must be a different medicine.",
             _ when prescription.DrugCategory == Medicines.Net || Medicines.Same(prescription.SubstituteDrug, Medicines.NetName)
                 => "A net cannot be a substitute for a medicine, or be substituted by one.",
+            _ when prescription.DrugCategory == Medicines.Condoms || ServiceForms.IsCondom(prescription.SubstituteDrug)
+                => "Condoms cannot be a substitute for a medicine, or be substituted by one.",
             _ when string.IsNullOrEmpty(prescription.SubstituteReason) => $"Say why {prescribed} was substituted.",
             _ when prescription.QuantityDispensed is null or < 1 => $"Enter how many of {prescription.SubstituteDrug} were given.",
             _ when prescription.SubstituteReason.Length > 200 || prescription.SubstituteDose?.Length > 320 => "The reason for the substitution is too long.",
