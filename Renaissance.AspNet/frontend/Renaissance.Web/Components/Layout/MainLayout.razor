@@ -55,14 +55,6 @@
                 <span>Home</span>
             </a>
 
-            @if (Outreach.Programmes.Count > 0)
-            {
-                <a class="ren-side-link @(IsPathActive("programme") ? "active" : null)" href="/programme" @onclick="CloseSidebar" title="@(Outreach.ChosenLabel is { } label ? $"Programme: {label}. Click to change it." : "Choose a programme")">
-                    <span class="ren-side-ico"><i class="bi bi-signpost-split"></i></span>
-                    <span class="text-truncate">Programme@(Outreach.ChosenLabel is { } name ? $": {name}" : null)</span>
-                </a>
-            }
-
             @if (Auth.HasModule(AppModule.Clients))
             {
                 <a class="ren-side-link @(_clientsActive ? "active" : null)" href="/patients" @onclick="CloseSidebar" title="Patients">
@@ -235,6 +227,14 @@
                     <ul class="dropdown-menu ren-sidebar-user-menu">
                         <li class="dropdown-item-text text-muted small">Signed in</li>
                         <li><hr class="dropdown-divider" /></li>
+                        @if (Outreach.Programmes.Count > 0)
+                        {
+                            <li>
+                                <a class="dropdown-item" href="/programme" @onclick="CloseSidebar">
+                                    <i class="bi bi-signpost-split me-2"></i>@(Outreach.Chosen is null ? "Choose programme" : "Change programme")
+                                </a>
+                            </li>
+                        }
                         <li>
                             <a class="dropdown-item" href="/change-password">
                                 <i class="bi bi-key me-2"></i>Change password
