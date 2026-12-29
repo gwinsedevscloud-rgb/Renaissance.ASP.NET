@@ -14,9 +14,17 @@ jobs:
       - name: Print memory and the largest processes
         shell: powershell
         run: |
-          $os = Get-CimInstance Win32_OperatingSystem
-          $freeMb = [math]::Round($os.FreePhysicalMemory / 1024)
-          $totalMb = [math]::Round($os.TotalVisibleMemorySize / 1024)
-          Write-Host "Memory free ${freeMb} MB of ${totalMb} MB"
-          Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 12 |
-            ForEach-Object { Write-Host ("{0} pid {1} {2} MB" -f $_.ProcessName, $_.Id, [math]::Round($_.WorkingSet64 / 1MB)) }
+          $ErrorActionPreference = "Continue"
+          try {
+            $available = (Get-Counter '\Memory\Available MBytes' -ErrorAction Stop).CounterSamples[0].CookedValue
+            Write-Host ("Available memory {0} MB" -f [math]::Round($available))
+          } catch {
+            Write-Host "Available memory counter failed: $($_.Exception.Message)"
+          }
+          try {
+            Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 12 |
+              ForEach-Object { Write-Host ("{0} pid {1} {2} MB" -f $_.ProcessName, $_.Id, [math]::Round($_.WorkingSet64 / 1MB)) }
+          } catch {
+            Write-Host "Process list failed: $($_.Exception.Message)"
+          }
+          exit 0
