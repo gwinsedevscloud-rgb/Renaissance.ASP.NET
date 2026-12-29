@@ -309,6 +309,9 @@ public class RenaissanceApiClient
     public Task<List<Triage>> GetTriagesAsync(CancellationToken ct = default)
         => GetRequiredAsync<List<Triage>>("api/triage", ct);
 
+    public Task<List<PositiveTestDto>> GetPositiveTestsAsync(int recent, CancellationToken ct = default)
+        => GetRequiredAsync<List<PositiveTestDto>>($"api/triage/positive-tests?recent={recent}", ct);
+
     public Task<Triage?> GetTriageAsync(Guid id, CancellationToken ct = default)
         => GetOrDefaultAsync<Triage>($"api/triage/{id}", ct);
 

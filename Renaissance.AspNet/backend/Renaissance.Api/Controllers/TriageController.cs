@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Renaissance.Api.Authorization;
+using Renaissance.Application.DTOs;
 using Renaissance.Application.Services;
 using Renaissance.Domain.Entities;
 using Renaissance.Domain.Enums;
@@ -22,6 +23,15 @@ public class TriageController : ControllerBase
     public async Task<ActionResult<List<Triage>>> GetAll(CancellationToken cancellationToken)
     {
         return Ok(await _triage.GetAllAsync(cancellationToken));
+    }
+
+    /// <summary>Test results belong to the patient's record, so this also needs the right to open that record.</summary>
+    [HttpGet("positive-tests")]
+    [RequireModule(AppModule.ClientDashboard)]
+    public async Task<ActionResult<List<PositiveTestDto>>> GetPositiveTests(
+        CancellationToken cancellationToken, [FromQuery] int recent = 50)
+    {
+        return Ok(await _triage.GetPositiveTestsAsync(recent, cancellationToken));
     }
 
     [HttpGet("{id:guid}")]

@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Renaissance.Application.Common;
 using Renaissance.Application.Common.Interfaces;
 using Renaissance.Application.DTOs;
+using Renaissance.Application.Helpers;
 using Renaissance.Domain.Entities;
 using Renaissance.Domain.Enums;
 
@@ -26,6 +27,40 @@ public class TriageService : ITriageService
             .Where(t => !t.Archived)
             .OrderByDescending(t => t.CreatedDate)
             .ToListAsync(cancellationToken);
+    }
+
+    public async Task<List<PositiveTestDto>> GetPositiveTestsAsync(int recent, CancellationToken cancellationToken = default)
+    {
+        var patients = (await _db.Triages.AsNoTracking()
+            .Where(t => !t.Archived)
+            .OrderByDescending(t => t.CreatedDate)
+            .Take(Math.Clamp(recent, 1, 200))
+            .Select(t => t.PatientId)
+            .ToListAsync(cancellationToken)).Distinct().ToList();
+
+        var tests = await _db.Laboratories.AsNoTracking()
+            .Where(l => patients.Contains(l.PatientId) && !l.Archived && l.TestName != null && l.Result != null && l.Result != "")
+            .Select(l => new PositiveTestDto { PatientId = l.PatientId, TestName = l.TestName!, Result = l.Result!, Date = l.CreatedDate })
+            .ToListAsync(cancellationToken);
+
+        var screenings = await _db.ServiceRecords.AsNoTracking()
+            .Where(r => patients.Contains(r.PatientId) && !r.Archived && r.Module == AppModule.CancerCare)
+            .Select(r => new { r.PatientId, r.Answers, r.CreatedDate })
+            .ToListAsync(cancellationToken);
+        tests.AddRange(screenings
+            .Select(r => new PositiveTestDto
+            {
+                PatientId = r.PatientId, TestName = "Cervical screening", Result = r.Answers.GetValueOrDefault("acetic") ?? "", Date = r.CreatedDate
+            })
+            .Where(r => r.Result is not ("" or "Not done")));
+
+        // A repeated test replaces the earlier one, so someone who has since tested negative is not shown.
+        return tests
+            .GroupBy(t => (t.PatientId, Name: t.TestName.Trim().ToLowerInvariant()))
+            .Select(g => g.OrderByDescending(t => t.Date).First())
+            .Where(t => LaboratorySurveillanceHelper.IsPositiveResult(t.TestName, t.Result))
+            .OrderByDescending(t => t.Date)
+            .ToList();
     }
 
     public async Task<Triage?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)

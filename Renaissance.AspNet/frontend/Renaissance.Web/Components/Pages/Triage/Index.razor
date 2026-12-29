@@ -70,6 +70,11 @@
                 <span class="triage-feed-count">@_items.Count shown</span>
             </div>
 
+            @if (_positivesFailed)
+            {
+                <div class="alert alert-warning py-2">Positive test results could not be loaded. Refresh the page to try again.</div>
+            }
+
             <div class="triage-feed-list">
                 @foreach (var t in _items)
                 {
@@ -82,6 +87,22 @@
                                 @* Covers the whole row, so a click anywhere on it opens the patient. *@
                                 <a class="triage-feed-open" href="@PatientHref(t.PatientId)"
                                    aria-label="@($"Open {(patient is null ? "patient" : ClientDisplayHelper.DisplayName(patient))}")"></a>
+                            }
+                            @if (_positives[t.PatientId].Any())
+                            {
+                                <ul class="triage-positives" aria-label="Positive tests">
+                                    @foreach (var test in _positives[t.PatientId])
+                                    {
+                                        <li title="@test.Result">
+                                            <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+                                            <strong>@test.TestName</strong> Positive
+                                            @if (test.Date is { } on)
+                                            {
+                                                <time>@on.ToLocalTime().ToString("MMM d")</time>
+                                            }
+                                        </li>
+                                    }
+                                </ul>
                             }
                         </div>
 
@@ -145,6 +166,9 @@
     private bool _loading = true;
     private List<Triage> _items = [];
     private Dictionary<Guid, Patient> _patients = [];
+    private ILookup<Guid, PositiveTestDto> _positives = Enumerable.Empty<PositiveTestDto>().ToLookup(t => t.PatientId);
+    private bool _positivesFailed;
+    private const int Shown = 50;
 
     private int _pendingVitals =>
         _items.Count(t => t.Temperature is null || t.PulseRate is null);
@@ -158,8 +182,31 @@
         var items = Api.GetTriagesAsync();
         await Task.WhenAll(patients, items);
         _patients = await patients;
-        _items = (await items).Take(50).ToList();
+        _items = (await items).Take(Shown).ToList();
         _loading = false;
+        await LoadPositivesAsync();
+    }
+
+    private async Task LoadPositivesAsync()
+    {
+        if (!Outreach.IsLoaded)
+        {
+            await Outreach.LoadAsync(Api);
+        }
+
+        if (_items.Count == 0 || !Outreach.ChoosesProgramme || !Auth.HasModule(AppModule.ClientDashboard))
+        {
+            return;
+        }
+
+        try
+        {
+            _positives = (await Api.GetPositiveTestsAsync(Shown)).ToLookup(t => t.PatientId);
+        }
+        catch (HttpRequestException)
+        {
+            _positivesFailed = true;
+        }
     }
 
     // The patient dashboard needs its own permission; without it the plain details page still opens.

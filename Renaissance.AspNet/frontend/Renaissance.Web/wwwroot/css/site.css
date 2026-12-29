@@ -4012,6 +4012,32 @@ h2:focus-visible,
   outline-offset: 2px;
 }
 
+.triage-positives {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0.55rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.triage-positives li {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.35rem;
+  padding: 0.2rem 0.6rem;
+  border: 1px solid #fecaca;
+  border-radius: 0.6rem;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: var(--fs-xs);
+}
+
+.triage-positives time {
+  color: #7f1d1d;
+}
+
 .triage-feed-go {
   color: var(--ren-text-muted);
 }
