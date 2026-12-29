@@ -51,7 +51,7 @@ else
                         await ModuleState.LoadAsync(Api, cts.Token);
                         if (await Outreach.StartAsync(Api, me.Id, cts.Token) is { } notice)
                         {
-                            Notifications.ShowSuccess(notice);
+                            Notifications.ShowSuccess(notice, brief: true);
                         }
                     }
                 }

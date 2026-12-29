@@ -78,6 +78,10 @@ body {
   overflow-x: clip;
 }
 
+/* A message that goes away by itself after 5 seconds (MainLayout) fades out first. */
+.alert.is-brief { animation: brief-alert-away 0.4s ease 4.6s forwards; }
+@keyframes brief-alert-away { to { opacity: 0; } }
+
 /* Global scrollbars â€” hidden until user scrolls (.is-scrolling) */
 *,
 html,

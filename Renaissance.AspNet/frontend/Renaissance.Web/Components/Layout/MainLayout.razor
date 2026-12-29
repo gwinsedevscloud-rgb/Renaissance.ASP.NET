@@ -280,7 +280,7 @@
         <main class="ren-main container">
             @if (_successMessage is not null)
             {
-                <div class="alert alert-success alert-dismissible fade show d-flex align-items-center gap-2" role="alert">
+                <div class="alert alert-success alert-dismissible fade show d-flex align-items-center gap-2 @(_briefMessage ? "is-brief" : null)" role="alert">
                     <i class="bi bi-check-circle-fill"></i>
                     <span class="flex-grow-1">@_successMessage</span>
                     <button type="button" class="btn-close" @onclick="DismissAlert"></button>
@@ -326,9 +326,14 @@
 </div>
 
 @code {
+    private const int BriefSeconds = 5;
+
     private string? _successMessage;
+    private bool _briefMessage;
+    private int _messageNumber;
     private Guid? _programmeId;
     private bool _passingOn;
+    private bool _disposed;
     private bool _homeActive;
     private bool _clientsActive;
     private bool _clinicalActive;
@@ -357,7 +362,7 @@
         _programmeId = Outreach.Chosen?.Program.Id;
         Brand.Changed += OnBrandChanged;
         Nav.LocationChanged += OnLocationChanged;
-        _successMessage = Notifications.TakeMessage();
+        TakeMessage();
         ApplyRouteState();
         await Task.WhenAll(LoadFacilityNameAsync(), Brand.LoadAsync());
     }
@@ -429,7 +434,7 @@
         // A page that only passes on to another one leaves the message for that page.
         if (!_passingOn)
         {
-            _successMessage = Notifications.TakeMessage();
+            TakeMessage();
         }
 
         _sidebarOpen = false;
@@ -700,8 +705,34 @@
 
     private void DismissAlert() => _successMessage = null;
 
+    private void TakeMessage()
+    {
+        _briefMessage = Notifications.IsBrief;
+        _successMessage = Notifications.TakeMessage();
+        _messageNumber++;
+        if (_successMessage is not null && _briefMessage)
+        {
+            _ = ClearLaterAsync(_messageNumber);
+        }
+    }
+
+    /// <summary>Takes the message away, unless another one has replaced it by then.</summary>
+    private async Task ClearLaterAsync(int number)
+    {
+        await Task.Delay(TimeSpan.FromSeconds(BriefSeconds));
+        await InvokeAsync(() =>
+        {
+            if (!_disposed && number == _messageNumber)
+            {
+                _successMessage = null;
+                StateHasChanged();
+            }
+        });
+    }
+
     public void Dispose()
     {
+        _disposed = true;
         Auth.Changed -= OnAuthChanged;
         Outreach.Changed -= OnOutreachChanged;
         Brand.Changed -= OnBrandChanged;
