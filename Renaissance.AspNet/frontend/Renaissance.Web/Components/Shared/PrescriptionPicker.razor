@@ -10,7 +10,7 @@
                 @foreach (var drug in group)
                 {
                     <option value="@drug.Name" disabled="@Items.Any(i => !i.Handled && Medicines.Same(i.DrugName, drug.Name))">
-                        @drug.Name@(Stock.IsOut(drug.Name) ? " (out of stock)" : "")
+                        @drug.Name@(Stock.CannotGive(drug.Name) ? $" ({Stock.Find(drug.Name)!.LeftText.ToLowerInvariant()})" : "")
                     </option>
                 }
             </optgroup>

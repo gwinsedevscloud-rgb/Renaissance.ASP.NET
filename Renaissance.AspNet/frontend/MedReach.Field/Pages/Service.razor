@@ -83,7 +83,7 @@ else
         {
             if (item is not null)
             {
-                _left[key] = Stock.Left(item) == 0 ? "Out of stock" : $"{Stock.Left(item)} left in stock";
+                _left[key] = Stock.LeftText(item);
             }
         }
     }

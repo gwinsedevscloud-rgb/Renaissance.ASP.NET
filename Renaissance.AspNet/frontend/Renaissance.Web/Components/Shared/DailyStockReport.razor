@@ -17,17 +17,18 @@
         </header>
         <div class="table-responsive">
             <table>
-                <thead><tr><th scope="col">Item</th><th scope="col">Given</th><th scope="col">Planned</th><th scope="col">Left now</th></tr></thead>
+                <thead><tr><th scope="col">Item</th><th scope="col">Given</th><th scope="col">Planned</th><th scope="col">@(IsToday ? "Left today" : "Left now")</th></tr></thead>
                 <tbody>
                     @foreach (var item in _report.Items)
                     {
                         var given = Of(item.Given);
                         var planned = Of(item.Planned);
+                        var carried = _day is null ? 0 : Of(item.CarriedOver);
                         <tr @key="item">
                             <th scope="row">@item.Name @if (item.Unit is not null) { <small>@item.Unit</small> }</th>
-                            <td class="@(planned > 0 && given > planned ? "is-over" : null)"><strong>@given.ToString("N0")</strong><span class="daily-stock-bar" aria-hidden="true"><i style="width:@(planned > 0 ? Math.Min(100, given * 100 / planned) : 0)%"></i></span></td>
-                            <td>@(item.Planned.Sum() == 0 ? "–" : planned.ToString("N0"))</td>
-                            <td>@item.QuantityOnHand.ToString("N0")</td>
+                            <td class="@(item.Planned.Sum() > 0 && given > planned + carried ? "is-over" : null)"><strong>@given.ToString("N0")</strong><span class="daily-stock-bar" aria-hidden="true"><i style="width:@(planned + carried > 0 ? Math.Min(100, given * 100 / (planned + carried)) : 0)%"></i></span></td>
+                            <td>@(item.Planned.Sum() == 0 ? "–" : planned.ToString("N0"))@if (carried > 0 && item.Planned.Sum() > 0) { <small class="d-block">+ @carried.ToString("N0") from before</small> }</td>
+                            <td>@if (IsToday && item.LeftToday is { } left) { @left.ToString("N0") <small class="d-block">@item.QuantityOnHand.ToString("N0") in all</small> } else { @item.QuantityOnHand.ToString("N0") }</td>
                         </tr>
                     }
                 </tbody>
@@ -71,6 +72,8 @@
             _day = today < 0 ? null : today;
         }
     }
+
+    private bool IsToday => _day is { } day && _report!.Dates[day] == NigeriaTime.Today;
 
     private int Of(List<int> days) => _day is { } day ? days.ElementAtOrDefault(day) : days.Sum();
 }

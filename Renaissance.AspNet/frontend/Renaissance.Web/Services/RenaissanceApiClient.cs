@@ -400,9 +400,9 @@ public class RenaissanceApiClient
         await EnsureSuccessWithMessageAsync(response, ct);
     }
 
-    public async Task ReceiveStockAsync(Guid itemId, int quantity, CancellationToken ct = default)
+    public async Task ReceiveStockAsync(Guid itemId, int quantity, List<int>? days = null, CancellationToken ct = default)
     {
-        var response = await _http.PostAsJsonAsync($"api/stock/items/{itemId}/receive", new { quantity }, JsonOptions, ct);
+        var response = await _http.PostAsJsonAsync($"api/stock/items/{itemId}/receive", new { quantity, days }, JsonOptions, ct);
         await EnsureSuccessWithMessageAsync(response, ct);
     }
 

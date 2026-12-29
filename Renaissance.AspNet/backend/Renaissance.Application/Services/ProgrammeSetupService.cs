@@ -212,7 +212,7 @@ public class ProgrammeSetupService(IApplicationDbContext db, ITenantContext tena
         var dates = DaySplit.Dates(program.StartDate, program.EndDate);
         foreach (var item in held)
         {
-            SetPlan(item, dates, PlanOf(item, dates));
+            StockPlan.Set(item, dates, PlanOf(item, dates));
         }
 
         program.SetupStep = CareProgram.SetupComplete;
@@ -263,7 +263,7 @@ public class ProgrammeSetupService(IApplicationDbContext db, ITenantContext tena
             row.KitName = item.KitName;
             row.LowStockLevel = item.LowStockLevel;
             row.QuantityReceived = row.QuantityOnHand = item.Quantity;
-            SetPlan(row, dates, item.Days);
+            StockPlan.Set(row, dates, item.Days);
             if (item.Quantity != before)
             {
                 db.OutreachStockMovements.Add(new OutreachStockMovement
@@ -290,27 +290,6 @@ public class ProgrammeSetupService(IApplicationDbContext db, ITenantContext tena
 
         var plan = dates.Select(d => item.Days.FirstOrDefault(x => x.Date.Date == d)?.Quantity ?? 0).ToList();
         return plan.Sum() == item.QuantityReceived && item.Days.Count == dates.Count ? plan : DaySplit.Even(item.QuantityReceived, dates.Count);
-    }
-
-    private static void SetPlan(OutreachStockItem item, List<DateTime> dates, List<int> plan)
-    {
-        foreach (var gone in item.Days.Where(d => !dates.Contains(d.Date.Date)).ToList())
-        {
-            item.Days.Remove(gone);
-        }
-
-        for (var n = 0; n < dates.Count; n++)
-        {
-            var day = item.Days.FirstOrDefault(d => d.Date.Date == dates[n]);
-            if (day is null)
-            {
-                item.Days.Add(new OutreachStockDay { StockItemId = item.Id, Date = dates[n], Quantity = plan[n] });
-            }
-            else
-            {
-                day.Quantity = plan[n];
-            }
-        }
     }
 
     /// <summary>Tidies what was typed and refuses what cannot be used. Empty day plans are shared evenly.</summary>

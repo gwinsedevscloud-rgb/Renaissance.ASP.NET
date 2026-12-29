@@ -1,0 +1,85 @@
+@* Asks how many of an item are for each day of the outreach. *@
+<div class="cp-overlay" @onclick="OnClose" @onkeydown="OnKey">
+    <form class="cp-welcome day-share" role="dialog" aria-modal="true" aria-labelledby="day-share-title" tabindex="-1" @ref="_dialog"
+          @onclick:stopPropagation="true" @onsubmit="ConfirmAsync" @onsubmit:preventDefault="true">
+        <button type="button" class="cp-close" aria-label="Close" @onclick="OnClose"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+        <h2 id="day-share-title">@Total.ToString("N0") @(string.IsNullOrWhiteSpace(Unit) ? null : Unit.Trim()) over @Dates.Count days</h2>
+        <p>@(string.IsNullOrWhiteSpace(ItemName) ? "Shared equally." : ItemName.Trim() + ".") Change any day and the days you have not changed adjust.</p>
+        <div class="day-share-days">
+            @for (var n = 0; n < Dates.Count; n++)
+            {
+                var day = n;
+                <label @key="day">
+                    <span>@(Dates[day] == NigeriaTime.Today ? "Today" : $"Day {FirstDay + day}")<small>@Dates[day].ToString("ddd d MMM")</small></span>
+                    <input type="number" min="0" inputmode="numeric" class="form-control" value="@_shares[day]" @onchange="e => Change(day, e)" />
+                </label>
+            }
+        </div>
+        <div class="day-share-total @(Left == 0 ? null : "is-wrong")" role="status">
+            @(Left == 0 ? $"All {Total:N0} shared" : Left > 0 ? $"{Left:N0} still to share" : $"{-Left:N0} too many")
+            <button type="button" class="btn btn-link" @onclick="Equal">Share equally</button>
+        </div>
+        <p class="form-hint">A day cannot give out more than its number. What is left at the end of a day moves to the next day.</p>
+        <div class="day-share-actions">
+            <button type="button" class="btn btn-outline-secondary" @onclick="OnClose">Cancel</button>
+            <button type="submit" class="btn btn-primary" disabled="@(Left != 0)"><i class="bi bi-check2 me-1" aria-hidden="true"></i>@ConfirmText</button>
+        </div>
+    </form>
+</div>
+
+@code {
+    [Parameter] public string? ItemName { get; set; }
+    [Parameter] public string? Unit { get; set; }
+    [Parameter, EditorRequired] public int Total { get; set; }
+    [Parameter, EditorRequired] public List<DateTime> Dates { get; set; } = [];
+    [Parameter, EditorRequired] public List<int> Shares { get; set; } = [];
+
+    /// <summary>The number of the first day shown, when earlier days of the outreach are over.</summary>
+    [Parameter] public int FirstDay { get; set; } = 1;
+    [Parameter] public string ConfirmText { get; set; } = "Use these numbers";
+    [Parameter] public EventCallback<List<int>> OnConfirm { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private ElementReference _dialog;
+    private List<int> _shares = [];
+    private readonly HashSet<int> _changed = [];
+
+    private int Left => Total - _shares.Sum();
+
+    protected override void OnInitialized() => _shares = Shares.ToList();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await _dialog.FocusAsync();
+        }
+    }
+
+    private void Change(int day, ChangeEventArgs e)
+    {
+        _shares[day] = int.TryParse(e.Value?.ToString(), out var quantity) ? Math.Clamp(quantity, 0, 1_000_000) : 0;
+        _changed.Add(day);
+
+        // The user's own numbers stay; the other days share the rest.
+        var others = Enumerable.Range(0, _shares.Count).Where(n => !_changed.Contains(n)).ToList();
+        if (others.Count > 0)
+        {
+            var rest = DaySplit.Even(Math.Max(0, Total - _changed.Sum(n => _shares[n])), others.Count);
+            for (var n = 0; n < others.Count; n++)
+            {
+                _shares[others[n]] = rest[n];
+            }
+        }
+    }
+
+    private void Equal()
+    {
+        _changed.Clear();
+        _shares = DaySplit.Even(Total, Dates.Count);
+    }
+
+    private Task ConfirmAsync() => Left == 0 ? OnConfirm.InvokeAsync(_shares) : Task.CompletedTask;
+
+    private Task OnKey(KeyboardEventArgs e) => e.Key == "Escape" ? OnClose.InvokeAsync() : Task.CompletedTask;
+}

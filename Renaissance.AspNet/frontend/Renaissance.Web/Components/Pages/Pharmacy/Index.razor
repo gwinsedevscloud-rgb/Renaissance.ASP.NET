@@ -41,13 +41,13 @@
         @if (MedicineStock.Count > 0)
         {
             <div class="section-card rx-card">
-                <h2 class="rx-step">Stock left</h2>
+                <h2 class="rx-step">@(MedicineStock.Any(i => i.Left < i.QuantityOnHand) ? "Left for today" : "Stock left")</h2>
                 <div class="rx-stock-list">
                     @foreach (var item in MedicineStock)
                     {
-                        <span class="rx-stock-item @(item.IsOut ? "is-out" : item.IsLow ? "is-low" : null)">
+                        <span class="rx-stock-item @(item.CannotGive ? "is-out" : item.IsLow ? "is-low" : null)">
                             <span>@item.Name</span>
-                            <strong>@(item.IsOut ? "Out" : item.QuantityOnHand.ToString())</strong>
+                            <strong>@(item.IsOut ? "Out" : item.CannotGive ? "Done today" : item.Left.ToString())</strong>
                         </span>
                     }
                 </div>

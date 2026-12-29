@@ -12,7 +12,7 @@ public interface IOutreachStockService
     Task<List<StockItemDto>> GetProgramStockAsync(Guid programId, CancellationToken cancellationToken = default);
     Task<StockItemDto> AddAsync(Guid programId, SaveStockItemRequest request, string actor, CancellationToken cancellationToken = default);
     Task<StockItemDto> UpdateAsync(Guid itemId, SaveStockItemRequest request, string actor, CancellationToken cancellationToken = default);
-    Task<StockItemDto> ReceiveAsync(Guid itemId, int quantity, string actor, CancellationToken cancellationToken = default);
+    Task<StockItemDto> ReceiveAsync(Guid itemId, int quantity, List<int>? days, string actor, CancellationToken cancellationToken = default);
     Task RemoveAsync(Guid itemId, string actor, CancellationToken cancellationToken = default);
 
     /// <summary>What was planned and given out on each day of an outreach.</summary>
@@ -108,6 +108,7 @@ public class OutreachStockService : IOutreachStockService
         _db.OutreachStockItems.Add(item);
         AddMovement(item.Id, quantity, "Received", actor);
         await ListMedicineAsync(item, actor, cancellationToken);
+        await PlanAsync(item, request.Days, quantity, 0, isNew: true, cancellationToken);
         await _db.SaveChangesAsync(cancellationToken);
         return await GetAsync(item.Id, cancellationToken);
     }
@@ -138,6 +139,7 @@ public class OutreachStockService : IOutreachStockService
         item.LowStockLevel = request.LowStockLevel;
         item.GivePerRegistration = request.GivePerRegistration;
 
+        var heldBefore = item.QuantityOnHand;
         if (request.Quantity is int counted && counted != item.QuantityOnHand)
         {
             var difference = counted - item.QuantityOnHand;
@@ -146,20 +148,25 @@ public class OutreachStockService : IOutreachStockService
             AddMovement(item.Id, difference, "Corrected", actor);
         }
 
+        await PlanAsync(item, request.Days, request.Quantity, heldBefore, isNew: false, cancellationToken);
+
         AuditHelper.SetUpdated(item, actor);
         _db.MarkStockChanged();
         await _db.SaveChangesAsync(cancellationToken);
         return await GetAsync(item.Id, cancellationToken);
     }
 
-    public async Task<StockItemDto> ReceiveAsync(Guid itemId, int quantity, string actor, CancellationToken cancellationToken = default)
+    public async Task<StockItemDto> ReceiveAsync(Guid itemId, int quantity, List<int>? days, string actor, CancellationToken cancellationToken = default)
     {
         if (quantity is <= 0 or > MaxQuantity)
         {
             throw new InvalidOperationException("Enter how many were received.");
         }
 
-        await RequireItemAsync(itemId, cancellationToken);
+        if (!await _db.OutreachStockItems.AnyAsync(i => i.Id == itemId && !i.Archived, cancellationToken))
+        {
+            throw new InvalidOperationException("Stock item not found.");
+        }
 
         // Added in the database, so units dispensed at the same moment are not lost.
         await _db.ExecuteAtomicAsync(async ct =>
@@ -171,6 +178,8 @@ public class OutreachStockService : IOutreachStockService
                     .SetProperty(i => i.UpdatedBy, actor)
                     .SetProperty(i => i.UpdatedDate, DateTime.UtcNow), ct);
             AddMovement(itemId, quantity, "Received", actor);
+            var item = await RequireItemAsync(itemId, ct);
+            await PlanAsync(item, days, null, item.QuantityOnHand - quantity, isNew: false, ct);
             await _db.SaveChangesAsync(ct);
             return true;
         }, cancellationToken);
@@ -212,6 +221,7 @@ public class OutreachStockService : IOutreachStockService
                 .Where(i => !i.Archived || used.Any(u => u.StockItemId == i.Id))
                 .Select(i => new DailyStockItemDto
                 {
+                    LeftToday = i.Archived || i.Days.Count == 0 ? null : DaySplit.LeftToday(i.QuantityOnHand, StockPlan.Of(i), NigeriaTime.Today),
                     Name = i.Name,
                     Category = i.Category,
                     Unit = i.Unit,
@@ -219,8 +229,72 @@ public class OutreachStockService : IOutreachStockService
                     Planned = dates.Select(d => i.Days.Where(x => x.Date.Date == d).Sum(x => x.Quantity)).ToList(),
                     Given = dates.Select(d => used.Where(u => u.StockItemId == i.Id && u.Date == d).Sum(u => u.Given)).ToList()
                 })
+                .Select(CarryOver)
                 .ToList()
         };
+
+        // Days still to come have no leftovers yet.
+        DailyStockItemDto CarryOver(DailyStockItemDto item)
+        {
+            var left = 0;
+            for (var n = 0; n < dates.Count; n++)
+            {
+                item.CarriedOver.Add(dates[n] <= NigeriaTime.Today ? Math.Max(0, left) : 0);
+                left += item.Planned[n] - item.Given[n];
+            }
+
+            return item;
+        }
+    }
+
+    /// <summary>Shares what is on hand over today and the days left. Only MedReach plans by day.</summary>
+    private async Task PlanAsync(OutreachStockItem item, List<int>? days, int? counted, int heldBefore, bool isNew, CancellationToken cancellationToken)
+    {
+        if (_tenant.TenantId != Tenant.DefaultTenantId || (days is null && !isNew && item.Days.Count == 0))
+        {
+            return;
+        }
+
+        var program = await _db.CarePrograms.AsNoTracking().FirstAsync(p => p.Id == item.CareProgramId, cancellationToken);
+        var dates = DaySplit.Dates(program.StartDate, program.EndDate);
+        var open = DaySplit.OpenDates(program.StartDate, program.EndDate, NigeriaTime.Today);
+        if (open.Count == 0)
+        {
+            return;
+        }
+
+        if (days is null)
+        {
+            days = isNew ? DaySplit.Even(item.QuantityOnHand, open.Count) : DaySplit.Fit(DaySplit.Shares(heldBefore, StockPlan.Of(item), open), item.QuantityOnHand);
+        }
+        else if (days.Count != open.Count)
+        {
+            throw new InvalidOperationException("The days of this outreach have changed. Open the item again and share it once more.");
+        }
+        else if (days.Any(d => d is < 0 or > MaxQuantity))
+        {
+            throw new InvalidOperationException("Quantities cannot be negative.");
+        }
+        else if (counted is { } total ? days.Sum(d => (long)d) != total : days.Skip(1).Sum(d => (long)d) > item.QuantityOnHand)
+        {
+            // Without a new count, today simply takes what is not kept for later, so items given meanwhile do no harm.
+            throw new InvalidOperationException($"The days of {item.Name} do not add up to {counted ?? item.QuantityOnHand:N0}.");
+        }
+
+        // Planned for the first time when some was already given: the days that are over take what was really given.
+        Func<DateTime, int>? given = null;
+        if (item.Days.Count == 0 && open.Count < dates.Count)
+        {
+            var used = (await _db.OutreachStockMovements.AsNoTracking()
+                    .Where(m => m.StockItemId == item.Id && m.SourceRecordId != null)
+                    .Select(m => new { m.CreatedAtUtc, m.Change })
+                    .ToListAsync(cancellationToken))
+                .GroupBy(m => NigeriaTime.From(m.CreatedAtUtc).Date)
+                .ToDictionary(g => g.Key, g => Math.Max(0, -g.Sum(m => m.Change)));
+            given = day => used.GetValueOrDefault(day);
+        }
+
+        StockPlan.Share(item, dates, NigeriaTime.Today, days, given);
     }
 
     private void AddMovement(Guid itemId, int change, string reason, string actor)
@@ -244,7 +318,7 @@ public class OutreachStockService : IOutreachStockService
     }
 
     private async Task<OutreachStockItem> RequireItemAsync(Guid itemId, CancellationToken cancellationToken)
-        => await _db.OutreachStockItems.FirstOrDefaultAsync(i => i.Id == itemId && !i.Archived, cancellationToken)
+        => await _db.OutreachStockItems.Include(i => i.Days).FirstOrDefaultAsync(i => i.Id == itemId && !i.Archived, cancellationToken)
            ?? throw new InvalidOperationException("Stock item not found.");
 
     private async Task<string> ValidateAsync(Guid programId, Guid? itemId, SaveStockItemRequest request,
@@ -305,8 +379,15 @@ public class OutreachStockService : IOutreachStockService
             .Select(g => new { g.Key, Given = -g.Sum(m => m.Change), Shortfall = g.Sum(m => m.Shortfall) })
             .ToDictionaryAsync(x => x.Key, cancellationToken);
 
+        var plans = _tenant.TenantId != Tenant.DefaultTenantId ? null : (await _db.OutreachStockDays.AsNoTracking()
+                .Where(d => ids.Contains(d.StockItemId))
+                .Select(d => new { d.StockItemId, d.Date, d.Quantity })
+                .ToListAsync(cancellationToken))
+            .ToLookup(d => d.StockItemId, d => new StockDay(d.Date.Date, d.Quantity));
+
         foreach (var item in items)
         {
+            item.Days = plans is null ? [] : plans[item.Id].OrderBy(d => d.Date).ToList();
             if (totals.TryGetValue(item.Id, out var total))
             {
                 item.QuantityGiven = total.Given;

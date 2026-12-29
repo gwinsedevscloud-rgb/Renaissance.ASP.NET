@@ -59,8 +59,8 @@ else
                     var stock = StockFor(option.Name);
                     var added = _lines.Any(l => Same(l.Name, option.Name));
                     <button type="button"
-                            class="rx-tile @(stock is { IsOut: true } ? "is-out" : stock is { IsLow: true } ? "is-low" : null) @(added ? "is-added" : null)"
-                            disabled="@(added || stock is { IsOut: true })"
+                            class="rx-tile @(stock is { CannotGive: true } ? "is-out" : stock is { IsLow: true } ? "is-low" : null) @(added ? "is-added" : null)"
+                            disabled="@(added || stock is { CannotGive: true })"
                             @onclick="() => AddLine(option)">
                         <span class="rx-tile-name">@option.Name</span>
                         @if (stock is null)
@@ -69,8 +69,8 @@ else
                         }
                         else
                         {
-                            <span class="stock-pill @(stock.IsOut ? "is-out" : stock.IsLow ? "is-low" : "is-ok")">
-                                @(stock.IsOut ? "Out of stock" : $"{stock.QuantityOnHand} left")
+                            <span class="stock-pill @(stock.CannotGive ? "is-out" : stock.IsLow ? "is-low" : "is-ok")">
+                                @stock.LeftText
                             </span>
                         }
                     </button>
@@ -96,8 +96,8 @@ else
             @foreach (var line in _lines)
             {
                 var stock = StockFor(line.Name);
-                var max = (line.Substituted ? StockFor(line.SubstituteDrug) : stock)?.QuantityOnHand;
-                <div class="rx-line @(line.Error is not null || (!line.Substituted && stock is { IsOut: true }) ? "has-error" : null)" @key="line">
+                var max = (line.Substituted ? StockFor(line.SubstituteDrug) : stock)?.Left;
+                <div class="rx-line @(line.Error is not null || (!line.Substituted && stock is { CannotGive: true }) ? "has-error" : null)" @key="line">
                     <div class="rx-line-main">
                         <div class="rx-line-name">
                             <strong>@line.Name</strong>
@@ -108,8 +108,8 @@ else
                             }
                             @if (stock is not null)
                             {
-                                <span class="stock-pill @(stock.IsOut ? "is-out" : stock.IsLow ? "is-low" : "is-ok")">
-                                    @(stock.IsOut ? "Out of stock" : $"{stock.QuantityOnHand} {stock.Unit} in stock")
+                                <span class="stock-pill @(stock.CannotGive ? "is-out" : stock.IsLow ? "is-low" : "is-ok")">
+                                    @(stock.CannotGive || stock.Left < stock.QuantityOnHand ? stock.LeftText : $"{stock.Left} {stock.Unit} in stock")
                                 </span>
                             }
                         </div>
@@ -152,7 +152,7 @@ else
                                         @foreach (var option in _options.Where(o => o.Category != Medicines.Net && !Same(o.Name, line.Name)))
                                         {
                                             var left = StockFor(option.Name);
-                                            <option value="@option.Name" disabled="@(left is { IsOut: true })">@option.Name@(left is null ? "" : left.IsOut ? " (out of stock)" : $" ({left.QuantityOnHand} left)")</option>
+                                            <option value="@option.Name" disabled="@(left is { CannotGive: true })">@option.Name@(left is null ? "" : $" ({left.LeftText.ToLowerInvariant()})")</option>
                                         }
                                     </select>
                                     <small class="text-muted">@SubstituteDose(line)</small>
@@ -316,7 +316,7 @@ else
         {
             _options = (await Api.GetDrugsForPatientAsync(PatientId))
                 .Select(d => new Option(d.Category, d.Name, d.Dosage, d.Frequency, d.Duration))
-                .OrderBy(o => StockFor(o.Name) switch { null => 1, { IsOut: true } => 2, _ => 0 })
+                .OrderBy(o => StockFor(o.Name) switch { null => 1, { CannotGive: true } => 2, _ => 0 })
                 .ThenBy(o => o.Name)
                 .ToList();
             return;

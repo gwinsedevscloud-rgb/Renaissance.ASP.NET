@@ -76,7 +76,15 @@
                 </div>
                 <div class="col-6 col-md-2">
                     <label class="form-label" for="stock-qty">@(_editingId is null ? "Quantity" : "Counted now")</label>
-                    <input id="stock-qty" type="number" min="0" class="form-control" @bind="_form.Quantity" />
+                    <input id="stock-qty" type="number" min="0" class="form-control" @bind="_form.Quantity" @bind:after="AskDays" />
+                    @if (PlansDays && _days is not null)
+                    {
+                        <button type="button" class="btn btn-link p-0 stock-days-link" @onclick="() => OpenDays(false)">@DaysText(_days)</button>
+                    }
+                    else if (PlansDays && _editingId is not null)
+                    {
+                        <button type="button" class="btn btn-link p-0 stock-days-link" @onclick="() => OpenDays(false)">Share by day</button>
+                    }
                 </div>
                 <div class="col-6 col-md-2">
                     <label class="form-label" for="stock-low">Warn at</label>
@@ -130,6 +138,10 @@
                         <div class="text-muted small">
                             Received @item.QuantityReceived · Given out @item.QuantityGiven · Warns at @item.LowStockLevel
                         </div>
+                        @if (item.Days.Count > 0 && PlansDays && !item.IsOut)
+                        {
+                            <div class="small"><strong>@item.Left.ToString("N0")</strong> can be given @(OpenDates[0] == NigeriaTime.Today ? "today" : "on the first day")</div>
+                        }
                         @if (item.Shortfall > 0)
                         {
                             <div class="text-danger small">@item.Shortfall recorded on tablets after stock ran out. Count the shelf and correct the figure.</div>
@@ -161,6 +173,12 @@
     }
 </div>
 
+@if (_dialog is not null)
+{
+    <DayShareDialog @key="_dialog" ItemName="@_dialog.Name" Unit="@_dialog.Unit" Total="_dialog.Total" Dates="OpenDates" Shares="_dialog.Shares"
+                    FirstDay="@(_programDays - OpenDates.Count + 1)" ConfirmText="@_dialog.ConfirmText" OnConfirm="ConfirmDaysAsync" OnClose="() => _dialog = null" />
+}
+
 @code {
     [Parameter] public Guid? ProgramId { get; set; }
 
@@ -188,6 +206,29 @@
     private Guid? _removingId;
     private readonly Dictionary<Guid, int?> _receive = [];
     private string? _error;
+
+    /// <summary>The day shares asked for in the pop-up, and what happens with them.</summary>
+    private sealed class DayDialog
+    {
+        public string? Name { get; init; }
+        public string? Unit { get; init; }
+        public int Total { get; init; }
+        public List<int> Shares { get; init; } = [];
+        public string ConfirmText { get; init; } = "Use these numbers";
+        public bool ThenSave { get; set; }
+        /// <summary>Set when stock is being added to an item already on the list.</summary>
+        public StockItem? Receiving { get; init; }
+    }
+
+    private DayDialog? _dialog;
+    private List<int>? _days;
+    private int? _daysTotal;
+    private bool _daysChanged;
+    private int _programDays;
+
+    /// <summary>Today and the days left of the outreach, for MedReach.</summary>
+    private List<DateTime> OpenDates { get; set; } = [];
+    private bool PlansDays => OpenDates.Count > 1;
     private string? _message;
 
     protected override async Task OnInitializedAsync()
@@ -232,6 +273,12 @@
 
     private async Task LoadItemsAsync()
     {
+        if (Outreach.ChoosesProgramme && _programs.FirstOrDefault(p => p.Id == _programId) is { } program)
+        {
+            OpenDates = DaySplit.OpenDates(program.StartDate, program.EndDate, NigeriaTime.Today);
+            _programDays = DaySplit.Dates(program.StartDate, program.EndDate).Count;
+        }
+
         _items = _programId == default ? [] : await Api.GetProgramStockAsync(_programId);
     }
 
@@ -279,6 +326,9 @@
             LowStockLevel = item.LowStockLevel,
             GivePerRegistration = item.GivePerRegistration
         };
+        _days = PlansDays && item.Days.Count > 0 ? DaySplit.Shares(item.QuantityOnHand, item.Days, OpenDates) : null;
+        _daysTotal = item.QuantityOnHand;
+        _daysChanged = false;
         _message = _error = null;
     }
 
@@ -286,10 +336,85 @@
     {
         _editingId = null;
         _form = new();
+        _dialog = null;
+        _days = null;
+        _daysTotal = null;
+        _daysChanged = false;
     }
 
-    private Task SaveAsync() => RunAsync(async () =>
+    /// <summary>Shows the shares for each day as soon as a quantity is entered.</summary>
+    private void AskDays()
     {
+        if (PlansDays && _form.Quantity is > 0 && _form.Quantity != _daysTotal)
+        {
+            OpenDays(false);
+        }
+    }
+
+    private void OpenDays(bool thenSave)
+    {
+        var total = _form.Quantity ?? 0;
+        if (total <= 0)
+        {
+            return;
+        }
+
+        _dialog = new DayDialog
+        {
+            Name = _form.Name,
+            Unit = _form.Unit,
+            Total = total,
+            // A new quantity starts equal; a recount keeps the numbers already chosen as far as it can.
+            Shares = _days is null || (_editingId is null && total != _daysTotal) ? DaySplit.Even(total, OpenDates.Count) : DaySplit.Fit(_days, total),
+            ThenSave = thenSave
+        };
+    }
+
+    private async Task ConfirmDaysAsync(List<int> shares)
+    {
+        var asked = _dialog!;
+        _dialog = null;
+        if (asked.Receiving is { } item)
+        {
+            await ReceiveAsync(item, shares);
+            return;
+        }
+
+        _days = shares;
+        _daysTotal = asked.Total;
+        _daysChanged = true;
+        if (asked.ThenSave)
+        {
+            await SaveAsync();
+        }
+    }
+
+    private static string DaysText(List<int> days)
+        => days.Distinct().Count() == 1 ? $"{days[0]:N0} each day"
+            : days.Count <= 5 ? string.Join(" + ", days.Select(d => d.ToString("N0")))
+            : $"{days.Min():N0} to {days.Max():N0} a day";
+
+    private async Task SaveAsync()
+    {
+        // Pressed straight after typing the quantity: the days are shown first, then it saves.
+        if (_dialog is not null)
+        {
+            _dialog.ThenSave = true;
+            return;
+        }
+
+        if (PlansDays && _form.Quantity is > 0 && _form.Quantity != _daysTotal)
+        {
+            OpenDays(true);
+            return;
+        }
+
+        await StoreAsync();
+    }
+
+    private Task StoreAsync() => RunAsync(async () =>
+    {
+        _form.Days = _daysChanged && _form.Quantity == _daysTotal ? _days : null;
         if (_editingId is Guid id)
         {
             // Only send a new count when it was actually changed, so items dispensed meanwhile are not undone.
@@ -313,10 +438,31 @@
     private void SetReceive(Guid id, object? value)
         => _receive[id] = int.TryParse(value?.ToString(), out var quantity) ? quantity : null;
 
-    private Task ReceiveAsync(StockItem item) => RunAsync(async () =>
+    private Task ReceiveAsync(StockItem item)
     {
         var quantity = _receive.GetValueOrDefault(item.Id) ?? 0;
-        await Api.ReceiveStockAsync(item.Id, quantity);
+        if (!PlansDays || quantity <= 0)
+        {
+            return ReceiveAsync(item, null);
+        }
+
+        var total = item.QuantityOnHand + quantity;
+        _dialog = new DayDialog
+        {
+            Name = item.Name,
+            Unit = item.Unit,
+            Total = total,
+            Shares = item.Days.Count == 0 ? DaySplit.Even(total, OpenDates.Count) : DaySplit.Fit(DaySplit.Shares(item.QuantityOnHand, item.Days, OpenDates), total),
+            ConfirmText = $"Add {quantity:N0}",
+            Receiving = item
+        };
+        return Task.CompletedTask;
+    }
+
+    private Task ReceiveAsync(StockItem item, List<int>? days) => RunAsync(async () =>
+    {
+        var quantity = _receive.GetValueOrDefault(item.Id) ?? 0;
+        await Api.ReceiveStockAsync(item.Id, quantity, days);
         _receive.Remove(item.Id);
         _message = $"Added {quantity} to {item.Name}.";
     });

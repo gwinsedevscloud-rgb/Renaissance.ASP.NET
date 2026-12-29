@@ -28,7 +28,7 @@ public class OutreachStockItem : AuditEntity
     public ICollection<OutreachStockDay> Days { get; set; } = [];
 }
 
-/// <summary>How many of an item are meant for one day of the outreach. A plan for reports, not a limit.</summary>
+/// <summary>How many of an item are meant for one day of the outreach. No more than this, plus what earlier days left over, is given that day.</summary>
 public class OutreachStockDay
 {
     public Guid StockItemId { get; set; }

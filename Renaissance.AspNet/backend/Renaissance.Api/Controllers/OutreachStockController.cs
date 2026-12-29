@@ -54,7 +54,7 @@ public class OutreachStockController : ControllerBase
     [RequireModule(AppModule.Administration)]
     public Task<ActionResult<StockItemDto>> Receive(Guid itemId, [FromBody] ReceiveStockRequest request,
         CancellationToken cancellationToken)
-        => Run(() => _stock.ReceiveAsync(itemId, request.Quantity, Actor, cancellationToken));
+        => Run(() => _stock.ReceiveAsync(itemId, request.Quantity, request.Days, Actor, cancellationToken));
 
     [HttpDelete("items/{itemId:guid}")]
     [RequireModule(AppModule.Administration)]

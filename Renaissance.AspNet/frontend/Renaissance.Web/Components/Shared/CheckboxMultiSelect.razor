@@ -23,7 +23,7 @@
             @foreach (var option in Options)
             {
                 var on = IsSelected(option);
-                var isOut = CheckStock && Stock.IsOut(option);
+                var isOut = CheckStock && Stock.CannotGive(option);
                 <label class="checkbox-multiselect-item @(on ? "is-on" : null)" role="option" aria-selected="@on">
                     <input type="checkbox"
                            class="form-check-input"
@@ -33,7 +33,7 @@
                     <span>@option</span>
                     @if (isOut)
                     {
-                        <span class="stock-pill is-out ms-auto">Out of stock</span>
+                        <span class="stock-pill is-out ms-auto">@Stock.Find(option)!.LeftText</span>
                     }
                 </label>
             }

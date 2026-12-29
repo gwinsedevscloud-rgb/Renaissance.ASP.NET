@@ -282,20 +282,28 @@ public partial class RenaissanceDbContext
             // A registration is never refused because a give-away ran out.
             var allowShort = AllowStockShortfall || use.IsRegistration;
 
+            // What is planned for later days stays on the shelf until then.
+            var plan = (await OutreachStockDays.AsNoTracking().Where(d => d.StockItemId == itemId).ToListAsync(cancellationToken))
+                .Select(d => new StockDay(d.Date.Date, d.Quantity)).ToList();
+            var today = NigeriaTime.From(movement.CreatedAtUtc).Date;
+            var kept = allowShort ? 0 : DaySplit.KeptForLater(plan, today);
+
             // One statement, so two people dispensing the last units cannot both succeed.
             var held = await Database.SqlQuery<int>(
                     $@"UPDATE outreach_stock_item
                        SET QuantityOnHand = CASE WHEN QuantityOnHand >= {quantity} THEN QuantityOnHand - {quantity} ELSE 0 END
                        OUTPUT deleted.QuantityOnHand AS Value
-                       WHERE Id = {itemId} AND (QuantityOnHand >= {quantity} OR {allowShort} = 1)")
+                       WHERE Id = {itemId} AND (QuantityOnHand - {kept} >= {quantity} OR {allowShort} = 1)")
                 .ToListAsync(cancellationToken);
 
             if (held.Count == 0)
             {
                 var item = await OutreachStockItems.AsNoTracking().FirstAsync(i => i.Id == itemId, cancellationToken);
-                throw new InvalidOperationException(item.QuantityOnHand <= 0
-                    ? $"{item.Name} is out of stock."
-                    : $"Only {item.QuantityOnHand} of {item.Name} left in stock.");
+                var left = DaySplit.LeftToday(item.QuantityOnHand, plan, today);
+                throw new InvalidOperationException(item.QuantityOnHand <= 0 ? $"{item.Name} is out of stock."
+                    : left == item.QuantityOnHand ? $"Only {left} of {item.Name} left in stock."
+                    : left == 0 ? $"{item.Name} is finished for today. The rest is kept for the coming days. An administrator can change the days under Outreach stock."
+                    : $"Only {left} of {item.Name} left for today. The rest is kept for the coming days.");
             }
 
             var given = Math.Min(held[0], quantity);

@@ -19,7 +19,7 @@
                                 <option value="">Select a test…</option>
                                 @foreach (var name in TestNames)
                                 {
-                                    <option value="@name" disabled="@(IsTakenByOtherLine(index, name) || Stock.IsOut(name))">@name@(StockNote(name))</option>
+                                    <option value="@name" disabled="@(IsTakenByOtherLine(index, name) || Stock.CannotGive(name))">@name@(StockNote(name))</option>
                                 }
                                 @if (Outreach.Chosen?.LabTests is null)
                                 {
@@ -64,7 +64,7 @@ else
                     <option value="">Select a test…</option>
                     @foreach (var name in TestNames)
                     {
-                        <option value="@name" disabled="@(Stock.IsOut(name))">@name@(StockNote(name))</option>
+                        <option value="@name" disabled="@(Stock.CannotGive(name))">@name@(StockNote(name))</option>
                     }
                     @if (Outreach.Chosen?.LabTests is null || _selectedTestName == LaboratoryTestCatalog.OtherKey)
                     {
@@ -122,8 +122,8 @@ else
 
     private string StockNote(string testName) => Stock.Find(testName) switch
     {
-        { IsOut: true } => " (out of stock)",
-        { IsLow: true } item => $" ({item.QuantityOnHand} left)",
+        { CannotGive: true } item => $" ({item.LeftText.ToLowerInvariant()})",
+        { IsLow: true } item => $" ({item.LeftText})",
         _ => string.Empty
     };
 

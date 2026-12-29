@@ -42,4 +42,6 @@ public class DailyStockItem
     public int QuantityOnHand { get; set; }
     public List<int> Planned { get; set; } = [];
     public List<int> Given { get; set; } = [];
+    public List<int> CarriedOver { get; set; } = [];
+    public int? LeftToday { get; set; }
 }

@@ -32,7 +32,8 @@ public sealed class StockStateService
     public StockItem? Find(string? name)
         => Levels.FirstOrDefault(i => string.Equals(i.Name, name?.Trim(), StringComparison.OrdinalIgnoreCase));
 
-    public bool IsOut(string? name) => Find(name) is { IsOut: true };
+    /// <summary>None left at all, or none left for today.</summary>
+    public bool CannotGive(string? name) => Find(name) is { CannotGive: true };
 
     /// <summary>The insecticide-treated nets on the running outreaches, if any are tracked.</summary>
     public StockItem? Net => Levels.Where(i => i.Category == StockCategory.Net).OrderByDescending(i => i.QuantityOnHand).FirstOrDefault();

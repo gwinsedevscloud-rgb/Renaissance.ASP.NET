@@ -25,6 +25,9 @@
     <!-- One copy of the service-point questions and medicine rules for the server, the web app and the tablet. -->
     <Compile Include="..\..\backend\Renaissance.Application\Common\ServiceForms.cs" Link="Services\ServiceForms.cs" />
     <Compile Include="..\..\backend\Renaissance.Application\Common\Medicines.cs" Link="Services\Medicines.cs" />
+    <!-- One copy of the daily stock limit, so a tablet without a connection still knows today's number. -->
+    <Compile Include="..\..\backend\Renaissance.Application\Common\NigeriaTime.cs" Link="Services\NigeriaTime.cs" />
+    <Compile Include="..\..\backend\Renaissance.Application\Common\DaySplit.cs" Link="Services\DaySplit.cs" />
   </ItemGroup>
 
 </Project>

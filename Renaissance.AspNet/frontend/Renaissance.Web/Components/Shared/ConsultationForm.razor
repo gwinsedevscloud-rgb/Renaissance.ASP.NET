@@ -59,11 +59,11 @@
                 <small class="consultation-flag-hint">Marks the ITN pharmacy task as dispensed and clears the pharmacy referral.</small>
                 @if (NetsOut)
                 {
-                    <span class="stock-pill is-out">Nets are out of stock</span>
+                    <span class="stock-pill is-out">Nets: @Stock.Net!.LeftText.ToLowerInvariant()</span>
                 }
                 else if (Stock.Net is { IsLow: true } net)
                 {
-                    <span class="stock-pill is-low">Only @net.QuantityOnHand nets left</span>
+                    <span class="stock-pill is-low">Nets: @net.LeftText</span>
                 }
             </div>
         </div>
@@ -80,7 +80,7 @@
     [Parameter, EditorRequired]
     public ConsultationFormViewModel Model { get; set; } = null!;
 
-    private bool NetsOut => Stock.Net is { IsOut: true };
+    private bool NetsOut => Stock.Net is { CannotGive: true };
 
     private List<ListedDrug> _drugs = [];
 

@@ -53,7 +53,7 @@
     {
         if (item is not null)
         {
-            _left[key] = item.IsOut ? "Out of stock" : $"{item.QuantityOnHand} left in stock";
+            _left[key] = item.CannotGive || item.Left < item.QuantityOnHand ? item.LeftText : $"{item.Left} left in stock";
         }
     }
 }

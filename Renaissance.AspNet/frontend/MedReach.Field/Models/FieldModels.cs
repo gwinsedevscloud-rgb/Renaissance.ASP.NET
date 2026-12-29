@@ -68,6 +68,8 @@ public sealed class FieldStockDto
     public int QuantityOnHand { get; set; }
     public int LowStockLevel { get; set; }
     public bool GivePerRegistration { get; set; }
+    /// <summary>The plan for each day, kept on the tablet so the limit moves on by itself when there is no connection.</summary>
+    public List<Renaissance.Application.Common.StockDay> Days { get; set; } = [];
 }
 
 public sealed class FieldDeviceDto

@@ -129,6 +129,11 @@ public partial class CareProgramService : ICareProgramService
             throw new InvalidOperationException("End the active program before editing its configuration.");
         }
 
+        if (program.StartDate.Date != request.StartDate.Date || program.EndDate.Date != request.EndDate.Date)
+        {
+            await MoveStockPlansAsync(program, request.StartDate.Date, request.EndDate.Date, cancellationToken);
+        }
+
         program.Name = request.Name.Trim();
         program.StartDate = request.StartDate.Date;
         program.EndDate = request.EndDate.Date;
@@ -149,6 +154,28 @@ public partial class CareProgramService : ICareProgramService
 
         await _db.SaveChangesAsync(cancellationToken);
         return await ToDtoAsync(program, cancellationToken);
+    }
+
+    /// <summary>Items planned by day follow the outreach to its new dates.</summary>
+    private async Task MoveStockPlansAsync(CareProgram program, DateTime start, DateTime end, CancellationToken cancellationToken)
+    {
+        var items = await _db.OutreachStockItems.Include(i => i.Days)
+            .Where(i => i.CareProgramId == program.Id && !i.Archived && i.Days.Any())
+            .ToListAsync(cancellationToken);
+        var before = DaySplit.Dates(program.StartDate, program.EndDate);
+        var after = DaySplit.Dates(start, end);
+        var open = DaySplit.OpenDates(start, end, NigeriaTime.Today);
+        foreach (var item in items)
+        {
+            if (before.Count == after.Count)
+            {
+                StockPlan.Set(item, after, before.Select(d => item.Days.FirstOrDefault(x => x.Date.Date == d)?.Quantity ?? 0).ToList());
+            }
+            else if (open.Count > 0)
+            {
+                StockPlan.Share(item, after, NigeriaTime.Today, DaySplit.Even(item.QuantityOnHand, open.Count));
+            }
+        }
     }
 
     public async Task<bool> DeleteAsync(Guid id, string actor, CancellationToken cancellationToken = default)

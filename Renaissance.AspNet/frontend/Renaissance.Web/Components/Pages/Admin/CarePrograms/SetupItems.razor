@@ -104,6 +104,10 @@ else
     {
         <p class="setup-note">The pharmacist enters for how many days each patient takes the medicine, from what is available.</p>
     }
+    @if (Dates.Count > 1)
+    {
+        <p class="setup-note">A day cannot give out more than its number. What is left at the end of a day moves to the next day.</p>
+    }
 }
 
 @code {

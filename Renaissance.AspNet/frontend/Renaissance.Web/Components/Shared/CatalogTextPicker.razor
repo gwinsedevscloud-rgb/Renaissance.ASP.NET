@@ -8,8 +8,8 @@
         <option value="">@Placeholder</option>
         @foreach (var option in Options)
         {
-            var isOut = CheckStock && Stock.IsOut(option);
-            <option value="@option" disabled="@isOut">@option@(isOut ? " (out of stock)" : "")</option>
+            var isOut = CheckStock && Stock.CannotGive(option);
+            <option value="@option" disabled="@isOut">@option@(isOut ? $" ({Stock.Find(option)!.LeftText.ToLowerInvariant()})" : "")</option>
         }
     </InputSelect>
     <InputTextArea class="form-control mt-2"

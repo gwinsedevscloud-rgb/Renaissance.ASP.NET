@@ -75,7 +75,7 @@ else
                     else
                     {
                         <span class="stock-pill @(out_ ? "is-out" : Stock.IsLow(option.Name) ? "is-low" : "is-ok")">
-                            @(out_ ? "Out of stock" : $"{Stock.Left(item)} left")
+                            @Stock.LeftText(item)
                         </span>
                     }
                 </button>
@@ -107,7 +107,7 @@ else
                             <span class="record-chip"><i class="bi bi-prescription2"></i>Prescribed: @line.Prescribed</span>
                             @if (Stock.IsOut(line.Name))
                             {
-                                <span class="stock-pill is-out">Out of stock</span>
+                                <span class="stock-pill is-out">@Stock.LeftText(Stock.Find(line.Name)!)</span>
                             }
                         }
                     </div>

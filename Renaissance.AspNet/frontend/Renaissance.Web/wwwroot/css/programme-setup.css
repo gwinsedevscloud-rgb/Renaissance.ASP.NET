@@ -260,3 +260,18 @@
   .cp-card, .cp-overlay, .cp-welcome, .setup-card, .setup-items li, .setup-burst span, .setup-burst > i { animation: none; }
   .cp-choice, .cp-choice img, .setup-tick { transition: none; }
 }
+
+/* How many of an item are for each day */
+.cp-welcome.day-share { width: min(100%, 36rem); }
+.day-share > p { margin-bottom: 1.1rem; }
+.day-share-days { display: grid; grid-template-columns: repeat(auto-fit, minmax(5.4rem, 1fr)); gap: 0.6rem; max-height: 45vh; padding: 0.25rem; overflow-y: auto; }
+.day-share-days label { display: block; padding: 0.7rem 0.6rem 0.6rem; border-radius: 0.9rem; background: var(--ecews-green-mist); font-weight: 600; }
+.day-share-days small { display: block; margin-bottom: 0.45rem; color: var(--ren-text-muted); font-weight: 400; }
+.day-share-days input { padding-inline: 0.4rem; font-size: 1.15rem; font-weight: 700; text-align: center; appearance: textfield; }
+.day-share-days input::-webkit-inner-spin-button { appearance: none; margin: 0; }
+.day-share-total { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.25rem 0.75rem; margin-top: 0.75rem; color: var(--ecews-green-dark); font-weight: 600; }
+.day-share-total.is-wrong { color: #a32020; }
+.day-share .form-hint { margin: 0.25rem 0 1.1rem; }
+.day-share-actions { display: flex; justify-content: center; gap: 0.6rem; }
+.stock-days-link { font-size: 0.88rem; text-align: left; }
+@media (max-width: 480px) { .day-share-days { grid-template-columns: repeat(2, 1fr); } }

@@ -7,7 +7,7 @@
 
 @if (Applies && Alerts.Count > 0)
 {
-    var anyOut = Alerts.Any(i => Stock.Left(i) == 0);
+    var anyOut = Alerts.Any(i => Stock.OnShelf(i) == 0);
     <div class="stock-banner @(anyOut ? "is-out" : "is-low")" role="alert">
         <i class="bi @(anyOut ? "bi-exclamation-octagon-fill" : "bi-exclamation-triangle-fill") stock-banner-icon"></i>
         <div class="stock-banner-body">
@@ -15,7 +15,7 @@
             <div class="stock-banner-items">
                 @foreach (var item in Alerts)
                 {
-                    var left = Stock.Left(item);
+                    var left = Stock.OnShelf(item);
                     <span class="stock-pill @(left == 0 ? "is-out" : "is-low")">
                         @item.Name · @(left == 0 ? "out" : $"{left} left")
                     </span>
@@ -30,8 +30,8 @@
         && Auth.HasAnyModule("Administration", "Consultations", "Pharmacy", "Laboratory", "Dental", "Ancillary", "Optometrists", "Ophthalmologists");
 
     private List<FieldStockDto> Alerts => Stock.Items
-        .Where(i => Stock.Left(i) <= i.LowStockLevel)
-        .OrderBy(Stock.Left)
+        .Where(i => Stock.OnShelf(i) <= i.LowStockLevel)
+        .OrderBy(Stock.OnShelf)
         .ThenBy(i => i.Name)
         .ToList();
 

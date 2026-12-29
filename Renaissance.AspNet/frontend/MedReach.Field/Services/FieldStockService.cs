@@ -35,7 +35,17 @@ public sealed class FieldStockService
 
     public IReadOnlyList<FieldStockDto> Items => _cache.Cached?.StockLevels ?? [];
 
-    public int Left(FieldStockDto item) => Math.Max(0, item.QuantityOnHand - _unsent.GetValueOrDefault(item.Name));
+    /// <summary>All that is on the shelf.</summary>
+    public int OnShelf(FieldStockDto item) => Math.Max(0, item.QuantityOnHand - _unsent.GetValueOrDefault(item.Name));
+
+    /// <summary>What can be given now. Less than what is on the shelf while some is kept for later days.</summary>
+    public int Left(FieldStockDto item) => DaySplit.LeftToday(OnShelf(item), item.Days, NigeriaTime.Today);
+
+    public string LeftText(FieldStockDto item)
+        => OnShelf(item) == 0 ? "Out of stock"
+            : Left(item) == 0 ? "Finished for today"
+            : Left(item) < OnShelf(item) ? $"{Left(item)} left today"
+            : $"{Left(item)} left";
 
     public FieldStockDto? Find(string? name)
         => Items.FirstOrDefault(i => string.Equals(i.Name, name?.Trim(), StringComparison.OrdinalIgnoreCase))
@@ -44,13 +54,13 @@ public sealed class FieldStockService
 
     public FieldStockDto? Net => Items.FirstOrDefault(i => i.Category == FieldStockCategory.Net);
 
+    /// <summary>None left at all, or none left for today.</summary>
     public bool IsOut(string? name) => Find(name) is { } item && Left(item) == 0;
 
     public bool IsLow(string? name) => Find(name) is { } item && Left(item) is > 0 and var left && left <= item.LowStockLevel;
 
     public string Note(string name) => Find(name) is not { } item ? string.Empty
-        : Left(item) == 0 ? " (out of stock)"
-        : Left(item) <= item.LowStockLevel ? $" ({Left(item)} left)"
+        : Left(item) <= item.LowStockLevel ? $" ({LeftText(item).ToLowerInvariant()})"
         : string.Empty;
 
     /// <summary>Recounts from this tablet's queue and, when asked and online, fetches the server's figures.</summary>
