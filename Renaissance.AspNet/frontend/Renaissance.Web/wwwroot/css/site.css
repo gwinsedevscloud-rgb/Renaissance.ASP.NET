@@ -9192,6 +9192,12 @@ textarea.form-control::placeholder {
   opacity: 0.55;
 }
 
+.referral-queue-search { position: relative; display: flex; align-items: center; gap: 0.75rem; max-width: 30rem; margin-bottom: 0.85rem; }
+.referral-queue-search > .bi { position: absolute; left: 0.9rem; color: var(--ren-text-muted); pointer-events: none; }
+.referral-queue-search .form-control { min-height: 2.75rem; padding-left: 2.4rem; }
+.referral-queue-search [role=status] { flex: none; color: var(--ren-text-muted); font-size: var(--fs-sm); }
+.referral-queue-search [role=status]:empty { display: none; }
+
 .referral-queue-list {
   display: flex;
   flex-direction: column;

@@ -48,10 +48,27 @@
         }
         else
         {
+            var shown = Shown.ToList();
+            @if (Outreach.ChoosesProgramme && (_items.Count > 1 || Searching))
+            {
+                <div class="referral-queue-search">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <input type="search" class="form-control" placeholder="Search by name or patient number" aria-label="Search the queue"
+                           autocomplete="off" @bind="_search" @bind:event="oninput" />
+                    <span role="status">@(Searching ? $"{shown.Count} of {_items.Count}" : null)</span>
+                </div>
+            }
+            @if (shown.Count == 0)
+            {
+                <div class="referral-queue-empty">
+                    <p>Nobody on this queue matches "@_search.Trim()".</p>
+                    <button type="button" class="btn btn-outline-secondary btn-sm mt-2" @onclick="() => _search = string.Empty">Show everyone</button>
+                </div>
+            }
             <div class="referral-queue-list">
-                @foreach (var item in _items)
+                @foreach (var item in shown)
                 {
-                    <article class="referral-queue-item @StatusClass(item) @(item.IsSlaBreached ? "sla-breached" : "")">
+                    <article @key="item.Id" class="referral-queue-item @StatusClass(item) @(item.IsSlaBreached ? "sla-breached" : "")">
                         <div class="referral-queue-position">@item.QueuePosition</div>
                         <div class="referral-queue-body">
                             <div class="referral-queue-top">
@@ -143,10 +160,23 @@
     private bool _userExpandedWhileEmpty;
     private int _pendingCount;
     private List<ReferralQueueItem> _items = [];
+    private string _search = string.Empty;
     private Guid? _busyId;
     private Guid? _reassignId;
     private AppModule _reassignTarget = AppModule.Consultations;
     private Timer? _refreshTimer;
+
+    private bool Searching => !string.IsNullOrWhiteSpace(_search);
+
+    /// <summary>The people matching every word typed, in any order. Each keeps their place in the queue.</summary>
+    private IEnumerable<ReferralQueueItem> Shown
+    {
+        get
+        {
+            var words = _search.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            return _items.Where(i => words.All(w => $"{i.PatientFullName} {i.ClientNumber}".Contains(w, StringComparison.OrdinalIgnoreCase)));
+        }
+    }
 
     protected override async Task OnInitializedAsync()
     {
