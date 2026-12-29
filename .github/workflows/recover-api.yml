@@ -11,93 +11,171 @@ jobs:
     runs-on: [self-hosted, Windows, medreach-iis]
     timeout-minutes: 15
     steps:
-      - name: Check SQL, start it if stopped, and recycle the API
+      - name: Diagnose SQL reachability and the API startup error
         shell: powershell
         run: |
           $ErrorActionPreference = "Continue"
 
           function Redact([string]$text) {
             if (-not $text) { return $text }
-            $text = [regex]::Replace($text, '(?i)(Password|Pwd)\s*=\s*[^;]*', '$1=***')
-            $text = [regex]::Replace($text, '(?i)(Jwt:Key|RENAISSANCE_JWT_KEY)\s*[:=]\s*\S+', '$1=***')
+            $text = [regex]::Replace($text, '(?i)(Password|Pwd)\s*=\s*[^;"]*', '$1=***')
+            $text = [regex]::Replace($text, '(?i)(User Id|UID)\s*=\s*[^;"]*', '$1=***')
+            $text = [regex]::Replace($text, '(?i)(Jwt:Key|RENAISSANCE_JWT_KEY|JwtKey)\s*[:=]\s*\S+', '$1=***')
             return $text
           }
 
+          function Show-ConnectionTarget([string]$cs) {
+            if (-not $cs) { Write-Host "Connection string: missing"; return }
+            $server = if ($cs -match '(?i)(?:Server|Data Source)\s*=\s*([^;]+)') { $Matches[1] } else { "?" }
+            $db = if ($cs -match '(?i)(?:Database|Initial Catalog)\s*=\s*([^;]+)') { $Matches[1] } else { "?" }
+            $auth = if ($cs -match '(?i)(?:Trusted_Connection|Integrated Security)\s*=\s*(true|yes|sspi)') { "windows" } else { "sql" }
+            Write-Host "Connection target: server=$server database=$db auth=$auth"
+          }
+
           Write-Host "=== SQL services ==="
-          $sql = @(Get-Service | Where-Object { $_.Name -eq 'MSSQLSERVER' -or $_.Name -like 'MSSQL$*' -or $_.Name -eq 'SQLSERVERAGENT' -or $_.Name -like 'SQLAgent$*' })
-          if ($sql.Count -eq 0) { Write-Host "No SQL Server service found." }
-          $sql | ForEach-Object { Write-Host "$($_.Name) $($_.Status) $($_.StartType)" }
+          Get-Service | Where-Object { $_.Name -eq 'MSSQLSERVER' -or $_.Name -like 'MSSQL$*' -or $_.Name -eq 'SQLBrowser' -or $_.Name -like 'SQLAgent$*' } |
+            ForEach-Object { Write-Host "$($_.Name) $($_.Status) $($_.StartType)" }
 
-          Write-Host "=== Listeners on 1433 ==="
-          $listeners = @(Get-NetTCPConnection -LocalPort 1433 -State Listen -ErrorAction SilentlyContinue)
-          if ($listeners.Count -eq 0) { Write-Host "Nothing is listening on 1433." }
-          $listeners | ForEach-Object { Write-Host "$($_.LocalAddress):$($_.LocalPort) pid $($_.OwningProcess)" }
+          Write-Host "=== SQL listeners ==="
+          Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue |
+            Where-Object { $_.LocalPort -in 1433, 1434 -or $_.OwningProcess -in @(Get-Process -Name sqlservr -ErrorAction SilentlyContinue).Id } |
+            ForEach-Object {
+              $proc = Get-Process -Id $_.OwningProcess -ErrorAction SilentlyContinue
+              Write-Host "$($_.LocalAddress):$($_.LocalPort) pid $($_.OwningProcess) $($proc.ProcessName)"
+            }
 
-          $engine = @($sql | Where-Object { $_.Name -eq 'MSSQLSERVER' -or $_.Name -like 'MSSQL$*' })
-          foreach ($svc in $engine) {
-            if ($svc.Status -ne 'Running') {
-              Write-Host "Starting $($svc.Name)..."
-              try {
-                Start-Service -Name $svc.Name -ErrorAction Stop
-                Write-Host "$($svc.Name) started."
-              } catch {
-                Write-Host "Could not start $($svc.Name): $($_.Exception.Message)"
+          Write-Host "=== Local SQL probes ==="
+          foreach ($target in @('localhost,1433', '127.0.0.1,1433', '.\SQLEXPRESS', '.\TMSEXPRESS', 'tcp:108.143.65.128,1433')) {
+            $out = & sqlcmd -S $target -E -l 8 -W -h -1 -Q "SET NOCOUNT ON; SELECT @@SERVERNAME;" 2>&1 | Out-String
+            $ok = $LASTEXITCODE -eq 0
+            Write-Host ("probe {0}: exit {1} {2}" -f $target, $LASTEXITCODE, (Redact ($out.Trim() -replace '\s+', ' ')))
+          }
+
+          Write-Host "=== Firewall rules mentioning 1433 ==="
+          Get-NetFirewallPortFilter -ErrorAction SilentlyContinue |
+            Where-Object { $_.LocalPort -eq 1433 -or $_.LocalPort -eq '1433' } |
+            ForEach-Object {
+              $rule = $_ | Get-NetFirewallRule -ErrorAction SilentlyContinue
+              if ($rule) { Write-Host "$($rule.DisplayName) enabled=$($rule.Enabled) dir=$($rule.Direction) action=$($rule.Action) profile=$($rule.Profile)" }
+            }
+
+          Write-Host "=== Site and secrets ==="
+          $sitePath = $env:MEDREACH_SITE_PATH
+          if (-not $sitePath) {
+            if (Test-Path "C:\inetpub\wwwroot\MedReach\api") { $sitePath = "C:\inetpub\wwwroot\MedReach" }
+            elseif (Test-Path "C:\inetpub\MedReach\api") { $sitePath = "C:\inetpub\MedReach" }
+          }
+          Write-Host "Site path: $sitePath"
+          $secretsFile = Join-Path $sitePath "config\api-secrets.json"
+          Write-Host "Secrets file present: $(Test-Path $secretsFile)"
+          if (Test-Path $secretsFile) {
+            $stored = Get-Content $secretsFile -Raw | ConvertFrom-Json
+            Show-ConnectionTarget ([string]$stored.ConnectionString)
+            Write-Host ("JWT key length: {0}" -f ([string]$stored.JwtKey).Length)
+          }
+
+          $apiRoot = Join-Path $sitePath "api"
+          $webConfig = Join-Path $apiRoot "web.config"
+          Write-Host "API web.config present: $(Test-Path $webConfig)"
+          if (Test-Path $webConfig) {
+            [xml]$xml = Get-Content $webConfig
+            $asp = $xml.SelectSingleNode("//aspNetCore")
+            if ($asp) {
+              Write-Host "stdoutLogEnabled=$($asp.stdoutLogEnabled) hostingModel=$($asp.hostingModel)"
+              foreach ($node in $asp.environmentVariables.environmentVariable) {
+                if ($node.name -eq "ConnectionStrings__DefaultConnection") { Show-ConnectionTarget ([string]$node.value) }
+                elseif ($node.name -eq "RENAISSANCE_JWT_KEY") { Write-Host ("web.config JWT key length: {0}" -f ([string]$node.value).Length) }
+                else { Write-Host "env $($node.name) set" }
               }
+            } else {
+              Write-Host "aspNetCore node missing"
             }
           }
 
-          if ($engine.Count -gt 0) {
-            $deadline = (Get-Date).AddSeconds(40)
-            do {
-              $up = @(Get-NetTCPConnection -LocalPort 1433 -State Listen -ErrorAction SilentlyContinue)
-              if ($up.Count -gt 0) { break }
-              Start-Sleep -Seconds 2
-            } while ((Get-Date) -lt $deadline)
-            $up = @(Get-NetTCPConnection -LocalPort 1433 -State Listen -ErrorAction SilentlyContinue)
-            Write-Host "1433 listeners after wait: $($up.Count)"
+          Write-Host "=== App pools ==="
+          Import-Module WebAdministration
+          foreach ($pool in @('MedReach', 'MedReach-api', 'MedReach-field')) {
+            if (Test-Path "IIS:\AppPools\$pool") {
+              $state = (Get-WebAppPoolState -Name $pool).Value
+              Write-Host "$pool $state"
+            } else {
+              Write-Host "$pool missing"
+            }
           }
 
-          Write-Host "=== Recent application errors ==="
+          Write-Host "=== MedReach startup errors ==="
           try {
-            Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 2; StartTime = (Get-Date).AddHours(-18) } -MaxEvents 12 -ErrorAction Stop |
+            Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddHours(-20) } -MaxEvents 400 -ErrorAction Stop |
+              Where-Object { $_.Message -match 'Renaissance|MedReach|AspNetCore|IIS AspNetCore|\.NET Runtime' -and $_.Message -match 'Renaissance|MedReach|api' } |
+              Select-Object -First 15 |
               ForEach-Object {
-                $msg = Redact (($_.Message -replace '\s+', ' ').Substring(0, [Math]::Min(400, ($_.Message -replace '\s+', ' ').Length)))
-                Write-Host "$($_.TimeCreated.ToString('s')) $($_.ProviderName): $msg"
+                $flat = Redact (($_.Message -replace '\s+', ' '))
+                if ($flat.Length -gt 500) { $flat = $flat.Substring(0, 500) }
+                Write-Host "$($_.TimeCreated.ToString('s')) $($_.LevelDisplayName) $($_.ProviderName): $flat"
               }
           } catch {
             Write-Host "Event log: $($_.Exception.Message)"
           }
 
-          Write-Host "=== API stdout logs ==="
-          $roots = @('C:\inetpub\wwwroot\MedReach\api\logs', 'C:\inetpub\MedReach\api\logs')
-          $foundLog = $false
-          foreach ($root in $roots) {
-            if (-not (Test-Path $root)) { continue }
-            Get-ChildItem $root -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 2 | ForEach-Object {
-              $foundLog = $true
-              Write-Host $_.FullName
-              Get-Content $_.FullName -Tail 30 | ForEach-Object { Write-Host (Redact $_) }
+          Write-Host "=== SQL error log tail ==="
+          Get-ChildItem "C:\Program Files\Microsoft SQL Server" -Directory -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -like 'MSSQL*' } |
+            ForEach-Object {
+              $log = Join-Path $_.FullName "MSSQL\Log\ERRORLOG"
+              if (Test-Path $log) {
+                Write-Host $log
+                Get-Content $log -Tail 12 | ForEach-Object { Write-Host (Redact $_) }
+              }
+            }
+
+          Write-Host "=== Enable API stdout briefly ==="
+          $logDir = Join-Path $apiRoot "logs"
+          New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+          if (Test-Path $webConfig) {
+            [xml]$xml = Get-Content $webConfig
+            $asp = $xml.SelectSingleNode("//aspNetCore")
+            if ($asp) {
+              $asp.SetAttribute("stdoutLogEnabled", "true")
+              $asp.SetAttribute("stdoutLogFile", ".\logs\stdout")
+              $xml.Save($webConfig)
+              Write-Host "stdout logging enabled"
             }
           }
-          if (-not $foundLog) { Write-Host "No API stdout log folder." }
 
-          Write-Host "=== Recycle API app pool ==="
-          Import-Module WebAdministration
-          $pool = 'MedReach-api'
-          if (Test-Path "IIS:\AppPools\$pool") {
-            Restart-WebAppPool -Name $pool
-            Write-Host "Recycled $pool"
-          } else {
-            Write-Host "App pool $pool was not found."
-            Get-ChildItem IIS:\AppPools | ForEach-Object { Write-Host "$($_.Name) $($_.State)" }
+          Write-Host "=== Recycle API ==="
+          if (Test-Path "IIS:\AppPools\MedReach-api") {
+            Restart-WebAppPool -Name "MedReach-api"
+            Write-Host "Recycled MedReach-api"
+          }
+          Start-Sleep -Seconds 15
+
+          Write-Host "=== Local API check ==="
+          foreach ($url in @(
+            'http://127.0.0.1/api/api/settings/public',
+            'https://127.0.0.1/api/api/settings/public'
+          )) {
+            try {
+              $resp = Invoke-WebRequest -UseBasicParsing -Uri $url -Headers @{ Host = 'medreach.ecews.org' } -TimeoutSec 45
+              Write-Host "$url $($resp.StatusCode)"
+            } catch {
+              $code = $null
+              if ($_.Exception.Response) { $code = [int]$_.Exception.Response.StatusCode }
+              Write-Host "$url failed $code $($_.Exception.Message)"
+            }
           }
 
-          Start-Sleep -Seconds 12
-          Write-Host "=== Local API check ==="
-          try {
-            $resp = Invoke-WebRequest -UseBasicParsing -Uri 'https://medreach.ecews.org/api/api/settings/public' -TimeoutSec 30
-            Write-Host "settings $($resp.StatusCode)"
-          } catch {
-            $code = $_.Exception.Response.StatusCode.value__
-            Write-Host "settings failed $code $($_.Exception.Message)"
+          Write-Host "=== stdout tail ==="
+          Get-ChildItem $logDir -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 2 | ForEach-Object {
+            Write-Host $_.FullName
+            Get-Content $_.FullName -Tail 40 | ForEach-Object { Write-Host (Redact $_) }
+          }
+
+          if (Test-Path $webConfig) {
+            [xml]$xml = Get-Content $webConfig
+            $asp = $xml.SelectSingleNode("//aspNetCore")
+            if ($asp) {
+              $asp.SetAttribute("stdoutLogEnabled", "false")
+              $xml.Save($webConfig)
+              Write-Host "stdout logging disabled again"
+            }
           }
