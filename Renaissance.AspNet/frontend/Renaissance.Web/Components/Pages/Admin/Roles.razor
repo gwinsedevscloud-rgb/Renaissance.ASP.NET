@@ -1,6 +1,7 @@
 @page "/admin/roles"
 @rendermode InteractiveServer
 @inject RenaissanceApiClient Api
+@inject OutreachStateService Outreach
 
 <PageTitle>Roles - MedReach</PageTitle>
 
@@ -46,7 +47,7 @@
                         <div class="d-flex flex-wrap gap-1">
                             @foreach (var module in role.Modules)
                             {
-                                <span class="module-chip">@ModuleNav.DisplayName(module)</span>
+                                <span class="module-chip">@Outreach.AccessLabel(module)</span>
                             }
                         </div>
                     </div>

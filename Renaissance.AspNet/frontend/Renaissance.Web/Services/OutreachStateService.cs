@@ -156,6 +156,21 @@ public sealed class OutreachStateService
     public bool IsOtherProgramme(Guid? programId)
         => Chosen is { } chosen && programId != chosen.Program.Id && Programmes.Any(p => p.Program.Id == programId);
 
+    /// <summary>The module's name where access is given to users and roles.</summary>
+    public string AccessLabel(AppModule module)
+        => ChoosesProgramme && module == AppModule.Stakeholders ? "Dashboard" : ModuleNav.DisplayName(module);
+
+    /// <summary>The server's module list, with the names this organization uses.</summary>
+    public List<ModuleDescriptorDto> Named(List<ModuleDescriptorDto> catalog)
+    {
+        foreach (var item in catalog.Where(m => m.Module == AppModule.Stakeholders && ChoosesProgramme))
+        {
+            item.Name = AccessLabel(item.Module);
+        }
+
+        return catalog;
+    }
+
     public string ModuleLabel(AppModule module)
         => ChoosesProgramme ? ProgrammeNames.ServicePoint(module) : ModuleNav.DisplayName(module);
 

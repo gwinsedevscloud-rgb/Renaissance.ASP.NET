@@ -1286,6 +1286,27 @@ a.him-tab { display: inline-flex; align-items: center; text-decoration: none; }
 .him-lines dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
 
 /* The report in brief, on Home */
+/* Consultation as numbered steps joined by a line: diagnoses, treatments, medicines, referral. */
+.consult-flow { counter-reset: consult-step; margin-bottom: 1.5rem; }
+.consult-flow > .form-section { position: relative; margin: 0; padding: 0 0 1.75rem; counter-increment: consult-step; }
+.consult-flow > .form-section > .form-section-header { align-items: center; margin-bottom: 0.9rem; padding-bottom: 0; border-bottom: 0; }
+.consult-flow > .form-section > .form-section-header .section-icon { position: relative; z-index: 1; border-radius: 50%; background: var(--ecews-green); color: #ffffff; font-size: var(--fs-md); font-weight: 700; }
+.consult-flow > .form-section > .form-section-header .section-icon::before { content: counter(consult-step); }
+.consult-flow > .form-section > .form-section-header .section-icon .bi { display: none; }
+.consult-flow .consult-other { min-height: 5.25rem; }
+.consult-flow .form-hint + .rx-line { margin-top: 0.75rem; }
+
+@media (min-width: 768px) {
+  .consult-flow > .form-section > .form-section-body { margin-left: calc(var(--icon-box) + 0.75rem); padding: 1.1rem; border: 1px solid var(--ren-border); border-radius: 0.85rem; }
+  .consult-flow > .form-section:not(:last-child)::before { content: ""; position: absolute; top: 0.5rem; bottom: -0.5rem; left: calc(var(--icon-box) / 2 - 1px); width: 2px; background: color-mix(in srgb, var(--ecews-green) 25%, #ffffff); }
+}
+
+@media (max-width: 767.98px) {
+  .consult-flow > .form-section:not(:last-child) { margin-bottom: 1.5rem; border-bottom: 1px solid var(--ren-border); }
+}
+
+.consult-flow > .form-section:last-child { padding-bottom: 0; }
+
 .him-brief { margin-top: 1.5rem; }
 .him-brief-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.9rem; }
 .him-brief-head h2 { margin: 0 0 0.15rem; }

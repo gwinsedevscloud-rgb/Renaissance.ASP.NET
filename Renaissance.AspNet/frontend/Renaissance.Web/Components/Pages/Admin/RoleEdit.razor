@@ -2,6 +2,7 @@
 @page "/admin/roles/edit/{Id:guid}"
 @rendermode InteractiveServer
 @inject RenaissanceApiClient Api
+@inject OutreachStateService Outreach
 @inject NavigationManager Nav
 @inject NotificationService Notifications
 
@@ -87,7 +88,7 @@ else
 
     protected override async Task OnParametersSetAsync()
     {
-        _catalog = await Api.GetModuleCatalogAsync();
+        _catalog = Outreach.Named(await Api.GetModuleCatalogAsync());
         if (!IsNew)
         {
             var role = await Api.GetRoleAsync(Id);

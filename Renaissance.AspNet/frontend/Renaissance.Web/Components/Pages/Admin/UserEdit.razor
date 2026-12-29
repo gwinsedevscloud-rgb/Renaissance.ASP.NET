@@ -203,7 +203,7 @@
                                     <div class="d-flex flex-wrap gap-1 mt-1">
                                         @foreach (var module in _selectedModules.OrderBy(m => m))
                                         {
-                                            <span class="module-chip">@ModuleNav.DisplayName(module)</span>
+                                            <span class="module-chip">@Outreach.AccessLabel(module)</span>
                                         }
                                     </div>
                                 </div>
@@ -341,7 +341,7 @@
     {
         _loading = true;
         _roles = await Api.GetRolesAsync();
-        _catalog = await Api.GetModuleCatalogAsync();
+        _catalog = Outreach.Named(await Api.GetModuleCatalogAsync());
         _outreaches = (await Api.GetCareProgramsAsync())
             .Where(p => p.Status is CareProgramStatus.Active or CareProgramStatus.Draft)
             .OrderBy(p => p.Name)
