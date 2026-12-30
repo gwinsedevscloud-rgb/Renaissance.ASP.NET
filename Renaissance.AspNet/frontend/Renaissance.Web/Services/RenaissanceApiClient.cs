@@ -188,6 +188,10 @@ public class RenaissanceApiClient
     public Task<Patient?> GetPatientAsync(Guid id, CancellationToken ct = default)
         => GetOrDefaultAsync<Patient>($"api/patients/{id}", ct);
 
+    /// <summary>Vitals and laboratory results that guide consultation and pharmacy.</summary>
+    public Task<PatientChecks?> GetPatientChecksAsync(Guid patientId, CancellationToken ct = default)
+        => GetOrDefaultAsync<PatientChecks>($"api/patients/{patientId}/checks", ct);
+
     public async Task<string> PeekNextClientNumberAsync(CancellationToken ct = default)
     {
         var response = await _http.GetAsync("api/patients/next-client-number", ct);

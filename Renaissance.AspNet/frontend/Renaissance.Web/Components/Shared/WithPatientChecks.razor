@@ -1,0 +1,203 @@
+@* MedReach: the patient's vitals and laboratory results, kept in view beside the form they guide. *@
+@implements IDisposable
+@inject RenaissanceApiClient Api
+@inject OutreachStateService Outreach
+@inject ReferralRealtimeService Realtime
+
+@* The form always sits in the same element, so showing the panel never resets what was typed. *@
+<div class="@(Shows ? "checks-layout" : null)">
+    @if (Shows)
+    {
+        <aside class="checks" aria-label="Vitals and laboratory results">
+            @if (_checks is null)
+            {
+                <p class="checks-none" role="status">@(_failed ? "Vitals and laboratory results could not be loaded." : "Loading vitals and laboratory results...")</p>
+                @if (_failed) { <button type="button" class="btn btn-sm btn-outline-primary" @onclick="LoadAsync">Try again</button> }
+            }
+            else
+            {
+                <section>
+                    <h2><i class="bi bi-heart-pulse" aria-hidden="true"></i> Vitals</h2>
+                    @if (_checks.Vitals.FirstOrDefault() is not { } v)
+                    {
+                        <p class="checks-none">@(_checks.WaitingForTriage ? "Not taken yet. The patient is still waiting for triage." : "No vitals were taken for this patient.")</p>
+                    }
+                    else
+                    {
+                        var bmi = ClinicalRanges.Bmi(v.Weight, v.Height);
+                        <dl class="checks-vitals">
+                            @Reading("Blood pressure", v.SystolicBp is null && v.DiastolicBp is null ? null : $"{Text(v.SystolicBp)}/{Text(v.DiastolicBp)}", "mmHg", ClinicalRanges.ClassifyBloodPressure(v.SystolicBp, v.DiastolicBp), true)
+                            @Reading("Temperature", v.Temperature?.ToString("0.0"), "°C", Temperature(v.Temperature))
+                            @Reading("Pulse", v.PulseRate?.ToString(), "per min", Pulse(v.PulseRate))
+                            @Reading("Breathing", v.RespiratoryRate?.ToString(), "per min")
+                            @Reading("BMI", bmi?.ToString("0.0"), null, ClinicalRanges.ClassifyBmi(bmi, _checks.AgeYears))
+                        </dl>
+                        @if (v.Weight is not null || v.Height is not null)
+                        {
+                            <p class="checks-line"><span>Weight and height</span> <strong>@(v.Weight is { } kg ? $"{kg:0.#} kg" : "–"), @(v.Height is { } cm ? $"{cm:0.#} cm" : "–")</strong></p>
+                        }
+                        <p class="checks-line"><span>Known conditions</span> <strong class="@(Conditions(v).Count > 0 ? "is-known" : null)">@(Conditions(v) is { Count: > 0 } known ? string.Join(", ", known) : Asked(v) ? "None" : "Not recorded")</strong></p>
+                        @if (EarlierBp is { Count: > 0 } earlier)
+                        {
+                            <p class="checks-line"><span>Earlier blood pressure</span> <strong>@string.Join(", ", earlier)</strong></p>
+                        }
+                        <DataCollector Record="v" Compact="true" />
+                    }
+                </section>
+
+                <section>
+                    <h2><i class="bi bi-droplet-half" aria-hidden="true"></i> Laboratory results</h2>
+                    @if (_checks.WaitingForLaboratory)
+                    {
+                        <p class="checks-waiting"><i class="bi bi-hourglass-split" aria-hidden="true"></i> Still waiting for the laboratory. New results show here by themselves.</p>
+                    }
+                    else if (Results.Count == 0)
+                    {
+                        <p class="checks-none">No laboratory test was recorded for this patient.</p>
+                    }
+                    <ul class="checks-tests">
+                        @foreach (var test in Results)
+                        {
+                            var category = ClinicalRanges.ReadLabResult(test.TestName, test.Result)?.Category;
+                            var positive = IsPositive(test);
+                            <li @key="test.Id" class="@(positive ? "is-positive" : null)">
+                                <span class="checks-test"><strong>@test.TestName</strong><small>@When(test.CreatedDate)@(Before(test) is { } before ? $", before: {before}" : null)</small></span>
+                                <span class="checks-result">
+                                    @if (positive) { <i class="bi bi-flag-fill" aria-hidden="true"></i> }
+                                    <b>@(string.IsNullOrWhiteSpace(test.Result) ? "No result yet" : test.Result)</b>
+                                    <ClinicalFlag Compact="true" Category="category" />
+                                </span>
+                                @if (!string.IsNullOrWhiteSpace(test.Note)) { <small class="checks-note">@test.Note</small> }
+                            </li>
+                        }
+                    </ul>
+                </section>
+            }
+        </aside>
+    }
+    <div class="checks-main">@ChildContent</div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Guid PatientId { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private PatientChecks? _checks;
+    private Guid? _loadedId;
+    private bool _failed;
+
+    private bool Shows => Outreach.ChoosesProgramme;
+
+    /// <summary>The newest result of each test. What needs attention comes first.</summary>
+    private List<Laboratory> Results => _checks!.Tests
+        .GroupBy(t => Key(t))
+        .Select(g => g.First())
+        .OrderByDescending(t => IsPositive(t) || ClinicalRanges.ReadLabResult(t.TestName, t.Result)?.Category?.OutOfRange == true)
+        .ToList();
+
+    private List<string> EarlierBp => _checks!.Vitals.Skip(1)
+        .Where(v => v.SystolicBp is not null && v.DiastolicBp is not null)
+        .Select(v => $"{v.SystolicBp}/{v.DiastolicBp} ({When(v.CreatedDate)})")
+        .ToList();
+
+    protected override void OnInitialized() => Realtime.ModuleCountsChanged += OnQueuesChanged;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Shows && PatientId != _loadedId)
+        {
+            _loadedId = PatientId;
+            _checks = null;
+            await LoadAsync();
+        }
+    }
+
+    public void Dispose() => Realtime.ModuleCountsChanged -= OnQueuesChanged;
+
+    // A finished triage or laboratory visit moves the queues, so this is when something new may be here.
+    private void OnQueuesChanged()
+    {
+        if (Shows && _loadedId is not null)
+        {
+            _ = InvokeAsync(async () =>
+            {
+                await LoadAsync();
+                StateHasChanged();
+            });
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        var id = PatientId;
+        try
+        {
+            var found = await Api.GetPatientChecksAsync(id);
+            if (id == PatientId)
+            {
+                _checks = found ?? _checks;
+                _failed = found is null;
+            }
+        }
+        catch
+        {
+            // The form itself still works. What was already shown stays.
+            _failed = true;
+        }
+    }
+
+    private static string Key(Laboratory test) => test.TestName?.Trim().ToLowerInvariant() ?? string.Empty;
+
+    private bool IsPositive(Laboratory test) => _checks!.PositiveTestIds.Contains(test.Id);
+
+    private string? Before(Laboratory test)
+        => _checks!.Tests.Where(t => Key(t) == Key(test)).Skip(1).FirstOrDefault()?.Result is { Length: > 0 } before ? before : null;
+
+    private static string Text(int? value) => value?.ToString() ?? "–";
+
+    private static string When(DateTime? utc)
+    {
+        if (utc is not { } at)
+        {
+            return "Date not recorded";
+        }
+
+        var local = NigeriaTime.From(at);
+        return local.Date == NigeriaTime.Today ? $"Today, {local:h:mm tt}" : local.ToString("d MMM yyyy");
+    }
+
+    private static List<string> Conditions(Triage v) =>
+        new (bool? Has, string Name)[] { (v.Diabetes, "Diabetes"), (v.Asthma, "Asthma"), (v.SickleCell, "Sickle cell"), (v.Smoking, "Smokes") }
+            .Where(c => c.Has == true).Select(c => c.Name).ToList();
+
+    private static bool Asked(Triage v) => v.Diabetes is not null || v.Asthma is not null || v.SickleCell is not null || v.Smoking is not null;
+
+    // The same limits as the triage page.
+    private static ClinicalCategory? Temperature(double? value) => From(TriageVitalsHelper.TempCssClass(value));
+
+    // Those limits are for adults: a child's pulse is normally faster.
+    private ClinicalCategory? Pulse(int? value)
+        => _checks!.AgeYears is < ClinicalRanges.AdultAgeYears ? null : From(TriageVitalsHelper.PulseCssClass(value));
+
+    private static ClinicalCategory? From(string css) => css switch
+    {
+        "is-high" => new("High", ClinicalLevel.High, true, string.Empty),
+        "is-elevated" => new("Raised", ClinicalLevel.Watch, true, string.Empty),
+        "is-low" => new("Low", ClinicalLevel.Low, true, string.Empty),
+        "is-normal" => new("Normal", ClinicalLevel.Normal, false, string.Empty),
+        _ => null
+    };
+
+    private static RenderFragment Reading(string name, string? value, string? unit, ClinicalCategory? category = null, bool wide = false) =>
+        @<div class="@(category?.CssSuffix) @(wide ? "is-wide" : null)">
+            <dt>@name</dt>
+            <dd>
+                @if (value is null) { <span class="checks-none">Not taken</span> }
+                else
+                {
+                    <b>@value</b> <small>@unit</small>
+                    <ClinicalFlag Compact="true" Category="category" />
+                }
+            </dd>
+        </div>;
+}

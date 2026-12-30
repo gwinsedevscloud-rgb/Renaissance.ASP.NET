@@ -15,6 +15,7 @@ else
     {
         <div class="alert alert-danger" role="alert"><i class="bi bi-exclamation-octagon me-1"></i>@_saveError</div>
     }
+    <WithPatientChecks PatientId="PatientId">
     <EditForm Model="_vm" OnValidSubmit="SaveAsync" class="form-card">
         <ConsultationForm Model="_vm" />
         <DataCollector />
@@ -25,6 +26,7 @@ else
                      ShowReferAfterSave="true"
                      OnReferAfterSave="SaveAndReferAsync" />
     </EditForm>
+    </WithPatientChecks>
 
     <ReferralPromptModal Visible="_showReferral"
                          PatientId="PatientId"

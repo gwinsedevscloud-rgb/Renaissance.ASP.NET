@@ -38,6 +38,13 @@ public class PatientsController : ControllerBase
         return patient is null ? NotFound() : Ok(patient);
     }
 
+    /// <summary>Vitals and laboratory results, for those who treat the patient or may open the whole record.</summary>
+    [HttpGet("{id:guid}/checks")]
+    [RequireAnyModule(AppModule.Consultations, AppModule.Pharmacy, AppModule.ClientDashboard)]
+    public async Task<ActionResult<PatientChecksDto>> GetChecks(
+        Guid id, [FromServices] IPatientChecksService checks, CancellationToken cancellationToken)
+        => await checks.GetAsync(id, cancellationToken) is { } found ? Ok(found) : NotFound();
+
     [HttpGet("next-client-number")]
     [RequireModule(AppModule.Clients)]
     public async Task<ActionResult<string>> PeekNextClientNumber(CancellationToken cancellationToken)

@@ -140,6 +140,9 @@ if isinstance(triage, list) and triage:
 him = "dddddddd-dddd-dddd-dddd-dddddddddddd"
 status, reply = call("care-programs/register-patient", {"careProgramId": him, "fullName": "Rehearsal Person", "age": 40, "ageUnit": "Years", "sex": "Female"}, token)
 check("a new patient can still be registered", status in (200, 201), True) if status in (200, 201) else check("register", (status, reply), 201)
+patient = sql("SELECT TOP 1 t.PatientId FROM ren_triage t JOIN patient p ON p.Id=t.PatientId WHERE t.Archived=0 AND p.Archived=0 AND p.CareProgramId='%s' AND EXISTS (SELECT 1 FROM ren_laboratory l WHERE l.PatientId=p.Id AND l.Archived=0)" % him)
+status, checks = call("patients/%s/checks" % patient, token=token)
+check("vitals and results beside the consultation", (status, len(checks["vitals"]) > 0, len(checks["tests"]) > 0) if status == 200 else (status, checks), (200, True, True))
 status, copy = call("care-programs/%s/setup/copy" % him, {"program": {"name": "Cloned outreach", "startDate": "2027-03-01", "endDate": "2027-03-03", "targetCommunity": "Eket", "outreachCode": "CLONE1"}}, token)
 check("an outreach can be cloned", (status, copy["program"]["status"], copy["program"]["registeredCount"]) if status == 200 else (status, copy), (200, "Draft", 0))
 if status == 200:

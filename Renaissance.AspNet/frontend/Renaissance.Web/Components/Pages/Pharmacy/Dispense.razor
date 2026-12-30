@@ -22,6 +22,7 @@ else
     <div class="module-page rx-page">
         <PageHeader Title="Give medicine" Subtitle="@($"{ClientDisplayHelper.DisplayName(_patient)} · {_patient.ClientNumber}")" Icon="bi-capsule" IconBgClass="feature-icon-violet" />
 
+        <WithPatientChecks PatientId="PatientId">
         @if (ListOnly)
         {
             <div class="section-card rx-card">
@@ -251,6 +252,7 @@ else
                 </ul>
             </div>
         }
+        </WithPatientChecks>
     </div>
 
     <ReferralPromptModal Visible="_showReferral" PatientId="PatientId" PatientName="@ClientDisplayHelper.DisplayName(_patient)"
