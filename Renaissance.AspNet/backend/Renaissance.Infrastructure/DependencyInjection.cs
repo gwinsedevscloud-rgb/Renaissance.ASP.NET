@@ -28,6 +28,9 @@ public static class DependencyInjection
         services.AddScoped<IRecordsExportService, Services.RecordsExportService>();
         services.AddSingleton<IDrugListFile, Services.DrugListFile>();
         services.AddScoped<IFieldForwardService, Services.FieldForwardService>();
+        services.AddScoped<ICloudConnectionService, Services.CloudConnectionService>();
+        services.AddScoped<IOutreachComputerService, Services.OutreachComputerService>();
+        services.AddSingleton<Services.CloudClient>();
         services.AddSingleton<ILanServerLauncher, Services.LanServerLauncher>();
         services.AddScoped<IClientNumberGenerator, ClientNumberGenerator>();
         services.AddHttpClient("CloudMedReach");

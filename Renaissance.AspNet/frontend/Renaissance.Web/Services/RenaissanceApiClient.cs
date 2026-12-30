@@ -754,6 +754,36 @@ public class RenaissanceApiClient
         return (await response.Content.ReadFromJsonAsync<FieldForwardUploadResultDto>(JsonOptions, ct))!;
     }
 
+    /// <summary>True on an outreach computer that was never set up.</summary>
+    public async Task<bool> IsNewComputerAsync(CancellationToken ct = default)
+        => (await GetOrDefaultAsync<NewComputerDto>("api/cloud-connection/start", ct))?.New == true;
+
+    public Task<DownloadOutreachResultDto> StartComputerAsync(ConnectComputerRequest request, CancellationToken ct = default)
+        => CloudAsync<DownloadOutreachResultDto>("start", request, ct);
+
+    public Task<bool> ConnectComputerAsync(ConnectComputerRequest request, CancellationToken ct = default)
+        => CloudAsync<bool>("connect", request, ct);
+
+    public Task<bool> DisconnectComputerAsync(CancellationToken ct = default)
+        => CloudAsync<bool>("disconnect", new { }, ct);
+
+    public async Task<List<CloudOutreachDto>> GetCloudOutreachesAsync(CancellationToken ct = default)
+    {
+        using var response = await _http.GetAsync("api/cloud-connection/outreaches", ct);
+        await EnsureSuccessWithMessageAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<List<CloudOutreachDto>>(JsonOptions, ct))!;
+    }
+
+    public Task<DownloadOutreachResultDto> DownloadOutreachAsync(string? outreachCode, CancellationToken ct = default)
+        => CloudAsync<DownloadOutreachResultDto>("download", new { outreachCode }, ct);
+
+    private async Task<T> CloudAsync<T>(string action, object body, CancellationToken ct)
+    {
+        var response = await _http.PostAsJsonAsync("api/cloud-connection/" + action, body, JsonOptions, ct);
+        await EnsureSuccessWithMessageAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<T>(JsonOptions, ct))!;
+    }
+
     public Task<HospitalSettingsDto> GetHospitalSettingsAsync(CancellationToken ct = default)
         => GetRequiredAsync<HospitalSettingsDto>("api/settings", ct);
 

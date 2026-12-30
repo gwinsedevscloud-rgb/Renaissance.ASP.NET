@@ -22,8 +22,8 @@ def check(name, got, want=True):
     failed.extend([] if ok else [name])
 
 
-def call(path, body=None, token=None, method=None):
-    headers = {"Content-Type": "application/json", "Host": "medreach.ecews.org", **({"Authorization": "Bearer " + token} if token else {})}
+def call(path, body=None, token=None, method=None, extra=None):
+    headers = {**(extra or {}), "Content-Type": "application/json", "Host": "medreach.ecews.org", **({"Authorization": "Bearer " + token} if token else {})}
     request = urllib.request.Request("http://127.0.0.1:5290/api/" + path, json.dumps(body).encode() if body is not None else None, headers, method=method)
     try:
         with urllib.request.urlopen(request, timeout=60) as reply:
@@ -183,6 +183,29 @@ check("its tablets are sent to the outreach computer", call("lan/where?code=himx
 check("the online server does not act as one", call("lan/hello?code=himx")[0], 404)
 status, reply = call("care-programs/register-patient", {"careProgramId": him, "fullName": "Wrong Place", "age": 40, "ageUnit": "Years", "sex": "Female"}, token)
 check("its patients are not registered here", (status >= 400, "offline outreach" in str(reply)), (True, True))
+status, reply = call("outreach-computers/connect", {"computerId": "computer-0123456789abcdef", "label": "Rehearsal laptop"}, token)
+check("an outreach computer gets a key", (status, len(reply["key"])) if status == 200 else (status, reply), (200, 64))
+if status == 200:
+    computer = {"X-Computer-Id": "computer-0123456789abcdef", "X-Computer-Key": reply["key"]}
+    check("the key is accepted", call("outreach-computers/check", extra=computer)[0], 204)
+    check("a wrong key is not", call("outreach-computers/check", extra={**computer, "X-Computer-Key": "0" * 64})[0], 401)
+    check("the key itself is not kept", sql("SELECT COUNT(*) FROM field_device WHERE ComputerKeyHash='%s'" % reply["key"]), "0")
+    check("its outreaches", [o["code"] for o in call("outreach-computers/outreaches", extra=computer)[1]], ["HIMX"])
+    sizes = {}
+    for part in ["organization", "logo", "roles", "role-modules", "users", "user-modules", "settings", "modules", "links", "programmes",
+                 "staff", "drugs", "stock", "stock-days", "patients", "cards", "tablets"]:
+        status, page = call("outreach-computers/setup/%s?skip=0&outreach=himx" % part, extra=computer)
+        sizes[part] = len(page["rows"]) if status == 200 else (status, page)
+    print("setup:", sizes)
+    check("every part of the setup can be read", all(isinstance(n, int) for n in sizes.values()) and sizes["programmes"] == 1 and sizes["users"] > 0 and sizes["patients"] > 0, True)
+    sent = {"deviceId": "outreach-computer", "patients": [{"clientRecordId": "99999999-0000-0000-0000-000000000001", "careProgramId": him, "clientNumber": "HIMX-LAP0001",
+            "samePatientNumber": "HIMX-LAP0001", "fullName": "Laptop Person", "age": 33, "ageUnit": "Years", "sex": "Male", "capturedAtUtc": "2026-12-30T08:00:00Z"}]}
+    pushed = [call("outreach-computers/push", sent, extra=computer) for _ in range(2)]
+    check("it sends without a password", [(s, r["failedCount"]) if s == 200 else (s, r) for s, r in pushed], [(200, 0), (200, 0)])
+    check("saved once", sql("SELECT COUNT(*) FROM patient WHERE ClientNumber='HIMX-LAP0001'"), "1")
+    check("blocked", call("field-sync/devices/computer-0123456789abcdef/block", {}, token)[0], 200)
+    check("a blocked computer is refused", call("outreach-computers/push", sent, extra=computer)[0], 403)
+check("the online server is no outreach computer", (call("cloud-connection/start")[1], call("cloud-connection/state")[0]), ({"new": False}, 404))
 stop(process)
 
 stop(start(NEW, ASPNETCORE_ENVIRONMENT="Production"))

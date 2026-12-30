@@ -1,0 +1,128 @@
+@page "/start"
+@layout LoginLayout
+@rendermode InteractiveServer
+@inject RenaissanceApiClient Api
+@inject NavigationManager Nav
+
+<PageTitle>Set up this computer - MedReach</PageTitle>
+
+<div class="login-stage">
+    <section class="login-panel" aria-labelledby="start-heading">
+        <div class="login-panel-shell">
+            <div class="login-card">
+                <header class="login-panel-head">
+                    <span class="login-mark" aria-hidden="true"><i class="bi @(_done is null ? "bi-laptop" : "bi-check-lg")"></i></span>
+                    <div>
+                        <h1 id="start-heading" class="h4 mb-1">@(_done is null ? "Set up this outreach computer" : "This computer is ready")</h1>
+                        <p>@(_done is null
+                            ? "Needs internet once. After that it works without, and sends its records by itself whenever there is internet."
+                            : "Sign in with the same username and password as on the website.")</p>
+                    </div>
+                </header>
+
+                @if (_error is not null)
+                {
+                    <div class="login-alert" role="alert">@_error</div>
+                }
+
+                @if (_done is not null)
+                {
+                    <ul class="list-unstyled mb-3">
+                        @foreach (var outreach in _done.Outreaches)
+                        {
+                            <li><i class="bi bi-check-circle text-success me-2" aria-hidden="true"></i>@outreach</li>
+                        }
+                        <li><i class="bi bi-check-circle text-success me-2" aria-hidden="true"></i>@_done.Staff staff, @_done.StockItems stock items, @_done.Patients patients</li>
+                    </ul>
+                    @if (_done.Outreaches.Count == 0)
+                    {
+                        <div class="alert alert-warning" role="status">
+                            No offline outreach is running on the website yet. Start one there and set it to Offline. Then sign in here
+                            and choose Upload to cloud, Get outreach from cloud.
+                        </div>
+                    }
+                    <a class="btn btn-primary login-submit" href="/login">Sign in</a>
+                }
+                else
+                {
+                    <EditForm Model="_model" FormName="start" OnValidSubmit="StartAsync" class="login-form">
+                        <p class="form-text mt-0">Sign in with an <strong>administrator or M&amp;E Officer</strong> account from the online website. The password is used once and not kept.</p>
+                        <div class="login-field">
+                            <label class="form-label" for="username">Username</label>
+                            <InputText id="username" class="form-control" @bind-Value="_model.UserName" autocomplete="off" />
+                        </div>
+                        <div class="login-field">
+                            <label class="form-label" for="password">Password</label>
+                            <InputText id="password" type="password" class="form-control" @bind-Value="_model.Password" autocomplete="new-password" />
+                        </div>
+                        <div class="login-field">
+                            <label class="form-label" for="code">Outreach code</label>
+                            <InputText id="code" class="form-control" @bind-Value="_model.OutreachCode" autocomplete="off" aria-describedby="code-help" />
+                            <div class="form-text" id="code-help">Like HIM2. Leave it empty to get every offline outreach that is running.</div>
+                        </div>
+                        <button class="btn btn-primary login-submit" type="submit" disabled="@_busy">
+                            @if (_busy)
+                            {
+                                <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
+                                <span>Getting the outreach… this can take some minutes</span>
+                            }
+                            else
+                            {
+                                <span>Connect and get outreach</span>
+                            }
+                        </button>
+                    </EditForm>
+                }
+            </div>
+        </div>
+    </section>
+</div>
+
+@code {
+    private readonly ConnectComputerRequest _model = new();
+    private DownloadOutreachResultDto? _done;
+    private string? _error;
+    private bool _busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            if (!await Api.IsNewComputerAsync())
+            {
+                Nav.NavigateTo("/login");
+            }
+        }
+        catch (HttpRequestException)
+        {
+            _error = "MedReach is still starting. Wait a moment, then refresh this page.";
+        }
+    }
+
+    private async Task StartAsync()
+    {
+        _error = string.IsNullOrWhiteSpace(_model.UserName) || _model.Password.Length == 0 ? "Enter your username and password." : null;
+        if (_error is not null)
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            _done = await Api.StartComputerAsync(_model);
+            if (_done.Outreaches.Count == 0 && !string.IsNullOrWhiteSpace(_model.OutreachCode))
+            {
+                _error = $"There is no running offline outreach with the code {_model.OutreachCode.Trim().ToUpperInvariant()}.";
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = ex is InvalidOperationException ? ex.Message : "This did not work. Check the internet connection and try again.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

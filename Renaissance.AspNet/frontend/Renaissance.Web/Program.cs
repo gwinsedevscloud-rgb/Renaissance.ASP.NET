@@ -43,7 +43,9 @@ builder.Services.AddScoped(sp =>
     };
     var http = new HttpClient(handler, disposeHandler: false)
     {
-        BaseAddress = new Uri(apiBaseUrl.TrimEnd('/') + "/")
+        BaseAddress = new Uri(apiBaseUrl.TrimEnd('/') + "/"),
+        // Getting an outreach from the cloud over a slow connection takes a while.
+        Timeout = builder.Environment.IsEnvironment("Lan") ? TimeSpan.FromMinutes(10) : TimeSpan.FromSeconds(100)
     };
     return new RenaissanceApiClient(http);
 });

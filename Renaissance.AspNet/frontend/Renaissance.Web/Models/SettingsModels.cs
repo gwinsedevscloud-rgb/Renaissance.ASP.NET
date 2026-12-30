@@ -120,6 +120,48 @@ public class FieldForwardStatusDto
     public DateTime? OldestPendingUtc { get; set; }
     public DateTime? LastUploadedUtc { get; set; }
     public List<FieldForwardItemDto> RecentFailures { get; set; } = [];
+    public CloudConnectionDto? Connection { get; set; }
+}
+
+public class CloudConnectionDto
+{
+    public string Label { get; set; } = string.Empty;
+    public string ConnectedBy { get; set; } = string.Empty;
+    public DateTime ConnectedAtUtc { get; set; }
+    public bool Online { get; set; }
+    public DateTime? LastSentUtc { get; set; }
+    public DateTime? LastDownloadUtc { get; set; }
+    public string? Refused { get; set; }
+}
+
+public class ConnectComputerRequest
+{
+    public string OrganizationCode { get; set; } = "medreach";
+    public string UserName { get; set; } = string.Empty;
+    public string Password { get; set; } = string.Empty;
+    /// <summary>Only used on a new computer. Empty for every running offline outreach.</summary>
+    public string? OutreachCode { get; set; }
+}
+
+public class NewComputerDto
+{
+    public bool New { get; set; }
+}
+
+public class CloudOutreachDto
+{
+    public string Code { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public DateTime StartDate { get; set; }
+    public DateTime EndDate { get; set; }
+}
+
+public class DownloadOutreachResultDto
+{
+    public List<string> Outreaches { get; set; } = [];
+    public int Staff { get; set; }
+    public int StockItems { get; set; }
+    public int Patients { get; set; }
 }
 
 public class FieldForwardItemDto

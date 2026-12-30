@@ -273,6 +273,78 @@ public class FieldForwardStatusDto
     public DateTime? OldestPendingUtc { get; set; }
     public DateTime? LastUploadedUtc { get; set; }
     public List<FieldForwardItemDto> RecentFailures { get; set; } = [];
+    /// <summary>Null until an administrator connects this computer; then it sends by itself.</summary>
+    public CloudConnectionDto? Connection { get; set; }
+}
+
+public class CloudConnectionDto
+{
+    public string Label { get; set; } = string.Empty;
+    public string ConnectedBy { get; set; } = string.Empty;
+    public DateTime ConnectedAtUtc { get; set; }
+    /// <summary>The online server answered within the last few minutes.</summary>
+    public bool Online { get; set; }
+    public DateTime? LastSentUtc { get; set; }
+    public DateTime? LastDownloadUtc { get; set; }
+    public string? Refused { get; set; }
+}
+
+public class CloudStateDto
+{
+    public bool Connected { get; set; }
+    public bool Online { get; set; }
+    public bool Refused { get; set; }
+    public int Waiting { get; set; }
+    public int Problems { get; set; }
+    public DateTime? LastSentUtc { get; set; }
+}
+
+public class ConnectComputerRequest
+{
+    public string OrganizationCode { get; set; } = string.Empty;
+    public string UserName { get; set; } = string.Empty;
+    public string Password { get; set; } = string.Empty;
+}
+
+/// <summary>Sent to the online server by the administrator's sign-in, to give this computer a key of its own.</summary>
+public class IssueComputerKeyRequest
+{
+    public string ComputerId { get; set; } = string.Empty;
+    public string Label { get; set; } = string.Empty;
+}
+
+public class IssueComputerKeyResponse
+{
+    public string Key { get; set; } = string.Empty;
+}
+
+public class CloudOutreachDto
+{
+    public string Code { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public DateTime StartDate { get; set; }
+    public DateTime EndDate { get; set; }
+}
+
+public class DownloadOutreachRequest
+{
+    /// <summary>Empty for every running offline outreach.</summary>
+    public string? OutreachCode { get; set; }
+}
+
+public class DownloadOutreachResultDto
+{
+    public List<string> Outreaches { get; set; } = [];
+    public int Staff { get; set; }
+    public int StockItems { get; set; }
+    public int Patients { get; set; }
+}
+
+/// <summary>One part of an outreach's setup, a page at a time.</summary>
+public class SetupPageDto
+{
+    public List<Dictionary<string, System.Text.Json.JsonElement>> Rows { get; set; } = [];
+    public bool More { get; set; }
 }
 
 public class FieldForwardItemDto

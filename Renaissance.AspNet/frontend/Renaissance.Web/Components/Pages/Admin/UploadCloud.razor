@@ -54,6 +54,21 @@
     {
         <EmptyPanel Icon="bi-cloud-upload" Title="Unable to load status" Message="Refresh and try again." />
     }
+    else if (!_status.Enabled && IsMedReach)
+    {
+        <div class="section-card p-4">
+            <h2 class="h5 mb-1">MedReach Desktop, for outreaches without internet</h2>
+            <p class="text-muted mb-3">
+                This page belongs to the outreach computer. Install MedReach Desktop on a Windows 10 or 11 laptop, open it, and connect it once
+                with your account from this website. It brings the outreach, works with the tablets over Wi-Fi, and sends the records here by itself
+                whenever there is internet.
+            </p>
+            <a class="btn btn-primary" href="https://github.com/gwinsedevscloud-rgb/Renaissance.ASP.NET/releases/download/desktop-latest/MedReach-Setup.exe">
+                <i class="bi bi-windows me-1" aria-hidden="true"></i>Download for Windows
+            </a>
+            <p class="form-text mb-0 mt-3">Laptop lost or stolen? Block it under <a href="/admin/field-devices">Field devices</a>. It can then no longer send or receive anything.</p>
+        </div>
+    }
     else if (!_status.Enabled)
     {
         <div class="alert alert-warning">
@@ -85,10 +100,15 @@
             </div>
         </div>
 
+        @if (IsMedReach)
+        {
+            <CloudConnectionCard Status="_status" Changed="ReloadAsync" />
+        }
+
         <div class="row g-4">
             <div class="col-lg-5">
                 <div class="section-card p-4">
-                    <h2 class="h5 mb-3">Sign in to the cloud</h2>
+                    <h2 class="h5 mb-3">@(IsMedReach ? "Upload by hand" : "Sign in to the cloud")</h2>
                     <p class="text-muted small mb-3">
                         Use your @(Auth.User?.BrandName ?? "ECEWS") admin or clinician account that exists on the live site.
                         The password is used for this upload only and is not saved on the laptop.
@@ -184,6 +204,8 @@
     private bool _uploading;
     private int _sent;
     private bool _busy => _loading || _uploading;
+
+    private bool IsMedReach => Auth.User?.BrandName == "Renaissance";
 
     private int WaitingCount => (_status?.PendingCount ?? 0) + (_status?.FailedCount ?? 0);
 

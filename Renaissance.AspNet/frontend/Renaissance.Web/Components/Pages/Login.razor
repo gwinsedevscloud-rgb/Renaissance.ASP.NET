@@ -8,6 +8,7 @@
 @inject OutreachStateService Outreach
 @inject NotificationService Notifications
 @inject NavigationManager Nav
+@inject IConfiguration Configuration
 
 <PageTitle>Sign in - MedReach</PageTitle>
 
@@ -133,6 +134,12 @@
 
         try
         {
+            if (Configuration.GetValue<bool>("Deployment:AllowLanAccess") && await Api.IsNewComputerAsync())
+            {
+                Nav.NavigateTo("/start");
+                return;
+            }
+
             var settings = await Api.GetPublicSettingsAsync();
             _facilityName = settings?.FacilityName;
         }

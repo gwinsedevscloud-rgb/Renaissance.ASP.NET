@@ -2,7 +2,48 @@
 
 Use this when the outreach site has no internet. One laptop runs MedReach; tablets connect to it over Wi-Fi.
 
-MedReach runs as normal programs in PowerShell windows. It does not need Cursor or Docker.
+There are two ways to run it. **MedReach Desktop** is the easy one, for any outreach laptop. The PowerShell scripts further down do the same on the computer that has the project folder.
+
+## MedReach Desktop
+
+Needs Windows 10 or 11 (64-bit) and about 2 GB of free space. 8 GB of memory is best.
+
+**Install, once per laptop**
+
+1. On the website, sign in as an administrator and open **Admin → Upload to cloud → Download for Windows**.
+2. Open `MedReach-Setup.exe`. Windows may say it does not know the program: choose **More info → Run anyway**, then **Yes**.
+3. Give the laptop a strong Windows password, and turn on **BitLocker** or **Device encryption** in Windows settings. It will hold patient records.
+4. Always use the same Windows account. The records belong to it.
+
+**Before a trip, with internet**
+
+1. On the website, set the outreach to **Offline** and start it.
+2. Open MedReach on the laptop. The first time, sign in with an administrator or M&E Officer account and type the outreach code, like `HIM2`. The password is used once and not kept.
+3. Later, or after changing the setup online, use **Admin → Upload to cloud → Get outreach from cloud**.
+4. Staff sign in with the same usernames and passwords as online.
+
+**During the outreach**
+
+- Keep MedReach open and the laptop plugged in. It does not go to sleep while MedReach is open.
+- The bottom line shows the address for tablets and whether everything is sent: `All sent`, `No internet, 12 waiting`.
+- Whenever there is internet, new and corrected records go to the website by themselves within about a minute. **Upload by hand** stays as a second way.
+- Use one laptop for one outreach. Two laptops do not see each other's patients until both have sent.
+- While an outreach runs, correct its records on the laptop, not on the website: a later correction on the laptop replaces the one online.
+- Use **Admin → Backup** every evening if there was no internet that day, and copy the file to a USB stick kept apart from the laptop.
+
+**Lost or stolen laptop**
+
+On the website, open **Admin → Field devices** and block the computer. It can no longer send or receive anything. The records already on it are protected only by its Windows password and encryption.
+
+**Updates**
+
+When a newer version exists, the bottom line shows **Update to version …**. Update before a trip, not during one.
+
+---
+
+# With the PowerShell scripts
+
+MedReach runs as normal programs in PowerShell windows. It does not need Cursor or Docker. Close MedReach Desktop first if it is open on the same computer.
 
 Project folder: `C:\Users\ADMIN\Downloads\renaissance-plugin\Renaissance.AspNet`
 

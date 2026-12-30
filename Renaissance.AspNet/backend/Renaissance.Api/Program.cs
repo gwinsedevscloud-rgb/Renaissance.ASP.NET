@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -164,6 +165,14 @@ var deployment = builder.Configuration.GetSection(DeploymentOptions.SectionName)
 if (deployment is { AllowLanAccess: true, EnableCloudUpload: true })
 {
     builder.Services.AddHostedService<LanBeacon>();
+}
+
+// Its own key for the online website is encrypted. The fixed name keeps it readable after an update to another folder.
+builder.Services.AddSingleton<ISecretProtector, SecretProtector>();
+if (deployment.EnableCloudUpload)
+{
+    builder.Services.AddDataProtection().SetApplicationName("MedReach outreach computer");
+    builder.Services.AddHostedService<CloudSender>();
 }
 
 builder.Services.AddCors(options =>

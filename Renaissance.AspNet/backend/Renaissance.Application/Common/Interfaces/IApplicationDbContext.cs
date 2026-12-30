@@ -44,6 +44,7 @@ public interface IApplicationDbContext
     DbSet<FieldSyncReceipt> FieldSyncReceipts { get; }
     DbSet<FieldDevice> FieldDevices { get; }
     DbSet<FieldForwardOutbox> FieldForwardOutboxes { get; }
+    DbSet<CloudConnection> CloudConnections { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 

@@ -69,6 +69,7 @@ public partial class RenaissanceDbContext : DbContext, IApplicationDbContext
     public DbSet<FieldSyncReceipt> FieldSyncReceipts => Set<FieldSyncReceipt>();
     public DbSet<FieldDevice> FieldDevices => Set<FieldDevice>();
     public DbSet<FieldForwardOutbox> FieldForwardOutboxes => Set<FieldForwardOutbox>();
+    public DbSet<CloudConnection> CloudConnections => Set<CloudConnection>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -257,7 +258,20 @@ public partial class RenaissanceDbContext : DbContext, IApplicationDbContext
             e.Property(x => x.LastActor).HasMaxLength(120);
             e.Property(x => x.AuthorizedBy).HasMaxLength(120);
             e.Property(x => x.BlockedBy).HasMaxLength(120);
+            e.Property(x => x.ComputerKeyHash).HasMaxLength(64);
             e.HasIndex(x => x.Status);
+        });
+
+        modelBuilder.Entity<CloudConnection>(e =>
+        {
+            e.ToTable("cloud_connection");
+            e.HasKey(x => x.TenantId);
+            e.Property(x => x.ComputerId).HasMaxLength(80).IsRequired();
+            e.Property(x => x.Label).HasMaxLength(120).IsRequired();
+            e.Property(x => x.CloudAddress).HasMaxLength(300).IsRequired();
+            e.Property(x => x.ProtectedKey).HasMaxLength(2000).IsRequired();
+            e.Property(x => x.ConnectedBy).HasMaxLength(120).IsRequired();
+            e.Property(x => x.Refused).HasMaxLength(500);
         });
 
         modelBuilder.Entity<FieldForwardOutbox>(e =>

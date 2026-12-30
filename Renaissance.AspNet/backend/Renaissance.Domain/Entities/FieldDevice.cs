@@ -21,4 +21,9 @@ public class FieldDevice
     public string? AuthorizedBy { get; set; }
     public DateTime? BlockedAtUtc { get; set; }
     public string? BlockedBy { get; set; }
+
+    /// <summary>Set for an outreach computer that sends by itself: a fingerprint of its key, never the key.</summary>
+    public string? ComputerKeyHash { get; set; }
+    /// <summary>The administrator who connected that computer.</summary>
+    public Guid? ConnectedByUserId { get; set; }
 }

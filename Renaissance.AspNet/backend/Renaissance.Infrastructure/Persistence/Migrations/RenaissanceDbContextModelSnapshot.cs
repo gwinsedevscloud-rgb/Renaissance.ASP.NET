@@ -336,6 +336,58 @@ namespace Renaissance.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Renaissance.Domain.Entities.CloudConnection", b =>
+                {
+                    b.Property<Guid>("TenantId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CloudAddress")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("ComputerId")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<DateTime>("ConnectedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ConnectedBy")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("nvarchar(120)");
+
+                    b.Property<DateTime?>("LastDownloadUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("LastOnlineUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("LastSentUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ProtectedKey")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("Refused")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.HasKey("TenantId");
+
+                    b.ToTable("cloud_connection", (string)null);
+                });
+
             modelBuilder.Entity("Renaissance.Domain.Entities.Consultation", b =>
                 {
                     b.Property<Guid>("Id")
@@ -553,6 +605,13 @@ namespace Renaissance.Infrastructure.Persistence.Migrations
                     b.Property<string>("BlockedBy")
                         .HasMaxLength(120)
                         .HasColumnType("nvarchar(120)");
+
+                    b.Property<string>("ComputerKeyHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<Guid?>("ConnectedByUserId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("DeviceLabel")
                         .HasMaxLength(120)

@@ -1,0 +1,10 @@
+.cloud-connect {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: .75rem;
+    align-items: end;
+}
+
+.cloud-card select {
+    padding-right: 2.75rem;
+}

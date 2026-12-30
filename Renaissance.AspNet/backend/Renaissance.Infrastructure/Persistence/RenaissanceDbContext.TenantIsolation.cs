@@ -37,6 +37,7 @@ public partial class RenaissanceDbContext
             && (x.CareProgramId == null || !OtherProgrammes.Contains(x.CareProgramId.Value))));
         modelBuilder.Entity<CareProgram>().HasQueryFilter(x => !Isolated || x.TenantId == CurrentTenantId);
         modelBuilder.Entity<FieldDevice>().HasQueryFilter(x => !Isolated || x.TenantId == CurrentTenantId);
+        modelBuilder.Entity<CloudConnection>().HasQueryFilter(x => !Isolated || x.TenantId == CurrentTenantId);
 
         modelBuilder.Entity<OutreachStockItem>().HasQueryFilter(x => !Isolated || (x.CareProgram!.TenantId == CurrentTenantId
             && (!OutreachLimited || VisiblePrograms.Contains(x.CareProgramId))));

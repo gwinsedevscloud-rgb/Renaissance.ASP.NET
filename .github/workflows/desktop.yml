@@ -1,0 +1,58 @@
+name: MedReach Desktop
+
+# Builds the Windows installer for outreach computers, tries it on a clean Windows, and offers it for download from main.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, medreach-requirements]
+    paths:
+      - "Renaissance.AspNet/backend/**"
+      - "Renaissance.AspNet/frontend/**"
+      - "Renaissance.AspNet/desktop/**"
+      - ".github/workflows/desktop.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  installer:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - name: Build the installer
+        shell: pwsh
+        run: ./Renaissance.AspNet/desktop/build.ps1 -Version "1.2.${{ github.run_number }}" -Out "$env:GITHUB_WORKSPACE/artifacts/desktop"
+      - name: Install and use it
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force pictures | Out-Null
+          ./Renaissance.AspNet/desktop/test-install.ps1 -Setup "$env:GITHUB_WORKSPACE\artifacts\desktop\MedReach-Setup.exe" -Pictures "$env:GITHUB_WORKSPACE\pictures"
+      - name: Keep pictures and logs of the test
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-test
+          path: pictures
+          retention-days: 7
+      - name: Offer it for download
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: desktop-latest
+          name: MedReach Desktop (latest)
+          body: |
+            For outreach computers with Windows 10 or 11 (64-bit). Download **MedReach-Setup.exe** and open it.
+            It contains the program and its database, and no patient records or passwords.
+            To use it you need an administrator or M&E Officer account from the MedReach website.
+          files: |
+            artifacts/desktop/MedReach-Setup.exe
+            artifacts/desktop/version.txt
+          make_latest: false
