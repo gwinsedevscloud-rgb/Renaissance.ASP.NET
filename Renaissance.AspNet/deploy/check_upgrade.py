@@ -150,6 +150,31 @@ if status == 200:
     print("cloned:", len(copy["items"]), "items,", len(copy["labTests"]), "tests,", len(copy["program"]["staff"]), "staff, step", copy["program"]["setupStep"])
     check("the clone has the same items", [(i["name"], i["quantity"]) for i in copy["items"]], [(i["name"], i["quantity"]) for i in source["items"]])
     check("the clone has the same service points", copy["program"]["flowModules"], source["program"]["flowModules"])
+outreaches = call("feedback/outreaches", token=token)[1]
+check("each started outreach has a feedback form", him in [o["id"] for o in outreaches] if isinstance(outreaches, list) else outreaches)
+status, link = call("feedback/" + him, token=token)
+check("feedback link", (status, len(link["token"]), link["open"]) if status == 200 else (status, link), (200, 12, True))
+form = "feedback-form/" + link["token"]
+status, reply = call(form)
+check("the form opens without signing in", status, 200)
+number = sql("SELECT TOP 1 ClientNumber FROM patient WHERE Archived=0 AND CareProgramId='%s'" % him)
+answers = {"heard": "Other", "heardOther": "Radio", "access": "Easy", "time": "Yes", "waiting": "Agree", "clean": "Agree", "courteous": "Agree", "satisfied": "Agree",
+           "knowledge": "Yes", "problems": "No", "treated": "Not Applicable", "improve": "Agree", "action": "Yes", "again": "Definitely", "needs": "Agree",
+           "recommend": "Yes", "services": "Immunization|Family planning", "overall": "Excellent", "liked": "Kind staff"}
+sent = {"id": "11111111-2222-3333-4444-555555555555", "patientNumber": number, "answers": answers}
+check("feedback sent, once", [call(form, sent)[1].get("result") for _ in range(2)], ["sent", "sent"])
+check("feedback kept once", sql("SELECT COUNT(*) FROM feedback_response"), "1")
+check("a patient number answers once", call(form, dict(sent, id="11111111-2222-3333-4444-666666666666"))[1].get("result"), "already")
+status, results = call("feedback/results?careProgramId=" + him, token=token)
+check("feedback indicators", [k["value"] for k in results["kpis"]] if status == 200 else (status, results), [100, 4, 100, 100, 100, 100, 100])
+check("all outreaches together", call("feedback/results", token=token)[1].get("responses"), 1)
+status, people = call("feedback/%s/patients?all=true&search=%s" % (him, number.lower()), token=token)
+check("the patient shows as answered", [p["answered"] for p in people["patients"]] if status == 200 else (status, people), [True])
+status, phones = call("feedback/%s/phones" % him, token=token)
+waiting = call("feedback/" + him, token=token)[1]["toSend"]
+print("phones to send to:", len(phones["phones"]), "waiting:", waiting)
+check("everybody on the copied list is ticked off", call("feedback/%s/sent?asOf=%s" % (him, phones["asOf"]), {}, token), (200, waiting))
+check("nobody waits for the form any more", call("feedback/%s/patients" % him, token=token)[1]["total"] <= people["total"] + 26 and call("feedback/" + him, token=token)[1]["toSend"], 0)
 stop(process)
 
 stop(start(NEW, ASPNETCORE_ENVIRONMENT="Production"))

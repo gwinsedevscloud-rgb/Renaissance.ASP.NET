@@ -1,0 +1,331 @@
+@using Renaissance.Application.DTOs
+@inject RenaissanceApiClient Api
+@inject NavigationManager Nav
+@inject IJSRuntime Js
+
+@if (_error is not null)
+{
+    <div class="alert alert-danger" role="alert">@_error</div>
+}
+
+@if (_link is null)
+{
+    @if (_error is null)
+    {
+        <LoadingState />
+    }
+    return;
+}
+
+<div class="fbs">
+    <section class="him-card fbs-link">
+        <img class="fbs-qr" src="@_qr" alt="QR code that opens the feedback form" />
+        <div class="fbs-main">
+            <div class="fbs-head">
+                <h2 class="him-card-title">The form for @_link.Outreach</h2>
+                <span class="fbs-state @(_link.Open ? "is-open" : null)">@(_link.Open ? "Open" : "Closed")</span>
+            </div>
+            <p class="fbs-address">@Address</p>
+            @if (OnlyHere)
+            {
+                <p class="fbs-warn"><i class="bi bi-wifi" aria-hidden="true"></i>This address only works on this computer or its network. To send the form to people's phones, open this page on the live website.</p>
+            }
+            <div class="fbs-buttons">
+                <button type="button" class="btn btn-primary" @onclick='() => CopyAsync(Address, "link")'><i class="bi @(_copied == "link" ? "bi-check-lg" : "bi-copy") me-1" aria-hidden="true"></i>@(_copied == "link" ? "Copied" : "Copy link")</button>
+                <a class="btn btn-outline-primary" href="@($"https://wa.me/?text={Uri.EscapeDataString(Message(null))}")" target="_blank" rel="noopener"><i class="bi bi-whatsapp me-1" aria-hidden="true"></i>Share on WhatsApp</a>
+                <a class="btn btn-outline-secondary" href="@($"/feedback/{_link.Token}/poster")" target="_blank" rel="noopener"><i class="bi bi-printer me-1" aria-hidden="true"></i>Print a poster</a>
+                <a class="btn btn-link" href="@($"/feedback/{_link.Token}")" target="_blank" rel="noopener">See the form</a>
+            </div>
+            <p class="fbs-hint">
+                Anybody with the link can answer, without an account.
+                <button type="button" class="btn btn-link btn-sm" disabled="@_busy" @onclick="SwitchAsync">@(_link.Open ? "Close the form" : "Open the form again")</button>
+            </p>
+        </div>
+        <dl class="fbs-counts">
+            <div><dd>@_link.Patients.ToString("N0")</dd><dt>registered</dt></div>
+            <div><dd>@_link.Sent.ToString("N0")</dd><dt>sent the form</dt></div>
+            <div><dd>@_link.Responses.ToString("N0")</dd><dt>answered</dt></div>
+        </dl>
+    </section>
+
+    <section class="him-card">
+        <div class="fbs-head">
+            <div>
+                <h2 class="him-card-title">Send it to patients</h2>
+                <p class="him-note">Opens WhatsApp or your text messages with the message ready. The patient's number is already in their link. A person you sent it to is ticked off here.</p>
+            </div>
+            <div class="him-filter-buttons" role="group" aria-label="Which patients">
+                <button type="button" class="him-chip" aria-pressed="@(_all ? "false" : "true")" @onclick="() => ShowAsync(false)">Not sent yet</button>
+                <button type="button" class="him-chip" aria-pressed="@(_all ? "true" : "false")" @onclick="() => ShowAsync(true)">Everybody</button>
+            </div>
+        </div>
+        <input type="search" class="form-control fbs-search" placeholder="Search by name, patient number or phone" aria-label="Search patients" value="@_search" @oninput="SearchAsync" />
+
+        @if (_patients is null)
+        {
+            <LoadingState />
+        }
+        else if (_patients.Patients.Count == 0)
+        {
+            <p class="him-none">@(_search.Length > 0 ? "No patient matches your search." : _all ? "Nobody is registered on this outreach yet." : "Everybody with a phone number has been sent the form.")</p>
+        }
+        else
+        {
+            <ul class="fbs-people">
+                @foreach (var patient in _patients.Patients)
+                {
+                    <li @key="patient.Id">
+                        <div><strong>@patient.Name</strong><span>@patient.Number@(patient.Phone is null ? null : $" · +{patient.Phone}")</span></div>
+                        @if (patient.Answered)
+                        {
+                            <span class="fbs-tag is-done"><i class="bi bi-check2-all" aria-hidden="true"></i>Answered</span>
+                        }
+                        else if (patient.Sent)
+                        {
+                            <span class="fbs-tag"><i class="bi bi-check2" aria-hidden="true"></i>Sent</span>
+                        }
+                        @if (patient.Phone is null)
+                        {
+                            <span class="fbs-none">No usable phone number</span>
+                        }
+                        else if (_link.Open && !patient.Answered)
+                        {
+                            <span class="fbs-send">
+                                <a class="btn btn-sm btn-outline-primary" href="@($"https://wa.me/{patient.Phone}?text={Uri.EscapeDataString(Message(patient))}")" target="_blank" rel="noopener" aria-label="@($"WhatsApp {patient.Name}")" @onclick="() => SentAsync(patient)"><i class="bi bi-whatsapp" aria-hidden="true"></i> WhatsApp</a>
+                                <a class="btn btn-sm btn-outline-secondary" href="@($"sms:+{patient.Phone}?body={Uri.EscapeDataString(Message(patient))}")" aria-label="@($"Text message to {patient.Name}")" @onclick="() => SentAsync(patient)"><i class="bi bi-chat-dots" aria-hidden="true"></i> SMS</a>
+                            </span>
+                        }
+                    </li>
+                }
+            </ul>
+            @if (_patients.Total > PageSize)
+            {
+                <div class="fbs-pages">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@(_page == 1)" @onclick="() => GoAsync(_page - 1)">Previous</button>
+                    <span>Page @_page of @Pages</span>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@(_page >= Pages)" @onclick="() => GoAsync(_page + 1)">Next</button>
+                </div>
+            }
+        }
+    </section>
+
+    <div class="him-grid is-pairs">
+        <section class="him-card">
+            <h2 class="him-card-title">Send to many people at once</h2>
+            <p class="him-note">For a bulk SMS service or a WhatsApp broadcast list.</p>
+            @if (_link.ToSend == 0 && _phones is null)
+            {
+                <p class="him-none">Nobody is waiting for the form.</p>
+            }
+            else
+            {
+                <ol class="fbs-steps">
+                    <li><button type="button" class="btn btn-sm btn-outline-primary" disabled="@_busy" @onclick="CopyPhonesAsync">@(_copied == "phones" ? $"Copied {Numbers(_phones!.Phones.Count)}" : "Copy the phone numbers")</button></li>
+                    <li><button type="button" class="btn btn-sm btn-outline-primary" @onclick='() => CopyAsync(Message(null), "message")'>@(_copied == "message" ? "Copied" : "Copy the message")</button></li>
+                    <li>
+                        <span>Send it from your SMS service, then</span>
+                        <button type="button" class="btn btn-sm btn-primary" disabled="@(_busy || _phones is null)" @onclick="MarkAllAsync">Tick them off as sent</button>
+                    </li>
+                </ol>
+            }
+            @if (_bulkDone is not null)
+            {
+                <p class="fbs-ok" role="status"><i class="bi bi-check-circle" aria-hidden="true"></i>@_bulkDone</p>
+            }
+        </section>
+
+        <section class="him-card">
+            <h2 class="him-card-title">Send by email</h2>
+            @if (!_link.Email)
+            {
+                <p class="him-none">Email has not been set up on this server yet.</p>
+            }
+            else
+            {
+                <label class="him-note" for="fbEmails">Up to 20 addresses at a time, one on each line.</label>
+                <textarea id="fbEmails" class="form-control" rows="4" @bind="_emails"></textarea>
+                <button type="button" class="btn btn-primary mt-2" disabled="@(_busy || !_link.Open)" @onclick="EmailAsync"><i class="bi bi-envelope me-1" aria-hidden="true"></i>@(_emailing ? "Sending…" : "Send the form")</button>
+            }
+            @if (_emailResult is not null)
+            {
+                @if (_emailResult.Sent > 0)
+                {
+                    <p class="fbs-ok" role="status"><i class="bi bi-check-circle" aria-hidden="true"></i>Sent to @_emailResult.Sent @(_emailResult.Sent == 1 ? "person" : "people").</p>
+                }
+                @foreach (var problem in _emailResult.Problems)
+                {
+                    <p class="fbs-bad" role="alert">@problem</p>
+                }
+            }
+            @if (_emailError is not null)
+            {
+                <p class="fbs-bad" role="alert">@_emailError</p>
+            }
+        </section>
+    </div>
+</div>
+
+@code {
+    private const int PageSize = 25;
+
+    [Parameter, EditorRequired] public Guid CareProgramId { get; set; }
+
+    private FeedbackLinkDto? _link;
+    private FeedbackPatientsDto? _patients;
+    private FeedbackPhonesDto? _phones;
+    private FeedbackEmailResult? _emailResult;
+    private string? _qr;
+    private string _search = string.Empty;
+    private string _emails = string.Empty;
+    private string? _emailError;
+    private string? _bulkDone;
+    private string? _copied;
+    private string? _error;
+    private bool _all;
+    private bool _busy;
+    private bool _emailing;
+    private int _page = 1;
+    private int _request;
+
+    private int Pages => Math.Max(1, (int)Math.Ceiling((_patients?.Total ?? 0) / (double)PageSize));
+
+    private string Address => $"{Nav.BaseUri}feedback/{_link!.Token}";
+
+    /// <summary>The app is running on somebody's computer or on the outreach Wi-Fi, which phones elsewhere cannot reach.</summary>
+    private bool OnlyHere
+    {
+        get
+        {
+            var host = new Uri(Nav.BaseUri).Host;
+            return host == "localhost" || !host.Contains('.') || System.Net.IPAddress.TryParse(host, out _);
+        }
+    }
+
+    private string Message(FeedbackPatientDto? patient)
+        => FeedbackQuestions.Message(_link!.Outreach, patient is null ? Address : $"{Address}?no={Uri.EscapeDataString(patient.Number)}");
+
+    private static string Numbers(int count) => count == 1 ? "1 number" : $"{count:N0} numbers";
+
+    protected override Task OnInitializedAsync() => TryAsync(async () =>
+    {
+        _link = await Api.GetFeedbackLinkAsync(CareProgramId);
+        _qr = FeedbackPages.QrImage(Address);
+        await LoadPatientsAsync();
+    });
+
+    private async Task LoadPatientsAsync()
+    {
+        var request = ++_request;
+        var patients = await Api.GetFeedbackPatientsAsync(CareProgramId, _search, _all, _page);
+        if (request == _request)
+        {
+            _patients = patients;
+        }
+    }
+
+    private Task ShowAsync(bool all)
+    {
+        _all = all;
+        return GoAsync(1);
+    }
+
+    private Task GoAsync(int page)
+    {
+        _page = page;
+        return TryAsync(LoadPatientsAsync);
+    }
+
+    private async Task SearchAsync(ChangeEventArgs e)
+    {
+        var text = e.Value?.ToString() ?? string.Empty;
+        _search = text;
+        await Task.Delay(250);
+        if (_search == text)
+        {
+            await GoAsync(1);
+        }
+    }
+
+    /// <summary>The person stays on the list, ticked, so that the row does not jump away while the message is being sent.</summary>
+    private Task SentAsync(FeedbackPatientDto patient) => TryAsync(async () =>
+    {
+        await Api.MarkFeedbackSentAsync(CareProgramId, patient.Id);
+        if (_patients is not null)
+        {
+            _patients = _patients with { Patients = _patients.Patients.Select(p => p.Id == patient.Id ? p with { Sent = true } : p).ToList() };
+        }
+
+        _link = await Api.GetFeedbackLinkAsync(CareProgramId);
+    });
+
+    private Task SwitchAsync() => TryAsync(async () => _link = await Api.SetFeedbackOpenAsync(CareProgramId, !_link!.Open));
+
+    private Task CopyPhonesAsync() => TryAsync(async () =>
+    {
+        _bulkDone = null;
+        _phones = await Api.GetFeedbackPhonesAsync(CareProgramId);
+        await CopyAsync(string.Join("\n", _phones.Phones.Select(p => "+" + p)), "phones");
+    });
+
+    private Task MarkAllAsync() => TryAsync(async () =>
+    {
+        var count = await Api.MarkFeedbackSentAsync(CareProgramId, _phones!.AsOf);
+        _phones = null;
+        _copied = null;
+        _bulkDone = $"{count:N0} {(count == 1 ? "patient" : "patients")} ticked off as sent.";
+        _link = await Api.GetFeedbackLinkAsync(CareProgramId);
+        _page = 1;
+        await LoadPatientsAsync();
+    });
+
+    private async Task EmailAsync()
+    {
+        _emailing = true;
+        _emailError = null;
+        _emailResult = null;
+        _busy = true;
+        try
+        {
+            var addresses = _emails.Split(['\n', '\r', ',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+            _emailResult = await Api.EmailFeedbackAsync(CareProgramId, addresses);
+            if (_emailResult.Problems.Count == 0)
+            {
+                _emails = string.Empty;
+            }
+        }
+        catch (InvalidOperationException ex)
+        {
+            _emailError = ex.Message;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            _emailError = "The email could not be sent. Check the connection and try again.";
+        }
+        finally
+        {
+            _emailing = false;
+            _busy = false;
+        }
+    }
+
+    private async Task CopyAsync(string text, string what)
+        => _copied = await Js.InvokeAsync<bool>("renaissanceCopy", text) ? what : null;
+
+    private async Task TryAsync(Func<Task> action)
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            await action();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException)
+        {
+            _error = "That did not work. Check the connection and try again.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

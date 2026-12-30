@@ -143,6 +143,14 @@
                 }
             }
 
+            @if (Outreach.ChoosesProgramme && Auth.HasModule(AppModule.Administration))
+            {
+                <a class="ren-side-link @(IsPathActive("feedback") ? "active" : null)" href="/feedback" @onclick="CloseSidebar" title="Feedback">
+                    <span class="ren-side-ico"><i class="bi bi-chat-square-heart"></i></span>
+                    <span>Feedback</span>
+                </a>
+            }
+
             @if (Auth.HasModule(AppModule.Tenants))
             {
                 <p class="ren-side-label ren-side-label-spaced">Platform</p>
@@ -563,7 +571,7 @@
 
     // Running the organization and reading reports do not belong to one programme.
     private static bool NeedsProgramme(string path)
-        => path.Split('/', '?')[0].ToLowerInvariant() is not ("programme" or "admin" or "stakeholders" or "him-report" or "login" or "access-denied" or "not-found" or "error");
+        => path.Split('/', '?')[0].ToLowerInvariant() is not ("programme" or "admin" or "stakeholders" or "him-report" or "feedback" or "login" or "access-denied" or "not-found" or "error");
 
     private static bool TryParseOutreachEnrolled(string path, out Guid programId)
     {

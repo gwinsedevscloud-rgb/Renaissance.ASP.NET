@@ -98,6 +98,7 @@ builder.Services.AddRateLimiter(options =>
     // stopped by locking the account (PasswordRules), so these limits only hold back floods.
     options.AddPolicy("auth-login", httpContext => PerAddress(httpContext, 120));
     options.AddPolicy("auth-refresh", httpContext => PerAddress(httpContext, 600));
+    options.AddPolicy("feedback", httpContext => PerAddress(httpContext, 600));
 
     static RateLimitPartition<string> PerAddress(HttpContext httpContext, int perMinute)
         => RateLimitPartition.GetFixedWindowLimiter(

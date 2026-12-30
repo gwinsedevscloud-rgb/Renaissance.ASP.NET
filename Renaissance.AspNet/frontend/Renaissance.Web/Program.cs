@@ -69,6 +69,7 @@ app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseHttpsRedirection();
 app.UseAntiforgery();
 app.MapStaticAssets();
+app.MapFeedbackPages();
 
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();

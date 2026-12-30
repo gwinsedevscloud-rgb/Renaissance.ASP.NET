@@ -246,6 +246,7 @@ public static class ModuleNav
         }
 
         if (path.StartsWith("stakeholders", StringComparison.OrdinalIgnoreCase) || path.StartsWith("him-report", StringComparison.OrdinalIgnoreCase)) return AppModule.Stakeholders;
+        if (path.StartsWith("feedback", StringComparison.OrdinalIgnoreCase)) return AppModule.Administration;
         if (path.StartsWith("admin/care-programs", StringComparison.OrdinalIgnoreCase)) return AppModule.CarePrograms;
         if (path.StartsWith("admin/tenants", StringComparison.OrdinalIgnoreCase)) return AppModule.Tenants;
         if (path.StartsWith("secondary-outreach", StringComparison.OrdinalIgnoreCase)) return AppModule.SecondaryOutreach;

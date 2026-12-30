@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Renaissance.Application.Common;
+using Renaissance.Application.DTOs;
 using Renaissance.Web.Models;
 using Renaissance.Web.Models.Enums;
 using Renaissance.Web.ViewModels;
@@ -1050,6 +1051,62 @@ public class RenaissanceApiClient
 
     public Task<DailyStock> GetDailyStockAsync(Guid programId, CancellationToken ct = default)
         => GetRequiredAsync<DailyStock>($"api/stock/programs/{programId}/daily", ct);
+
+    // ----- Feedback on outreaches -----
+
+    /// <summary>Null when there is no form at that address.</summary>
+    public Task<PublicFeedbackDto?> OpenFeedbackFormAsync(string token, CancellationToken ct = default)
+        => token.Length == 12 && token.All(char.IsAsciiLetterOrDigit)
+            ? GetOrDefaultAsync<PublicFeedbackDto>($"api/feedback-form/{token}", ct)
+            : Task.FromResult<PublicFeedbackDto?>(null);
+
+    public Task<SendFeedbackResult> SendFeedbackAsync(string token, SendFeedbackRequest request, CancellationToken ct = default)
+        => FeedbackAsync<SendFeedbackResult>(HttpMethod.Post, $"api/feedback-form/{token}", request, ct);
+
+    public Task<List<FeedbackOutreachDto>> GetFeedbackOutreachesAsync(CancellationToken ct = default)
+        => GetRequiredAsync<List<FeedbackOutreachDto>>("api/feedback/outreaches", ct);
+
+    public Task<FeedbackResultsDto> GetFeedbackResultsAsync(Guid? programId, CancellationToken ct = default)
+        => GetRequiredAsync<FeedbackResultsDto>($"api/feedback/results?careProgramId={programId}", ct);
+
+    public async Task<byte[]> DownloadFeedbackAsync(Guid? programId, CancellationToken ct = default)
+    {
+        using var response = await _http.GetAsync($"api/feedback/results/excel?careProgramId={programId}", ct);
+        await EnsureSuccessWithMessageAsync(response, ct);
+        return await response.Content.ReadAsByteArrayAsync(ct);
+    }
+
+    public Task<FeedbackLinkDto> GetFeedbackLinkAsync(Guid programId, CancellationToken ct = default)
+        => GetRequiredAsync<FeedbackLinkDto>($"api/feedback/{programId}", ct);
+
+    public Task<FeedbackLinkDto> SetFeedbackOpenAsync(Guid programId, bool open, CancellationToken ct = default)
+        => FeedbackAsync<FeedbackLinkDto>(HttpMethod.Put, $"api/feedback/{programId}/open?open={open}", null, ct);
+
+    public Task<FeedbackPatientsDto> GetFeedbackPatientsAsync(Guid programId, string? search, bool all, int page, CancellationToken ct = default)
+        => GetRequiredAsync<FeedbackPatientsDto>($"api/feedback/{programId}/patients?search={Uri.EscapeDataString(search ?? "")}&all={all}&page={page}", ct);
+
+    public Task<FeedbackPhonesDto> GetFeedbackPhonesAsync(Guid programId, CancellationToken ct = default)
+        => GetRequiredAsync<FeedbackPhonesDto>($"api/feedback/{programId}/phones", ct);
+
+    public async Task MarkFeedbackSentAsync(Guid programId, Guid patientId, CancellationToken ct = default)
+    {
+        using var response = await _http.PostAsync($"api/feedback/{programId}/sent/{patientId}", null, ct);
+        await EnsureSuccessWithMessageAsync(response, ct);
+    }
+
+    public Task<int> MarkFeedbackSentAsync(Guid programId, DateTime asOf, CancellationToken ct = default)
+        => FeedbackAsync<int>(HttpMethod.Post, $"api/feedback/{programId}/sent?asOf={Uri.EscapeDataString(asOf.ToString("O"))}", null, ct);
+
+    public Task<FeedbackEmailResult> EmailFeedbackAsync(Guid programId, List<string> addresses, CancellationToken ct = default)
+        => FeedbackAsync<FeedbackEmailResult>(HttpMethod.Post, $"api/feedback/{programId}/email", new FeedbackEmailRequest(addresses), ct);
+
+    private async Task<T> FeedbackAsync<T>(HttpMethod method, string url, object? body, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(method, url) { Content = body is null ? null : JsonContent.Create(body, options: JsonOptions) };
+        using var response = await _http.SendAsync(request, ct);
+        await EnsureSuccessWithMessageAsync(response, ct);
+        return (await response.Content.ReadFromJsonAsync<T>(JsonOptions, ct))!;
+    }
 
     // ----- Helpers -----
 

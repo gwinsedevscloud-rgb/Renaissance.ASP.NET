@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.10" />
+    <PackageReference Include="QRCoder" Version="1.6.0" />
   </ItemGroup>
 
   <ItemGroup>
@@ -24,6 +25,9 @@
     <Compile Include="..\..\backend\Renaissance.Application\Common\NigeriaTime.cs" Link="Helpers\NigeriaTime.cs" />
     <Compile Include="..\..\backend\Renaissance.Application\Common\DaySplit.cs" Link="Helpers\DaySplit.cs" />
     <Compile Include="..\..\backend\Renaissance.Application\Common\StockNoticeClock.cs" Link="Helpers\StockNoticeClock.cs" />
+    <!-- One copy of the feedback form's questions and results for the server and the web app. -->
+    <Compile Include="..\..\backend\Renaissance.Application\Common\FeedbackQuestions.cs" Link="Helpers\FeedbackQuestions.cs" />
+    <Compile Include="..\..\backend\Renaissance.Application\DTOs\FeedbackDtos.cs" Link="Models\FeedbackDtos.cs" />
   </ItemGroup>
 
 </Project>

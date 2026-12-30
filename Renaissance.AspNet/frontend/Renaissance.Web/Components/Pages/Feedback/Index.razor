@@ -1,0 +1,299 @@
+@page "/feedback"
+@rendermode InteractiveServer
+@using Renaissance.Application.DTOs
+@inject RenaissanceApiClient Api
+@inject OutreachStateService Outreach
+@inject NavigationManager Nav
+@inject IJSRuntime Js
+
+<PageTitle>Feedback - MedReach</PageTitle>
+
+@if (!Outreach.ChoosesProgramme)
+{
+    <div class="empty-state">Feedback forms are not used by your organization.</div>
+    return;
+}
+
+<div class="him-report fb-page">
+    <PageHeader Title="Feedback" Subtitle="What people thought of each outreach" Icon="bi-chat-square-heart" IconBgClass="feature-icon-teal">
+        <Actions>
+            @if (_tab == "results" && _results is { Responses: > 0 })
+            {
+                <button type="button" class="btn btn-outline-secondary" @onclick="PrintAsync"><i class="bi bi-printer me-1" aria-hidden="true"></i>Print</button>
+                <button type="button" class="btn btn-primary" disabled="@_downloading" @onclick="DownloadAsync">
+                    <i class="bi bi-file-earmark-spreadsheet me-1" aria-hidden="true"></i>@(_downloading ? "Preparing…" : "Download (Excel)")
+                </button>
+            }
+        </Actions>
+    </PageHeader>
+
+    @if (_error is not null)
+    {
+        <div class="alert alert-danger" role="alert">@_error</div>
+    }
+
+    @if (_outreaches is null)
+    {
+        @if (_error is null)
+        {
+            <LoadingState />
+        }
+    }
+    else if (_outreaches.Count == 0)
+    {
+        <EmptyPanel Icon="bi-chat-square-heart" Title="No outreach yet" Message="Each outreach gets its own feedback form as soon as it is started.">
+            <a class="btn btn-primary" href="/admin/care-programs">Go to Care programs</a>
+        </EmptyPanel>
+    }
+    else
+    {
+        <div class="him-filters">
+            <div class="him-filter-wide">
+                <label class="form-label" for="fbOutreach">Outreach</label>
+                <select id="fbOutreach" class="form-select" @bind="_outreachId" @bind:after="LoadAsync">
+                    <option value="">All outreaches together</option>
+                    @foreach (var programme in _outreaches.GroupBy(o => o.Programme).OrderBy(g => g.Key))
+                    {
+                        <optgroup label="@programme.Key" @key="programme.Key">
+                            @foreach (var outreach in programme)
+                            {
+                                <option value="@outreach.Id" @key="outreach.Id">@outreach.Name@(string.IsNullOrWhiteSpace(outreach.Location) ? "" : $" ({outreach.Location})")@(outreach.Ended ? ", ended" : "")</option>
+                            }
+                        </optgroup>
+                    }
+                </select>
+            </div>
+            <div class="him-filter-buttons">
+                <button type="button" class="him-chip him-refresh @(_loading ? "is-loading" : null)" disabled="@_loading" aria-label="Refresh" title="Refresh" @onclick="LoadAsync">
+                    <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+                </button>
+            </div>
+        </div>
+
+        <div class="him-tabs" role="group" aria-label="Feedback sections">
+            <button type="button" class="him-tab" aria-pressed="@Pressed(_tab == "results")" @onclick='() => _tab = "results"'><i class="bi bi-bar-chart" aria-hidden="true"></i>Results</button>
+            <button type="button" class="him-tab" aria-pressed="@Pressed(_tab == "send")" @onclick='() => _tab = "send"'><i class="bi bi-send" aria-hidden="true"></i>Send the form</button>
+        </div>
+
+        @if (_tab == "send")
+        {
+            @if (_outreachId is { } id)
+            {
+                <SendForm CareProgramId="id" @key="id" />
+            }
+            else
+            {
+                <EmptyPanel Icon="bi-send" Title="Choose an outreach first" Message="Every outreach has its own form and its own link. Pick one from the list above." />
+            }
+        }
+        else if (_results is null)
+        {
+            @if (_loading)
+            {
+                <LoadingState />
+            }
+        }
+        else if (_results.Responses == 0)
+        {
+            <EmptyPanel Icon="bi-chat-square-heart" Title="No answers yet" Message="Send the form to the people who came. Their answers show here as soon as they press Send.">
+                @if (_outreachId is not null)
+                {
+                    <button type="button" class="btn btn-primary" @onclick='() => _tab = "send"'><i class="bi bi-send me-1" aria-hidden="true"></i>Send the form</button>
+                }
+            </EmptyPanel>
+        }
+        else
+        {
+            var r = _results;
+            <div class="him-results @(_loading ? "is-loading" : null)">
+                <p class="fb-basis">
+                    <strong>@r.Responses.ToString("N0")</strong> @(r.Responses == 1 ? "person has" : "people have") answered@(r.Registered > 0 ? $", with {r.Registered:N0} registered" : "").
+                    Last answer @NigeriaTime.From(r.Last!.Value).ToString("d MMM yyyy, h:mm tt").
+                </p>
+
+                <h2 class="fb-heading">Key performance indicators</h2>
+                <div class="fb-kpis">
+                    @foreach (var kpi in r.Kpis)
+                    {
+                        <div class="fb-kpi is-@kpi.Key" @key="kpi.Key">
+                            <h3><i class="bi @KpiIcon(kpi.Key)" aria-hidden="true"></i>@kpi.Title</h3>
+                            <p class="fb-score">@Score(kpi)</p>
+                            <span class="fb-meter" aria-hidden="true"><span style="width: @Width(kpi)%"></span></span>
+                            <p class="fb-how">@kpi.How</p>
+                        </div>
+                    }
+                </div>
+
+                @foreach (var section in FeedbackQuestions.Sections)
+                {
+                    var questions = r.Questions.Where(q => q.Section == section.Letter).ToList();
+                    <h2 class="fb-heading" @key="section.Letter"><b class="is-@section.Letter.ToLowerInvariant()" aria-hidden="true">@section.Letter</b>@section.Title</h2>
+                    <div class="him-grid is-pairs">
+                        @foreach (var question in questions)
+                        {
+                            <div class="him-card" @key="question.Key">
+                                <h3 class="him-card-title">@question.Number. @question.Label</h3>
+                                <p class="him-note">@question.Answered.ToString("N0") answered@(question.Average is { } average ? $" · average {average:0.0#} out of 5" : null)@(question.Several ? " · more than one choice allowed" : null)</p>
+                                <ul class="him-bars">
+                                    @foreach (var row in question.Rows)
+                                    {
+                                        <li @key="row.Label">
+                                            <span>@row.Label</span><strong>@row.Count.ToString("N0") <small>@row.Percent.ToString("0.#")%</small></strong>
+                                            <span class="him-track"><span class="@BarLook(question, row)" style="width: @HimReports.ReportBreakdownCard.Width(row.Percent)%"></span></span>
+                                        </li>
+                                    }
+                                </ul>
+                                @if (question.Others.Count > 0)
+                                {
+                                    <p class="fb-others"><strong>Other:</strong> @string.Join(", ", question.Others)</p>
+                                }
+                            </div>
+                        }
+                        @if (section.Letter == "E")
+                        {
+                            @foreach (var topic in r.Comments)
+                            {
+                                <div class="him-card" @key="topic.Number">
+                                    <h3 class="him-card-title">@topic.Number[1..]. @topic.Label</h3>
+                                    <p class="him-note">@(topic.Count == 0 ? "Nobody has written here yet" : $"{topic.Count:N0} {(topic.Count == 1 ? "comment" : "comments")}{(topic.Count > topic.Newest.Count ? $", newest {topic.Newest.Count} shown. The Excel file has them all" : "")}")</p>
+                                    @if (topic.Newest.Count > 0)
+                                    {
+                                        <ul class="fb-comments">
+                                            @foreach (var comment in topic.Newest)
+                                            {
+                                                <li><q>@comment.Text</q><small>@NigeriaTime.From(comment.At).ToString("d MMM yyyy")@(_outreachId is null ? $" · {comment.Outreach}" : null)</small></li>
+                                            }
+                                        </ul>
+                                    }
+                                </div>
+                            }
+                        }
+                    </div>
+                }
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private List<FeedbackOutreachDto>? _outreaches;
+    private FeedbackResultsDto? _results;
+    private Guid? _outreachId;
+    private string _tab = "results";
+    private bool _loading;
+    private bool _downloading;
+    private string? _error;
+    private int _request;
+
+    /// <summary>The outreach to open on, from its card on Care programs. Otherwise the one being worked on.</summary>
+    [SupplyParameterFromQuery(Name = "outreach")]
+    public Guid? OpenOn { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Outreach.ChoosesProgramme)
+        {
+            return;
+        }
+
+        try
+        {
+            var outreaches = await Api.GetFeedbackOutreachesAsync();
+            var wanted = OpenOn ?? Outreach.Chosen?.Program.Id;
+            _outreachId = outreaches.FirstOrDefault(o => o.Id == wanted)?.Id ?? outreaches.FirstOrDefault()?.Id;
+            // Nothing to read yet: the next step is to send the form.
+            _tab = outreaches.FirstOrDefault(o => o.Id == _outreachId) is { Responses: 0 } ? "send" : "results";
+            _outreaches = outreaches;
+            await LoadAsync();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException)
+        {
+            _error = "The feedback could not be loaded. Check the connection and open the page again.";
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        var request = ++_request;
+        _loading = true;
+        _error = null;
+        try
+        {
+            var results = await Api.GetFeedbackResultsAsync(_outreachId);
+            if (request == _request)
+            {
+                _results = results;
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException)
+        {
+            if (request == _request)
+            {
+                _results = null;
+                _error = "The results could not be loaded. Check the connection and press Refresh.";
+            }
+        }
+        finally
+        {
+            if (request == _request)
+            {
+                _loading = false;
+            }
+        }
+    }
+
+    private async Task PrintAsync() => await Js.InvokeVoidAsync("print");
+
+    private async Task DownloadAsync()
+    {
+        _downloading = true;
+        _error = null;
+        try
+        {
+            var name = _outreaches!.FirstOrDefault(o => o.Id == _outreachId)?.Name ?? "All outreaches";
+            var file = $"Feedback {string.Concat(name.Split(Path.GetInvalidFileNameChars()))} {NigeriaTime.Today:yyyy-MM-dd}.xlsx";
+            await Js.InvokeVoidAsync("renaissanceDownloadBytes", file, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", await Api.DownloadFeedbackAsync(_outreachId));
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException or TaskCanceledException or JSException)
+        {
+            _error = "The Excel file could not be downloaded. Please try again.";
+        }
+        finally
+        {
+            _downloading = false;
+        }
+    }
+
+    private static string Pressed(bool on) => on ? "true" : "false";
+
+    private static RenderFragment Score(FeedbackKpiDto kpi) => kpi.Value is not { } value
+        ? @<text>–</text>
+        : kpi.Unit switch
+        {
+            "/5" => @<text>@value.ToString("0.0#")<small>out of 5</small></text>,
+            "nps" => @<text>@value.ToString("+0;-0;0")<small>of +100</small></text>,
+            _ => @<text>@value.ToString("0.#")%</text>
+        };
+
+    private static string Width(FeedbackKpiDto kpi) => HimReports.ReportBreakdownCard.Width(kpi.Unit switch
+    {
+        "/5" => (kpi.Value ?? 0) * 20,
+        "nps" => kpi.Value is { } nps ? (nps + 100) / 2 : 0,
+        _ => kpi.Value ?? 0
+    });
+
+    private static string KpiIcon(string key) => key switch
+    {
+        "satisfaction" => "bi-emoji-smile",
+        "quality" => "bi-star",
+        "access" => "bi-geo-alt",
+        "effectiveness" => "bi-heart-pulse",
+        "nps" => "bi-megaphone",
+        "knowledge" => "bi-lightbulb",
+        _ => "bi-arrow-repeat"
+    };
+
+    /// <summary>Green for a favourable answer and amber for an unfavourable one. Questions with no better answer stay blue.</summary>
+    private static string BarLook(FeedbackQuestionResultDto question, FeedbackRowDto row)
+        => row.Good ? "is-good" : row.Label is "Neutral" or "Not sure" or FeedbackQuestions.NotApplicable ? "is-plain" : question.Rows.Any(r => r.Good) ? "is-poor" : "is-fact";
+}

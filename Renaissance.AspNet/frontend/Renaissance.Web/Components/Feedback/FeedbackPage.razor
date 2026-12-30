@@ -1,0 +1,183 @@
+@using Renaissance.Application.DTOs
+@* A whole page of its own: it does not load the app, the menu or the sign-in. *@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0a2e1c" />
+    <meta name="robots" content="noindex" />
+    <title>@(Model.Form is null ? "Feedback" : $"Your feedback on {Model.Form.Outreach}") - MedReach</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/css/fonts.css?v=1" />
+    <link rel="stylesheet" href="/css/feedback.css?v=1" />
+</head>
+<body class="is-@Model.View">
+    <header class="fb-top">
+        <div class="fb-wrap">
+            <span class="fb-logo"><img src="/images/brand/renaissance.webp" alt="Renaissance" /></span>
+            @if (Model.Form is { } outreach)
+            {
+                <p class="fb-kicker">Health programme feedback</p>
+                <h1>@outreach.Outreach</h1>
+                <p class="fb-place">@(string.IsNullOrWhiteSpace(outreach.Location) ? null : $"{outreach.Location} · ")@Dates(outreach)</p>
+            }
+            else
+            {
+                <h1>Health programme feedback</h1>
+            }
+        </div>
+    </header>
+
+    @switch (Model.View)
+    {
+        case "form":
+            <main class="fb-wrap">
+                <p class="fb-intro">@FeedbackQuestions.Intro</p>
+                <form id="fb" method="post" action="/feedback/@Model.Token" data-token="@Model.Token" autocomplete="off">
+                    <input type="hidden" name="id" value="@Model.Id" />
+                    <p class="fb-trap" aria-hidden="true"><label>Leave this empty <input type="text" name="website" tabindex="-1" /></label></p>
+                    <div class="fb-progress" aria-hidden="true"><span></span></div>
+                    <div class="fb-error" id="fbError" role="alert" hidden="@(Model.Error is null)">@Model.Error</div>
+
+                    <div class="fb-number">
+                        <label for="no">Identifier no <small>optional</small></label>
+                        <input id="no" name="no" type="text" maxlength="@FeedbackQuestions.MaxNumber" value="@Model.Number" placeholder="The patient number on your card" autocapitalize="characters" />
+                    </div>
+
+                    @foreach (var section in FeedbackQuestions.Sections)
+                    {
+                        <section class="fb-section is-@section.Letter.ToLowerInvariant()">
+                            <h2><b aria-hidden="true">@section.Letter</b>@section.Title</h2>
+                            @foreach (var question in section.Questions)
+                            {
+                                @Question(section, question)
+                            }
+                        </section>
+                    }
+
+                    <button type="submit" class="fb-send">Send my feedback</button>
+                    <p class="fb-private">🔒 Your answers are confidential.</p>
+                </form>
+            </main>
+            <script src="/js/feedback.js?v=1"></script>
+            break;
+
+        case "poster":
+            <main class="fb-wrap fb-message">
+                <h2>Tell us how it went</h2>
+                <p>Point your phone's camera at this code, or type the address below.</p>
+                <img class="fb-qr" src="@FeedbackPages.QrImage(Model.Link!)" alt="QR code that opens the feedback form" />
+                <p class="fb-address">@Model.Link!.Split("://")[^1]</p>
+                <p>It takes about 3 minutes. Your answers are confidential.</p>
+                <button type="button" class="fb-send" onclick="print()">Print</button>
+            </main>
+            break;
+
+        case "thanks":
+            <main class="fb-wrap fb-message">
+                <span class="fb-face" aria-hidden="true">💚</span>
+                <h2>Thank you!</h2>
+                <p>Your feedback has been received. It will help improve future health services in the community.</p>
+                @if (Model.Form?.Open == true)
+                {
+                    <a class="fb-again" href="/feedback/@Model.Token">Fill in the form for another person</a>
+                }
+            </main>
+            <script>try { localStorage.removeItem("fb-@Model.Token"); } catch { }</script>
+            break;
+
+        case "already":
+            <main class="fb-wrap fb-message">
+                <span class="fb-face" aria-hidden="true">👍</span>
+                <h2>We already have an answer for that number</h2>
+                <p>Thank you. Each patient number can be used once. If you are answering for somebody else, use their number or leave it empty.</p>
+                <a class="fb-again" href="/feedback/@Model.Token">Back to the form</a>
+            </main>
+            break;
+
+        case "closed":
+            <main class="fb-wrap fb-message">
+                <span class="fb-face" aria-hidden="true">🌿</span>
+                <h2>This form is closed</h2>
+                <p>We are no longer collecting feedback for this programme. Thank you for taking part.</p>
+            </main>
+            break;
+
+        case "missing":
+            <main class="fb-wrap fb-message">
+                <span class="fb-face" aria-hidden="true">🔎</span>
+                <h2>We could not find this form</h2>
+                <p>Please check that you opened the whole link, or ask the person who sent it to send it again.</p>
+            </main>
+            break;
+
+        default:
+            <main class="fb-wrap fb-message">
+                <span class="fb-face" aria-hidden="true">📶</span>
+                <h2>The form could not be opened</h2>
+                <p>Please wait a moment and try again.</p>
+                <a class="fb-again" href="/feedback/@Model.Token">Try again</a>
+            </main>
+            break;
+    }
+</body>
+</html>
+
+@code {
+    [Parameter, EditorRequired] public FeedbackPages.Model Model { get; set; } = null!;
+
+    private static readonly Dictionary<string, string> Faces = new()
+    {
+        ["Strongly Agree"] = "😀", ["Agree"] = "🙂", ["Neutral"] = "😐", ["Disagree"] = "🙁", ["Strongly Disagree"] = "😞",
+        ["Excellent"] = "🤩", ["Good"] = "😊", ["Fair"] = "😐", ["Poor"] = "😞"
+    };
+
+    private static string Dates(PublicFeedbackDto form)
+    {
+        var to = form.EndDate.ToString("d MMMM yyyy");
+        return form.StartDate.Date == form.EndDate.Date ? to : $"{form.StartDate:d MMMM} to {to}";
+    }
+
+    private static string Look(FeedbackQuestion question) => question.Options switch
+    {
+        { Length: 5 } o when ReferenceEquals(o, FeedbackQuestions.Agreement) => "is-faces",
+        { } o when o.Contains("Excellent") => "is-faces is-big",
+        { Length: <= 3 } => "is-short",
+        _ => ""
+    };
+
+    private string Value(string key) => Model.Answers.GetValueOrDefault(key) ?? "";
+
+    private RenderFragment Question(FeedbackSection section, FeedbackQuestion question)
+    {
+        var id = "a-" + question.Key;
+        var name = FeedbackPages.FieldName(question.Key);
+        var missing = Model.Missing.Contains(section.Letter + question.Number);
+        if (question.Kind == FeedbackKind.Text)
+        {
+            return @<div class="fb-question">
+                <label class="fb-label" for="@id">@question.Number. @question.Label <small>optional</small></label>
+                <textarea id="@id" name="@name" rows="3" maxlength="@FeedbackQuestions.MaxText">@Value(question.Key)</textarea>
+            </div>;
+        }
+
+        var picked = Value(question.Key).Split(FeedbackQuestions.Separator);
+        return @<fieldset class="fb-question @(question.WhenKey is null ? null : "fb-when") @(missing ? "is-missing" : null)" data-required="@(question.Required ? "yes" : null)">
+            <legend class="fb-label">@question.Number. @question.Label @if (question.Kind == FeedbackKind.Several) { <small>tick all that apply</small> }</legend>
+            <div class="fb-options @Look(question)">
+                @foreach (var option in question.Options!)
+                {
+                    <label>
+                        <input type="@(question.Kind == FeedbackKind.Several ? "checkbox" : "radio")" name="@name" value="@option" checked="@picked.Contains(option)" data-other="@(option == FeedbackQuestions.Other ? "yes" : null)" />
+                        <span>@if (Look(question).StartsWith("is-faces") && Faces.TryGetValue(option, out var face)) { <i aria-hidden="true">@face</i> }@option</span>
+                    </label>
+                }
+            </div>
+            @if (question.Options!.Contains(FeedbackQuestions.Other))
+            {
+                <input class="fb-other" type="text" name="@(name + FeedbackQuestions.OtherSuffix)" maxlength="@FeedbackQuestions.MaxOther" value="@Value(question.Key + FeedbackQuestions.OtherSuffix)" placeholder="Please tell us" aria-label="Other: please tell us" />
+            }
+        </fieldset>;
+    }
+}

@@ -129,12 +129,12 @@ public class StaffEmailService(IApplicationDbContext db, IEmailSender sender) : 
             SignInEmailKind.Welcome when outreaches.Count == 1 => $"Welcome to {outreaches[0].Name}: your MedReach sign-in details",
             _ => "Your MedReach sign-in details"
         };
-        return await sender.SendAsync(Build(user, subject, intro, sections, notes, "Sign in to MedReach",
+        return await sender.SendAsync(Build(user.Email, user.FullName, subject, intro, sections, notes, "Sign in to MedReach",
             sender.SignInUrl.Length > 0 ? $"{sender.SignInUrl}/login" : null), cancellationToken);
     }
 
     public EmailMessage ResetLink(AppUser user, string code) => Build(
-        user,
+        user.Email!, user.FullName,
         "Choose a new MedReach password",
         "We received a request to reset the password of your MedReach account. Use the button below to choose a new one.",
         [],
@@ -144,6 +144,19 @@ public class StaffEmailService(IApplicationDbContext db, IEmailSender sender) : 
         ],
         "Choose a new password",
         $"{sender.SignInUrl}/forgot-password?code={Uri.EscapeDataString(code)}");
+
+    /// <summary>The message that asks somebody to fill in an outreach's feedback form.</summary>
+    public static EmailMessage FeedbackRequest(string to, string outreach, string link) => Build(
+        to, "participant",
+        $"How was {outreach}? Please tell us",
+        $"Thank you for taking part in {outreach}. Your feedback will help improve future health services in the community. Please use the button below to answer a few short questions.",
+        [],
+        [
+            "It takes about 3 minutes. You do not need an account or a password.",
+            "All responses are treated confidentially."
+        ],
+        "Give your feedback",
+        link);
 
     private static string ProgrammeName(CareProgramType type) => type switch
     {
@@ -166,12 +179,12 @@ public class StaffEmailService(IApplicationDbContext db, IEmailSender sender) : 
 
     /// <summary>One look for every message, with styles on each element because mail programs drop style sheets.</summary>
     private static EmailMessage Build(
-        AppUser user, string subject, string intro, List<(string Title, List<(string Label, string Value)> Rows)> sections,
+        string to, string name, string subject, string intro, List<(string Title, List<(string Label, string Value)> Rows)> sections,
         List<string> notes, string button, string? link)
     {
         static string H(string text) => WebUtility.HtmlEncode(text);
 
-        var text = new StringBuilder().AppendLine($"Dear {user.FullName},").AppendLine().AppendLine(intro).AppendLine();
+        var text = new StringBuilder().AppendLine($"Dear {name},").AppendLine().AppendLine(intro).AppendLine();
         var body = new StringBuilder();
         foreach (var (title, rows) in sections)
         {
@@ -209,13 +222,13 @@ public class StaffEmailService(IApplicationDbContext db, IEmailSender sender) : 
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border:1px solid #dbe7e0;">
             <tr><td style="padding:20px 28px;background:#0b5d33;color:#ffffff;font-size:20px;font-weight:bold;">MedReach</td></tr>
             <tr><td style="padding:26px 28px;color:#17231c;font-size:15px;line-height:1.6;">
-            <p style="margin:0 0 14px;">Dear {H(user.FullName)},</p><p style="margin:0;">{H(intro)}</p>
+            <p style="margin:0 0 14px;">Dear {H(name)},</p><p style="margin:0;">{H(intro)}</p>
             {body}
             <p style="margin:24px 0 0;">Kind regards,<br><strong>The MedReach Team</strong></p>
             </td></tr></table>
             <p style="margin:14px 0 0;color:#6f7d75;font-size:12px;">This message was sent automatically by MedReach.</p>
             </td></tr></table></body></html>
             """;
-        return new EmailMessage(user.Email!, user.FullName, subject, text.ToString(), html);
+        return new EmailMessage(to, name, subject, text.ToString(), html);
     }
 }

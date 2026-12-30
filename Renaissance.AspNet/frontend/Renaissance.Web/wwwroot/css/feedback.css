@@ -1,0 +1,101 @@
+/* The public feedback form. It is opened on phones, often with weak data, so it loads nothing of the app's own styles. */
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: #f1f7f3; color: #14241c; font: 1rem/1.55 "DM Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.fb-wrap { width: min(100% - 2rem, 44rem); margin: 0 auto; }
+
+.fb-top { padding: 1.6rem 0 4.2rem; background: radial-gradient(60rem 22rem at 90% -20%, #17a55f 0, transparent 60%), linear-gradient(135deg, #066b3a, #0a2e1c); color: #fff; }
+.fb-logo { display: inline-block; padding: 0.45rem 0.8rem; border-radius: 0.7rem; background: #fff; }
+.fb-logo img { display: block; height: 2.1rem; width: auto; }
+.fb-kicker { margin: 1.4rem 0 0.2rem; font-size: 0.875rem; font-weight: 600; color: #a9e6c5; }
+h1 { margin: 0; font-size: clamp(1.6rem, 6vw, 2.3rem); line-height: 1.2; letter-spacing: -0.02em; overflow-wrap: anywhere; text-wrap: balance; }
+.fb-top h1:first-of-type { margin-top: 0.3rem; }
+.fb-place { margin: 0.4rem 0 0; color: #d7efe2; }
+
+main { margin-top: -2.8rem !important; padding-bottom: 4rem; }
+.fb-intro { margin: 0 0 1rem; padding: 1.1rem 1.25rem; border-radius: 1.1rem; background: #fff; box-shadow: 0 10px 28px rgba(10, 46, 28, 0.12); }
+.fb-trap { position: absolute; left: -9999px; height: 0; overflow: hidden; }
+
+.fb-progress { position: sticky; top: 0; z-index: 2; height: 0.45rem; margin-bottom: 1rem; border-radius: 1rem; background: #d3e6db; overflow: hidden; }
+.fb-progress span { display: block; width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #0b8f4e, #f2b632); transition: width 0.35s ease; }
+
+.fb-error { margin-bottom: 1rem; padding: 0.85rem 1.1rem; border-left: 5px solid #c93b3b; border-radius: 0.8rem; background: #fdeaea; color: #7c1d1d; font-weight: 600; }
+.fb-error[hidden] { display: none; }
+
+.fb-number, .fb-section { margin-bottom: 1.1rem; border-radius: 1.2rem; background: #fff; box-shadow: 0 1px 2px rgba(10, 46, 28, 0.06), 0 6px 20px rgba(10, 46, 28, 0.05); }
+.fb-number { padding: 1.1rem 1.25rem; }
+.fb-number label { display: block; margin-bottom: 0.4rem; font-weight: 600; }
+small { margin-left: 0.3rem; font-size: 0.8rem; font-weight: 500; color: #5a6f63; }
+
+.is-a { --c: #0b7a45; --soft: #e5f6ec; }
+.is-b { --c: #1763a6; --soft: #e6f1fb; }
+.is-c { --c: #7440a8; --soft: #f2eafb; }
+.is-d { --c: #a8480b; --soft: #fdeede; }
+.is-e { --c: #b02a5b; --soft: #fdeaf1; }
+.fb-section { overflow: hidden; }
+.fb-section h2 { display: flex; align-items: center; gap: 0.75rem; margin: 0; padding: 0.9rem 1.25rem; background: var(--soft); color: var(--c); font-size: 1.125rem; line-height: 1.3; }
+.fb-section h2 b { display: grid; place-items: center; flex: none; width: 2.1rem; height: 2.1rem; border-radius: 0.7rem; background: var(--c); color: #fff; font-size: 1rem; }
+
+.fb-question { min-width: 0; margin: 0; padding: 1.15rem 1.25rem; border: 0; scroll-margin-top: 1rem; }
+.fb-question + .fb-question { border-top: 1px solid #eaf1ed; }
+.fb-label { display: block; float: left; width: 100%; margin: 0 0 0.75rem; padding: 0; font-weight: 600; }
+.fb-label + * { clear: both; }
+.fb-question.is-missing { background: #fff5f5; box-shadow: inset 5px 0 0 #c93b3b; }
+.fb-question.is-missing .fb-label::after { content: "Please choose an answer"; display: block; font-size: 0.875rem; color: #b02a2a; }
+
+.fb-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 0.55rem; }
+.fb-options label { position: relative; display: flex; cursor: pointer; }
+.fb-options input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.fb-options span { display: flex; align-items: center; gap: 0.7rem; flex: 1; min-height: 3rem; padding: 0.55rem 0.9rem; border: 1.5px solid #cfdfd6; border-radius: 0.85rem; background: #fff; transition: background 0.15s, border-color 0.15s, transform 0.15s; }
+.fb-options span::before { content: ""; flex: none; width: 1.2rem; height: 1.2rem; border: 2px solid #8fa79a; border-radius: 50%; background: #fff; }
+.fb-options input[type="checkbox"] + span::before { border-radius: 0.35rem; }
+.fb-options input:hover + span { border-color: var(--c); }
+.fb-options input:checked + span { border-color: var(--c); background: var(--soft); color: var(--c); font-weight: 700; }
+.fb-options input:checked + span::before { border-color: var(--c); background: var(--c); box-shadow: inset 0 0 0 3px #fff; }
+.fb-options input:focus-visible + span { outline: 3px solid var(--c); outline-offset: 2px; }
+
+.is-short { grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); }
+.is-faces { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.35rem; }
+.is-faces.is-big { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.55rem; }
+.is-faces span { flex-direction: column; justify-content: flex-start; gap: 0.25rem; padding: 0.6rem 0.15rem; text-align: center; font-size: 0.75rem; line-height: 1.25; }
+.is-faces span::before { display: none; }
+.is-faces i { font-size: 1.65rem; font-style: normal; line-height: 1.15; filter: saturate(0.75); transition: transform 0.2s; }
+.is-faces input:checked + span i { transform: scale(1.2); filter: none; }
+.is-big span { padding: 0.8rem 0.25rem; font-size: 0.95rem; }
+.is-big i { font-size: 2.2rem; }
+@media (min-width: 36rem) { .is-faces span { font-size: 0.875rem; } }
+
+input[type="text"], textarea { width: 100%; min-height: 3rem; padding: 0.65rem 0.9rem; border: 1.5px solid #b9cdc2; border-radius: 0.85rem; background: #fff; color: inherit; font: inherit; }
+textarea { display: block; resize: vertical; }
+input[type="text"]:focus, textarea:focus { outline: 3px solid rgba(11, 143, 78, 0.25); border-color: #0b8f4e; }
+::placeholder { color: #66796e; opacity: 1; }
+.fb-other { margin-top: 0.6rem; }
+
+/* "Other" opens a box to write in, and C3 is only asked after a Yes to C2. A phone that cannot do this shows both. */
+@supports selector(:has(a)) {
+  .fb-question:not(:has([data-other]:checked)) .fb-other { display: none; }
+  .fb-section:not(:has([name="q-problems"][value="Yes"]:checked)) .fb-when { display: none; }
+}
+
+.fb-send { display: block; width: 100%; min-height: 3.5rem; margin-top: 1.5rem; padding: 0.8rem 1.5rem; border: 0; border-radius: 1rem; background: #0b8f4e; color: #fff; font-family: inherit; font-size: 1.125rem; font-weight: 700; line-height: 1.2; cursor: pointer; box-shadow: 0 8px 20px rgba(11, 143, 78, 0.28); transition: background 0.15s; }
+.fb-send:hover { background: #066b3a; }
+.fb-send:focus-visible, .fb-again:focus-visible { outline: 3px solid #0a2e1c; outline-offset: 3px; }
+.fb-send[disabled] { background: #6f9c84; cursor: progress; }
+.fb-private { text-align: center; font-size: 0.875rem; color: #5a6f63; }
+
+.fb-message { padding: 2.4rem 1.5rem; border-radius: 1.4rem; background: #fff; box-shadow: 0 10px 28px rgba(10, 46, 28, 0.12); text-align: center; }
+.fb-message h2 { margin: 0.6rem 0 0.4rem; font-size: 1.5rem; line-height: 1.25; }
+.fb-message p { max-width: 32rem; margin: 0.4rem auto; }
+.fb-face { font-size: 3.4rem; line-height: 1; }
+.fb-again { display: inline-block; margin-top: 1.2rem; padding: 0.8rem 1.4rem; border-radius: 0.9rem; background: #e5f6ec; color: #066b3a; font-weight: 700; text-decoration: none; }
+.fb-qr { display: block; width: min(100%, 19rem); margin: 1rem auto; image-rendering: pixelated; }
+.fb-address { font-size: 1.05rem; font-weight: 700; overflow-wrap: anywhere; }
+.fb-message .fb-send { width: auto; margin: 1.4rem auto 0; padding-inline: 3rem; }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+@media print {
+  .fb-send { display: none !important; }
+  body { background: #fff; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .fb-message { box-shadow: none; }
+  .fb-qr { width: 11cm; }
+}

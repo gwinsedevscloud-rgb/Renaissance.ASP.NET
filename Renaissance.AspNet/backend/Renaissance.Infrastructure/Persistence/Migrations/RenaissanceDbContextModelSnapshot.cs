@@ -453,6 +453,81 @@ namespace Renaissance.Infrastructure.Persistence.Migrations
                     b.ToTable("dental_consultation", (string)null);
                 });
 
+            modelBuilder.Entity("Renaissance.Domain.Entities.FeedbackInvite", b =>
+                {
+                    b.Property<Guid>("CareProgramId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("PatientId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("SentAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("SentBy")
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.HasKey("CareProgramId", "PatientId");
+
+                    b.ToTable("feedback_invite", (string)null);
+                });
+
+            modelBuilder.Entity("Renaissance.Domain.Entities.FeedbackLink", b =>
+                {
+                    b.Property<Guid>("CareProgramId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsOpen")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Token")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.HasKey("CareProgramId");
+
+                    b.HasIndex("Token")
+                        .IsUnique();
+
+                    b.ToTable("feedback_link", (string)null);
+                });
+
+            modelBuilder.Entity("Renaissance.Domain.Entities.FeedbackResponse", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Answers")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("CareProgramId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("PatientNumber")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CareProgramId", "PatientNumber");
+
+                    b.ToTable("feedback_response", (string)null);
+                });
+
             modelBuilder.Entity("Renaissance.Domain.Entities.FieldDevice", b =>
                 {
                     b.Property<Guid>("TenantId")
@@ -1763,6 +1838,39 @@ namespace Renaissance.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Patient");
+                });
+
+            modelBuilder.Entity("Renaissance.Domain.Entities.FeedbackInvite", b =>
+                {
+                    b.HasOne("Renaissance.Domain.Entities.CareProgram", "CareProgram")
+                        .WithMany()
+                        .HasForeignKey("CareProgramId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("CareProgram");
+                });
+
+            modelBuilder.Entity("Renaissance.Domain.Entities.FeedbackLink", b =>
+                {
+                    b.HasOne("Renaissance.Domain.Entities.CareProgram", "CareProgram")
+                        .WithMany()
+                        .HasForeignKey("CareProgramId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("CareProgram");
+                });
+
+            modelBuilder.Entity("Renaissance.Domain.Entities.FeedbackResponse", b =>
+                {
+                    b.HasOne("Renaissance.Domain.Entities.CareProgram", "CareProgram")
+                        .WithMany()
+                        .HasForeignKey("CareProgramId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("CareProgram");
                 });
 
             modelBuilder.Entity("Renaissance.Domain.Entities.HospitalSettings", b =>

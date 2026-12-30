@@ -76,6 +76,9 @@ public partial class RenaissanceDbContext
             && (!OutreachLimited || x.Patient.CareProgramId == null || VisiblePrograms.Contains(x.Patient.CareProgramId.Value))
             && (x.Patient.CareProgramId == null || !OtherProgrammes.Contains(x.Patient.CareProgramId.Value))));
         modelBuilder.Entity<ProgramDrug>().HasQueryFilter(x => !Isolated || x.CareProgram!.TenantId == CurrentTenantId);
+        modelBuilder.Entity<FeedbackLink>().HasQueryFilter(x => !Isolated || x.CareProgram!.TenantId == CurrentTenantId);
+        modelBuilder.Entity<FeedbackResponse>().HasQueryFilter(x => !Isolated || x.CareProgram!.TenantId == CurrentTenantId);
+        modelBuilder.Entity<FeedbackInvite>().HasQueryFilter(x => !Isolated || x.CareProgram!.TenantId == CurrentTenantId);
         modelBuilder.Entity<Referral>().HasQueryFilter(x => !Isolated || (x.Patient!.TenantId == CurrentTenantId
             && (!OutreachLimited || x.Patient.CareProgramId == null || VisiblePrograms.Contains(x.Patient.CareProgramId.Value))
             && (x.Patient.CareProgramId == null || !OtherProgrammes.Contains(x.Patient.CareProgramId.Value))));
@@ -152,6 +155,12 @@ public partial class RenaissanceDbContext
 
         foreach (var entry in changes)
         {
+            // Sent by people who are not signed in. The secret link they used has already shown which outreach it is for.
+            if (entry is { State: EntityState.Added, Entity: FeedbackResponse })
+            {
+                continue;
+            }
+
             if ((entry.Entity is Patient patient && patient.TenantId != CurrentTenantId)
                 || (entry.Entity is CareProgram program && program.TenantId != CurrentTenantId)
                 || (entry.Entity is FieldDevice device && device.TenantId != CurrentTenantId))

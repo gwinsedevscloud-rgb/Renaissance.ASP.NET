@@ -47,6 +47,9 @@ public partial class RenaissanceDbContext : DbContext, IApplicationDbContext
     public DbSet<Ophthalmologist> Ophthalmologists => Set<Ophthalmologist>();
     public DbSet<ServiceRecord> ServiceRecords => Set<ServiceRecord>();
     public DbSet<ProgramDrug> ProgramDrugs => Set<ProgramDrug>();
+    public DbSet<FeedbackLink> FeedbackLinks => Set<FeedbackLink>();
+    public DbSet<FeedbackResponse> FeedbackResponses => Set<FeedbackResponse>();
+    public DbSet<FeedbackInvite> FeedbackInvites => Set<FeedbackInvite>();
     public DbSet<Referral> Referrals => Set<Referral>();
     public DbSet<ReferralNotificationRead> ReferralNotificationReads => Set<ReferralNotificationRead>();
     public DbSet<ClientNumberSequence> ClientNumberSequences => Set<ClientNumberSequence>();
@@ -388,17 +391,37 @@ public partial class RenaissanceDbContext : DbContext, IApplicationDbContext
             e.HasKey(x => x.Id);
             e.Property(x => x.UpdatedDate).IsConcurrencyToken();
             e.Property(x => x.Module).HasConversion<string>().HasMaxLength(50);
-            e.Property(x => x.Answers)
-                .HasConversion(
-                    v => System.Text.Json.JsonSerializer.Serialize(v, (System.Text.Json.JsonSerializerOptions?)null),
-                    v => System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(v, (System.Text.Json.JsonSerializerOptions?)null) ?? new(),
-                    new ValueComparer<Dictionary<string, string>>(
-                        (a, b) => a != null && b != null && a.Count == b.Count && !a.Except(b).Any(),
-                        v => v.Aggregate(0, (hash, x) => hash ^ HashCode.Combine(x.Key, x.Value)),
-                        v => new Dictionary<string, string>(v)))
-                .HasColumnType("nvarchar(max)");
+            ConfigureAnswers(e.Property(x => x.Answers));
             e.HasIndex(x => new { x.PatientId, x.Module });
             e.HasOne(x => x.Patient).WithMany().HasForeignKey(x => x.PatientId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<FeedbackLink>(e =>
+        {
+            e.ToTable("feedback_link");
+            e.HasKey(x => x.CareProgramId);
+            e.Property(x => x.Token).HasMaxLength(20).IsRequired();
+            e.Property(x => x.UpdatedBy).HasMaxLength(255);
+            e.HasIndex(x => x.Token).IsUnique();
+            e.HasOne(x => x.CareProgram).WithMany().HasForeignKey(x => x.CareProgramId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<FeedbackResponse>(e =>
+        {
+            e.ToTable("feedback_response");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.PatientNumber).HasMaxLength(50);
+            ConfigureAnswers(e.Property(x => x.Answers));
+            e.HasIndex(x => new { x.CareProgramId, x.PatientNumber });
+            e.HasOne(x => x.CareProgram).WithMany().HasForeignKey(x => x.CareProgramId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<FeedbackInvite>(e =>
+        {
+            e.ToTable("feedback_invite");
+            e.HasKey(x => new { x.CareProgramId, x.PatientId });
+            e.Property(x => x.SentBy).HasMaxLength(255);
+            e.HasOne(x => x.CareProgram).WithMany().HasForeignKey(x => x.CareProgramId).OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<ProgramDrug>(e =>
@@ -566,4 +589,16 @@ public partial class RenaissanceDbContext : DbContext, IApplicationDbContext
 
         ApplyTenantFilters(modelBuilder);
     }
+
+    /// <summary>Answers to the questions of a shared form, kept as JSON.</summary>
+    private static void ConfigureAnswers(Microsoft.EntityFrameworkCore.Metadata.Builders.PropertyBuilder<Dictionary<string, string>> property)
+        => property
+            .HasConversion(
+                v => System.Text.Json.JsonSerializer.Serialize(v, (System.Text.Json.JsonSerializerOptions?)null),
+                v => System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(v, (System.Text.Json.JsonSerializerOptions?)null) ?? new(),
+                new ValueComparer<Dictionary<string, string>>(
+                    (a, b) => a != null && b != null && a.Count == b.Count && !a.Except(b).Any(),
+                    v => v.Aggregate(0, (hash, x) => hash ^ HashCode.Combine(x.Key, x.Value)),
+                    v => new Dictionary<string, string>(v)))
+            .HasColumnType("nvarchar(max)");
 }

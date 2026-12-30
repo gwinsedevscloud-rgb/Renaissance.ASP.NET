@@ -40,6 +40,7 @@ public static class DependencyInjection
         services.AddScoped<IDrugListService, DrugListService>();
         services.AddScoped<IProgrammeSetupService, ProgrammeSetupService>();
         services.AddScoped<IServiceRecordService, ServiceRecordService>();
+        services.AddScoped<IFeedbackService, FeedbackService>();
 
         return services;
     }

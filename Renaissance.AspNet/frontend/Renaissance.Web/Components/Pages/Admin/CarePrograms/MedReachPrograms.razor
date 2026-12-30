@@ -270,6 +270,10 @@
                 {
                     <a class="btn btn-sm btn-link" href="@($"/admin/care-programs/{program.Id}/print-tags")">Print cards</a>
                 }
+                if (_admin && program.ProgramType != CareProgramType.Secondary && program.Status != CareProgramStatus.Draft)
+                {
+                    <a class="btn btn-sm btn-link" href="@($"/feedback?outreach={program.Id}")" aria-label="@($"Feedback on {program.Name}")"><i class="bi bi-chat-square-heart" aria-hidden="true"></i> Feedback</a>
+                }
                 if (program.Status != CareProgramStatus.Ended)
                 {
                     <button type="button" class="btn btn-sm btn-link cp-stop" @onclick="() => _askId = program.Id">@(program.Status == CareProgramStatus.Active ? "End" : "Delete")</button>
@@ -372,7 +376,9 @@
         if (program.Status == CareProgramStatus.Active)
         {
             await Api.EndCareProgramAsync(program.Id);
-            Notifications.ShowSuccess($"{program.Name} has ended.");
+            Notifications.ShowSuccess(program.ProgramType == CareProgramType.Secondary
+                ? $"{program.Name} has ended."
+                : $"{program.Name} has ended. Now send its feedback form: press Feedback on the outreach.");
         }
         else
         {
