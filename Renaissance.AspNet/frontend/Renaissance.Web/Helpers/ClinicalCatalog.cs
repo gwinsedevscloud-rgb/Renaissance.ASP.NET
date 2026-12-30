@@ -122,9 +122,11 @@ public static class ClinicalCatalog
         "Amoxicillin 500 mg"
     ];
 
+    public const string AntenatalCounselling = "Antenatal counselling";
+
     public static IReadOnlyList<string> AncillaryServices { get; } =
     [
-        "Antenatal counselling",
+        AntenatalCounselling,
         "Nutrition education",
         "Family planning counselling",
         "Immunization — TT",

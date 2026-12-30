@@ -12,12 +12,14 @@
 
 <FormSection Title="Service Details" Icon="bi-bandaid">
     <div class="row g-3">
-        <div class="col-md-8">
+        <div class="@(Outreach.ChoosesProgramme ? "col-12" : "col-md-8")">
             <CatalogTextPicker Label="Services"
                                Icon="bi-list-check"
-                               Options="ClinicalCatalog.AncillaryServices"
+                               Options="Services"
                                @bind-Value="Model.ServicesText" />
         </div>
+        @if (!Outreach.ChoosesProgramme)
+        {
         <div class="col-md-4">
             <FormLabel Text="Pregnancy Status" Icon="bi-heart" />
             <InputSelect class="form-select" @bind-Value="Model.PregnancyStatus">
@@ -28,12 +30,18 @@
                 }
             </InputSelect>
         </div>
+        }
     </div>
 </FormSection>
 
 @code {
     [Parameter, EditorRequired]
     public AncillaryFormViewModel Model { get; set; } = null!;
+
+    // MedReach does not offer antenatal counselling. Records that already have it keep it.
+    private IReadOnlyList<string> Services => Outreach.ChoosesProgramme
+        ? ClinicalCatalog.AncillaryServices.Where(s => s != ClinicalCatalog.AntenatalCounselling).ToList()
+        : ClinicalCatalog.AncillaryServices;
 
     private readonly Dictionary<string, string> _left = [];
     private ServiceForm _form = ServiceForms.Ancillary;
