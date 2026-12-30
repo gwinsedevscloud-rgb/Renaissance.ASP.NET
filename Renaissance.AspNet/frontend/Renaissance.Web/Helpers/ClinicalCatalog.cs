@@ -125,7 +125,7 @@ public static class ClinicalCatalog
     /// <summary>MedReach does not offer these at Ancillary.</summary>
     private static readonly string[] NotInMedReach = ["Antenatal counselling", "Postnatal follow-up"];
 
-    public static IReadOnlyList<string> MedReachAncillaryServices => AncillaryServices.Except(NotInMedReach).ToList();
+    public static IReadOnlyList<string> MedReachAncillaryServices => [.. AncillaryServices.Except(NotInMedReach), "Dental", "ITN"];
 
     public static IReadOnlyList<string> AncillaryServices { get; } =
     [
