@@ -35,7 +35,7 @@ public class OutreachAccessMiddleware
                 .AsSplitQuery()
                 .FirstOrDefaultAsync(u => u.Id == userId, context.RequestAborted);
 
-            if (user?.MustChangePassword == true
+            if (user is not null && PasswordRules.MustChangeFirst(user)
                 && !context.Request.Path.StartsWithSegments("/api/auth")
                 && context.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() is null)
             {

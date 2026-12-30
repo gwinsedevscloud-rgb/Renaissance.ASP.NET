@@ -7,6 +7,11 @@ public class AuthStateService
 {
     public const string TokenStorageKey = "renaissance.auth.token";
 
+    private const string ReminderKey = "renaissance.auth.password-later";
+
+    /// <summary>A closed password reminder comes back after this long, and at every sign-in.</summary>
+    public static readonly TimeSpan ReminderPause = TimeSpan.FromHours(1);
+
     private readonly ProtectedSessionStorage _session;
 
     public AuthStateService(ProtectedSessionStorage session)
@@ -53,8 +58,24 @@ public class AuthStateService
         User = user;
         IsReady = true;
         await _session.SetAsync(TokenStorageKey, token);
+        await _session.DeleteAsync(ReminderKey);
         Changed?.Invoke();
     }
+
+    public async Task<DateTime?> ReminderClosedAtAsync()
+    {
+        try
+        {
+            var result = await _session.GetAsync<DateTime>(ReminderKey);
+            return result.Success ? result.Value : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public async Task CloseReminderAsync() => await _session.SetAsync(ReminderKey, DateTime.UtcNow);
 
     public void SetSession(string token, CurrentUserDto? user)
     {

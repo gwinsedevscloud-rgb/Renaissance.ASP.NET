@@ -131,7 +131,7 @@
                                     <InputText id="password" type="@(IsNew && CanEmail ? "text" : "password")" class="form-control" @bind-Value="_model.Password" autocomplete="new-password" />
                                 </div>
                                 <div class="form-hint">
-                                    At least 8 characters, with a letter and a number. They choose their own at the next sign-in.@(IsNew ? null : " A new password also unlocks a locked account.")
+                                    At least 8 characters, with a letter and a number. @(Outreach.ChoosesProgramme ? "They are reminded to choose their own." : "They choose their own at the next sign-in.")@(IsNew ? null : " A new password also unlocks a locked account.")
                                 </div>
                             </div>
                             <div class="col-md-6">

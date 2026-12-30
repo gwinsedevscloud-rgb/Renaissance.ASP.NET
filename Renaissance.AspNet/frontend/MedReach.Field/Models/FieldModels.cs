@@ -27,6 +27,8 @@ public sealed class CurrentUserDto
 {
     /// <summary>The server refuses everything else until the password is changed.</summary>
     public bool MustChangePassword { get; set; }
+    /// <summary>Reminded to change it, but free to go on.</summary>
+    public bool ShouldChangePassword { get; set; }
     public Guid Id { get; set; }
     public string? OrganizationCode { get; set; }
     public string UserName { get; set; } = string.Empty;

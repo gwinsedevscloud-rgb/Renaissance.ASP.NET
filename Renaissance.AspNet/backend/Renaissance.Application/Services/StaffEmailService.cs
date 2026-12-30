@@ -113,7 +113,9 @@ public class StaffEmailService(IApplicationDbContext db, IEmailSender sender) : 
         var notes = new List<string>();
         if (password is not null)
         {
-            notes.Add("You will be asked to choose your own password the first time you sign in. The password above then stops working.");
+            notes.Add(user.TenantId == Tenant.DefaultTenantId
+                ? "Please choose your own password soon. After you sign in, use Change password in the menu under your name. MedReach will remind you until you do."
+                : "You will be asked to choose your own password the first time you sign in. The password above then stops working.");
         }
         else
         {

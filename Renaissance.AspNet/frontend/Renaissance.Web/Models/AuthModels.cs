@@ -43,6 +43,8 @@ public class CurrentUserDto
 {
     /// <summary>Nothing else can be opened until the password is changed.</summary>
     public bool MustChangePassword { get; set; }
+    /// <summary>Reminded to change it, but free to go on.</summary>
+    public bool ShouldChangePassword { get; set; }
     public Guid Id { get; set; }
     public Guid? TenantId { get; set; }
     public string? TenantName { get; set; }

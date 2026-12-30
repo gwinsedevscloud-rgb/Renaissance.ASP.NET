@@ -67,7 +67,7 @@
                         </li>
                         <li>
                             <a class="dropdown-item" href="password">
-                                <i class="bi bi-key me-2"></i>Change password
+                                <i class="bi bi-key me-2"></i>Change password@(Auth.User?.ShouldChangePassword == true ? " (please do)" : null)
                             </a>
                         </li>
                         <li>
@@ -99,6 +99,7 @@
     <main class="field-main">
         @if (Auth.IsAuthenticated)
         {
+            <MedReach.Field.Components.PasswordNotice />
             <MedReach.Field.Components.StockNotice />
         }
         @Body

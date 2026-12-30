@@ -254,7 +254,7 @@
                         }
                         <li>
                             <a class="dropdown-item" href="/change-password">
-                                <i class="bi bi-key me-2"></i>Change password
+                                <i class="bi bi-key me-2"></i>Change password@(Auth.User?.ShouldChangePassword == true ? " (please do)" : null)
                             </a>
                         </li>
                         <li>
@@ -305,6 +305,7 @@
                 </div>
             }
 
+            <PasswordNotice @rendermode="InteractiveServer" />
             <StockAlertBanner @rendermode="InteractiveServer" />
 
             @if (_denied)

@@ -14,6 +14,11 @@ public sealed class AuthSessionService
     private const string TokenKey = "mr.field.token";
     private const string UserKey = "mr.field.user";
     private const string ExpiresKey = "mr.field.expires";
+    private const string ReminderKey = "mr.field.passwordLater";
+
+    /// <summary>A closed password reminder comes back after this long, and after signing out.</summary>
+    public static readonly TimeSpan ReminderPause = TimeSpan.FromHours(1);
+
     private readonly IJSRuntime _js;
 
     public AuthSessionService(IJSRuntime js) => _js = js;
@@ -80,8 +85,16 @@ public sealed class AuthSessionService
         await _js.InvokeVoidAsync("localStorage.removeItem", TokenKey);
         await _js.InvokeVoidAsync("localStorage.removeItem", UserKey);
         await _js.InvokeVoidAsync("localStorage.removeItem", ExpiresKey);
+        await _js.InvokeVoidAsync("localStorage.removeItem", ReminderKey);
         Changed?.Invoke();
     }
+
+    public async Task<DateTime?> ReminderClosedAtAsync()
+        => DateTime.TryParse(await _js.InvokeAsync<string?>("localStorage.getItem", ReminderKey), null,
+            System.Globalization.DateTimeStyles.RoundtripKind, out var closed) ? closed : null;
+
+    public async Task CloseReminderAsync()
+        => await _js.InvokeVoidAsync("localStorage.setItem", ReminderKey, DateTime.UtcNow.ToString("O"));
 }
 
 public sealed class DeviceIdentityService

@@ -46,6 +46,8 @@ public class CurrentUserDto
 {
     /// <summary>Until the password is changed, every other request is refused.</summary>
     public bool MustChangePassword { get; set; }
+    /// <summary>The password was given by someone else or is easy to guess. The person is reminded to change it.</summary>
+    public bool ShouldChangePassword { get; set; }
     public Guid Id { get; set; }
     public Guid? TenantId { get; set; }
     public string? TenantName { get; set; }

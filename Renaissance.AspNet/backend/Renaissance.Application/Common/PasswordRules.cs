@@ -1,3 +1,5 @@
+using Renaissance.Domain.Entities;
+
 namespace Renaissance.Application.Common;
 
 /// <summary>The one place that says what a sign-in password must look like.</summary>
@@ -6,6 +8,9 @@ public static class PasswordRules
     public const int MinimumLength = 8;
     public const int WrongTriesAllowed = 5;
     public static readonly TimeSpan LockDuration = TimeSpan.FromMinutes(15);
+
+    /// <summary>MedReach staff may go on working with the password they were given and are only reminded to choose their own.</summary>
+    public static bool MustChangeFirst(AppUser user) => user.MustChangePassword && user.TenantId != Tenant.DefaultTenantId;
 
     // The starting passwords were "Role@123", so a common word with a few numbers or signs around it is refused.
     private static readonly HashSet<string> GuessableWords = new(StringComparer.OrdinalIgnoreCase)
