@@ -15,7 +15,7 @@
 
 <PageTitle>Pharmacy - MedReach</PageTitle>
 
-<StationHeader Title="Pharmacy" Subtitle="Pick the patient, tap the medicine, give it" Icon="bi-capsule" />
+<StationHeader Title="Pharmacy" Subtitle="@($"Pick the patient, tap the medicine, {Give.ToLowerInvariant()} it")" Icon="bi-capsule" />
 <DataCollector />
 
 @if (!Auth.IsAuthenticated)
@@ -191,7 +191,7 @@ else
         <div class="rx-actions">
             <button type="button" class="btn btn-primary btn-lg rx-give" disabled="@(_busy || _lines.Count == 0)" @onclick="() => SaveAsync(true)">
                 <i class="bi bi-check2-circle me-1"></i>
-                @(_busy ? "Saving…" : _lines.Count == 0 ? "Give medicine" : _lines.Count == 1 ? "Give 1 medicine" : $"Give {_lines.Count} medicines")
+                @(_busy ? "Saving…" : _lines.Count == 0 ? $"{Give} medicine" : _lines.Count == 1 ? $"{Give} 1 medicine" : $"{Give} {_lines.Count} medicines")
             </button>
             <button type="button" class="btn btn-outline-secondary" disabled="@(_busy || _lines.All(l => l.PrescriptionId is not null))" @onclick="() => SaveAsync(false)">
                 Save for later
@@ -201,6 +201,8 @@ else
 }
 
 @code {
+    private string Give => Cache.UsesDrugList ? "Dispense" : "Give";
+
     private sealed record Option(string Category, string Name, string Dosage, string Frequency, string Duration);
 
     private sealed class Line

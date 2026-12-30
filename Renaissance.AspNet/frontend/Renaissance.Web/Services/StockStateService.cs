@@ -95,6 +95,14 @@ public sealed class StockStateService
         return next;
     }
 
+    /// <summary>Folds the message now. It opens again after the usual hour.</summary>
+    public async Task CloseNoticeAsync()
+    {
+        _noticeUser = _auth.User?.Id;
+        _noticeSince = StockNoticeClock.Closed(DateTime.UtcNow);
+        await StoreAsync("localStorage.setItem", NoticeKey, StockNoticeClock.Save(_noticeUser, _noticeSince.Value));
+    }
+
     private async Task StoreAsync(string function, params object?[] values)
     {
         try

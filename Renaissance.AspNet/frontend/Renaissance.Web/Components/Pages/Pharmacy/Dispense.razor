@@ -7,7 +7,7 @@
 @inject StockStateService Stock
 @inject OutreachStateService Outreach
 
-<PageTitle>Give Medicine - MedReach</PageTitle>
+<PageTitle>@Give Medicine - MedReach</PageTitle>
 
 @if (_loading)
 {
@@ -20,7 +20,7 @@ else if (_patient is null)
 else
 {
     <div class="module-page rx-page">
-        <PageHeader Title="Give medicine" Subtitle="@($"{ClientDisplayHelper.DisplayName(_patient)} · {_patient.ClientNumber}")" Icon="bi-capsule" IconBgClass="feature-icon-violet" />
+        <PageHeader Title="@($"{Give} medicine")" Subtitle="@($"{ClientDisplayHelper.DisplayName(_patient)} · {_patient.ClientNumber}")" Icon="bi-capsule" IconBgClass="feature-icon-violet" />
 
         <WithPatientChecks PatientId="PatientId">
         @if (ListOnly)
@@ -30,7 +30,7 @@ else
                 @if (_consultations.Count == 0)
                 {
                     <p class="mb-0"><span class="stock-pill is-low">No consultation recorded</span>
-                        Nothing was prescribed for this patient yet. Only give medicine if you are sure, or send the patient to consultation first.</p>
+                        Nothing was prescribed for this patient yet. Only @(Give.ToLowerInvariant()) medicine if you are sure, or send the patient to consultation first.</p>
                 }
                 else
                 {
@@ -91,7 +91,7 @@ else
         </div>
 
         <div class="section-card rx-card">
-            <h2 class="rx-step"><span>2</span> Check and give</h2>
+            <h2 class="rx-step"><span>2</span> Check and @(Give.ToLowerInvariant())</h2>
 
             @if (_lines.Count == 0)
             {
@@ -134,7 +134,7 @@ else
                         else
                         {
                             <button type="button" class="btn btn-outline-danger rx-remove" disabled="@_saving" @onclick="() => DeclineAsync(line)">
-                                Can't give
+                                Can't @(Give.ToLowerInvariant())
                             </button>
                         }
                     </div>
@@ -220,10 +220,10 @@ else
             <div class="rx-actions">
                 <button type="button" class="btn btn-primary btn-lg rx-give" disabled="@(_saving || _lines.Count == 0)" @onclick="() => GiveAsync(false)">
                     <i class="bi bi-check2-circle me-1"></i>
-                    @(_saving ? "Saving…" : _lines.Count == 0 ? "Give medicine" : _lines.Count == 1 ? "Give 1 medicine" : $"Give {_lines.Count} medicines")
+                    @(_saving ? "Saving…" : _lines.Count == 0 ? $"{Give} medicine" : _lines.Count == 1 ? $"{Give} 1 medicine" : $"{Give} {_lines.Count} medicines")
                 </button>
                 <button type="button" class="btn btn-outline-primary" disabled="@(_saving || _lines.Count == 0)" @onclick="() => GiveAsync(true)">
-                    Give and refer
+                    @Give and refer
                 </button>
                 <button type="button" class="btn btn-outline-secondary" disabled="@(_saving || !_lines.Any(l => l.Id is null))" @onclick="SaveForLaterAsync">
                     Save for later
@@ -260,6 +260,8 @@ else
 }
 
 @code {
+    private string Give => Outreach.ChoosesProgramme ? "Dispense" : "Give";
+
     [Parameter] public Guid PatientId { get; set; }
 
     private sealed record Option(string Category, string Name, string Dosage, string Frequency, string Duration);

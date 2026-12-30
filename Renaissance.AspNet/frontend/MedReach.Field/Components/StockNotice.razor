@@ -29,6 +29,10 @@
                 }
             </div>
         </div>
+        @if (Cache.UsesDrugList)
+        {
+            <button type="button" class="btn-close stock-banner-close" aria-label="Close" title="Close. It comes back in an hour." @onclick="CloseAsync"></button>
+        }
     </div>
 }
 
@@ -53,6 +57,12 @@
     }
 
     private void OnChanged() => _ = InvokeAsync(UpdateAsync);
+
+    private async Task CloseAsync()
+    {
+        await Stock.CloseNoticeAsync();
+        await UpdateAsync();
+    }
 
     private async Task UpdateAsync()
     {

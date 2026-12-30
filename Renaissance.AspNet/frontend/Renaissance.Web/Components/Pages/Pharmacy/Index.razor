@@ -2,13 +2,14 @@
 @rendermode InteractiveServer
 @inject RenaissanceApiClient Api
 @inject StockStateService Stock
+@inject OutreachStateService Outreach
 
 <PageTitle>Pharmacy - MedReach</PageTitle>
 
 <div class="module-page rx-page">
-    <PageHeader Title="Pharmacy" Subtitle="Find the patient, tap the medicine, give it" Icon="bi-capsule" IconBgClass="feature-icon-violet" />
+    <PageHeader Title="Pharmacy" Subtitle="@($"Find the patient, tap the medicine, {Give.ToLowerInvariant()} it")" Icon="bi-capsule" IconBgClass="feature-icon-violet" />
 
-    <PatientQuickSearch CreateHrefPrefix="/pharmacy/dispense" ActionLabel="Give medicine" />
+    <PatientQuickSearch CreateHrefPrefix="/pharmacy/dispense" ActionLabel="@($"{Give} medicine")" />
 
     @if (_loading)
     {
@@ -20,7 +21,7 @@
             <h2 class="rx-step">Waiting for medicine <span class="rx-count">@_waiting.Count</span></h2>
             @if (_waiting.Count == 0)
             {
-                <p class="text-muted mb-0">Nobody is waiting. Search for a patient above to give medicine.</p>
+                <p class="text-muted mb-0">Nobody is waiting. Search for a patient above to @(Give.ToLowerInvariant()) medicine.</p>
             }
             @foreach (var group in _waiting)
             {
@@ -33,7 +34,7 @@
                             <span class="record-chip"><i class="bi bi-capsule"></i>@(p.DrugName ?? "Medicine")</span>
                         }
                     </span>
-                    <span class="btn btn-primary">Give <i class="bi bi-arrow-right ms-1"></i></span>
+                    <span class="btn btn-primary">@Give <i class="bi bi-arrow-right ms-1"></i></span>
                 </a>
             }
         </div>
@@ -80,6 +81,8 @@
 </div>
 
 @code {
+    private string Give => Outreach.ChoosesProgramme ? "Dispense" : "Give";
+
     private bool _loading = true;
     private List<IGrouping<Guid, PharmacyPrescription>> _waiting = [];
     private List<PharmacyPrescription> _recent = [];

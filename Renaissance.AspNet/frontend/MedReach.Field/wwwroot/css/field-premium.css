@@ -3448,6 +3448,9 @@ body:has(.field-login) #app {
 .stock-more { border: 0; background: rgba(255, 255, 255, 0.75); color: inherit; }
 .stock-more:hover { background: #fff; }
 
+@media (max-width: 575.98px) { .stock-banner .stock-pill { white-space: normal; text-align: left; } }
+.stock-banner-close { flex-shrink: 0; align-self: flex-start; margin: 0.15rem 0 0 0.25rem; padding: 0.5rem; }
+
 /* The message folded into an icon */
 .stock-folded { justify-content: flex-end; margin: -0.5rem 0 0.75rem; }
 .stock-bell-btn { display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.35rem 0.75rem; border: 1px solid #f2c94c; border-radius: 2rem; background: #fff4c2; color: #5b3a00; font-size: var(--fs-sm); font-weight: 600; }

@@ -3,6 +3,7 @@
 @rendermode InteractiveServer
 @inject RenaissanceApiClient Api
 @inject AuthStateService Auth
+@inject OutreachStateService Outreach
 @inject NavigationManager Nav
 
 <PageTitle>Patient Dashboard - MedReach</PageTitle>
@@ -99,7 +100,7 @@ else
                 @if (Auth.HasModule(AppModule.Consultations)) { <ActionChip Href="@($"/consultations/create/{patientId}")" Icon="bi-clipboard2-pulse" Label="Consultation" CssClass="pd-chip pd-chip-consult" /> }
                 @if (Auth.HasModule(AppModule.Pharmacy))
                 {
-                    <ActionChip Href="@($"/pharmacy/dispense/{patientId}")" Icon="bi-capsule" Label="Give medicine" CssClass="pd-chip pd-chip-pharmacy" />
+                    <ActionChip Href="@($"/pharmacy/dispense/{patientId}")" Icon="bi-capsule" Label="@(Outreach.ChoosesProgramme ? "Dispense medicine" : "Give medicine")" CssClass="pd-chip pd-chip-pharmacy" />
                 }
                 @if (Auth.HasModule(AppModule.Laboratory)) { <ActionChip Href="@($"/laboratory/create/{patientId}")" Icon="bi-droplet-half" Label="Laboratory" CssClass="pd-chip pd-chip-lab" /> }
                 @if (Auth.HasModule(AppModule.Dental)) { <ActionChip Href="@($"/dental/create/{patientId}")" Icon="bi-emoji-smile" Label="Dental" CssClass="pd-chip pd-chip-dental" /> }

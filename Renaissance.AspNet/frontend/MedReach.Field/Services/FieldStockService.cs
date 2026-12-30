@@ -92,6 +92,14 @@ public sealed class FieldStockService
         return next;
     }
 
+    /// <summary>Folds the message now. It opens again after the usual hour.</summary>
+    public async Task CloseNoticeAsync()
+    {
+        _noticeUser = _auth.User?.Id;
+        _noticeSince = StockNoticeClock.Closed(DateTime.UtcNow);
+        await _js.InvokeVoidAsync("localStorage.setItem", NoticeKey, StockNoticeClock.Save(_noticeUser, _noticeSince.Value));
+    }
+
     /// <summary>All that is on the shelf.</summary>
     public int OnShelf(FieldStockDto item) => Math.Max(0, item.QuantityOnHand - _unsent.GetValueOrDefault(item.Name));
 

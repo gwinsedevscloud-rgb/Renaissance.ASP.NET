@@ -23,6 +23,9 @@ public static class StockNoticeClock
         return passed < Open ? (true, began, Open - passed) : (false, began, Open + Folded - passed);
     }
 
+    /// <summary>The start of a round whose message was closed just now: folded for the full hour.</summary>
+    public static DateTime Closed(DateTime now) => now - Open;
+
     /// <summary>What is kept in the browser. It names the person, so the next one to sign in sees the message too.</summary>
     public static string Save(Guid? userId, DateTime since) => $"{userId}|{since.Ticks}";
 

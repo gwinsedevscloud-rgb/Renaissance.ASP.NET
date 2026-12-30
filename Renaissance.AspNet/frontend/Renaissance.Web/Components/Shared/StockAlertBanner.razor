@@ -35,6 +35,10 @@ else if (Stock.Warns && Stock.NoticeOpen)
         {
             <a class="btn btn-sm btn-outline-dark" href="/admin/outreach-stock/@mostUrgent.CareProgramId">Restock</a>
         }
+        @if (Outreach.ChoosesProgramme)
+        {
+            <button type="button" class="btn-close stock-banner-close" aria-label="Close" title="Close. It comes back in an hour." @onclick="CloseAsync"></button>
+        }
     </div>
 }
 
@@ -89,6 +93,12 @@ else if (Stock.Warns && Stock.NoticeOpen)
                 string.Join(", ", fresh.Select(a => a.IsOut ? $"{a.Name} finished" : $"{a.Name}: {a.QuantityOnHand} left")));
         }
     });
+
+    private async Task CloseAsync()
+    {
+        await Stock.CloseNoticeAsync();
+        await UpdateNoticeAsync();
+    }
 
     private async Task UpdateNoticeAsync()
     {
