@@ -1,11 +1,15 @@
 @* Step 1: name, place, dates and code. *@
 <div class="setup-fields">
     <label class="is-wide">Outreach name
-        <input class="form-control" maxlength="200" @bind="Form.Name" />
+        <input class="form-control" maxlength="200" @bind="Form.Name" @bind:after="EditedAsync" />
     </label>
     <label class="is-wide">Location
-        <input class="form-control" maxlength="200" list="setup-places" placeholder="Town or community" @bind="Form.TargetCommunity" />
+        <input class="form-control" maxlength="200" list="setup-places" placeholder="Town or community" @bind="Form.TargetCommunity" @bind:after="EditedAsync" />
         <datalist id="setup-places">@foreach (var place in Places) { <option value="@place"></option> }</datalist>
+        @if (Before is not null && !Before.Equals(Form.TargetCommunity?.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            <button type="button" class="setup-same" @onclick="UseBefore"><i class="bi bi-geo-alt" aria-hidden="true"></i> Same place again: @Before</button>
+        }
     </label>
     <label>First day
         <input type="date" class="form-control" value="@Form.StartDate.ToString("yyyy-MM-dd")" @onchange="SetStart" />
@@ -50,6 +54,10 @@
     [Parameter, EditorRequired] public SaveCareProgramRequest Form { get; set; } = default!;
     [Parameter] public List<CareProgramDto> Programs { get; set; } = [];
     [Parameter] public Guid? OwnId { get; set; }
+    /// <summary>Where the outreach being copied was held, offered as a shortcut.</summary>
+    [Parameter] public string? Before { get; set; }
+    /// <summary>Told when the name, place, dates or code change, for a page that shows them elsewhere too.</summary>
+    [Parameter] public EventCallback OnEdited { get; set; }
 
     private int Days => DaySplit.Dates(Form.StartDate, Form.EndDate).Count;
 
@@ -60,10 +68,22 @@
     private IEnumerable<string> Places => Programs.Select(p => p.TargetCommunity?.Trim())
         .OfType<string>().Where(p => p.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Order();
 
-    private void SetCode(ChangeEventArgs e) => Form.OutreachCode = (e.Value?.ToString() ?? string.Empty).Trim().ToUpperInvariant();
+    private Task EditedAsync() => OnEdited.InvokeAsync();
+
+    private Task UseBefore()
+    {
+        Form.TargetCommunity = Before;
+        return EditedAsync();
+    }
+
+    private Task SetCode(ChangeEventArgs e)
+    {
+        Form.OutreachCode = (e.Value?.ToString() ?? string.Empty).Trim().ToUpperInvariant();
+        return EditedAsync();
+    }
 
     // The length of the outreach is kept when its first day moves.
-    private void SetStart(ChangeEventArgs e)
+    private Task SetStart(ChangeEventArgs e)
     {
         if (DateTime.TryParse(e.Value?.ToString(), out var date))
         {
@@ -71,14 +91,18 @@
             Form.StartDate = date.Date;
             Form.EndDate = Form.StartDate + (length < TimeSpan.Zero ? TimeSpan.Zero : length);
         }
+
+        return EditedAsync();
     }
 
-    private void SetEnd(ChangeEventArgs e)
+    private Task SetEnd(ChangeEventArgs e)
     {
         if (DateTime.TryParse(e.Value?.ToString(), out var date))
         {
             Form.EndDate = date.Date;
         }
+
+        return EditedAsync();
     }
 
     private void SetCards(ChangeEventArgs e)

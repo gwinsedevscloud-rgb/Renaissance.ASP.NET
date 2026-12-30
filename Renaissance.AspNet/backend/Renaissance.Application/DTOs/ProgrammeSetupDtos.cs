@@ -41,6 +41,18 @@ public class SaveServicePointsRequest
     public List<AppModule> ServicePoints { get; set; } = [];
 }
 
+/// <summary>A new outreach like an earlier one: its own details, and which parts to take over.</summary>
+public class CopyProgrammeRequest
+{
+    public SaveCareProgramRequest Program { get; set; } = new();
+    public bool ServicePoints { get; set; } = true;
+    public bool Staff { get; set; } = true;
+    public bool Items { get; set; } = true;
+    public bool LabTests { get; set; } = true;
+    /// <summary>Off, the medicines and tests are taken over and their quantities are entered again.</summary>
+    public bool Quantities { get; set; } = true;
+}
+
 public class FinishSetupRequest
 {
     /// <summary>Start the outreach straight away, so its staff can sign in.</summary>

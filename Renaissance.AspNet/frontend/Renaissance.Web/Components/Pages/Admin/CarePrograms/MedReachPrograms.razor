@@ -12,9 +12,15 @@
             <h1>Care programs</h1>
             <p>@Summary</p>
         </div>
-        <button type="button" class="btn btn-primary cp-new" @onclick="OpenWelcome">
-            <i class="bi bi-plus-lg" aria-hidden="true"></i> Set up an outreach
-        </button>
+        <div class="cp-head-actions">
+            @if (_admin && Main.Any())
+            {
+                <a class="btn btn-outline-primary cp-new" href="/admin/care-programs/clone"><i class="bi bi-copy" aria-hidden="true"></i> Clone an outreach</a>
+            }
+            <button type="button" class="btn btn-primary cp-new" @onclick="OpenWelcome">
+                <i class="bi bi-plus-lg" aria-hidden="true"></i> Set up an outreach
+            </button>
+        </div>
     </header>
 
     @if (_error is not null)
@@ -75,6 +81,14 @@
                     </a>
                 }
             </div>
+            @if (_admin && Main.Any())
+            {
+                <a class="cp-copy" href="/admin/care-programs/clone">
+                    <i class="bi bi-copy" aria-hidden="true"></i>
+                    <span><strong>Clone an earlier outreach</strong>Same service points, staff, medicines and tests. Change only what is different.</span>
+                    <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                </a>
+            }
             @if (Main.Where(p => p.Status == CareProgramStatus.Draft && p.SetupStep is > 0 and < Finished).MaxBy(p => p.CreatedDate) is { } unfinished && _admin)
             {
                 <a class="cp-resume" href="@($"/admin/care-programs/setup/{unfinished.Id}")">
@@ -248,6 +262,10 @@
                 <a class="btn btn-sm @(ready || program.Status != CareProgramStatus.Draft ? "btn-outline-primary" : "btn-primary")" href="@OpenHref(program)">
                     @(program.Status == CareProgramStatus.Draft && !ready ? "Continue setup" : program.Status == CareProgramStatus.Active ? "Manage" : "Open")
                 </a>
+                if (_admin && program.ProgramType != CareProgramType.Secondary)
+                {
+                    <a class="btn btn-sm btn-link" href="@($"/admin/care-programs/clone/{program.Id}")" aria-label="@($"Clone {program.Name} to a new outreach")"><i class="bi bi-copy" aria-hidden="true"></i> Clone</a>
+                }
                 if (program.LinkedClinicalModule is null && program.PatientIdMode == PatientIdMode.PreGenerated)
                 {
                     <a class="btn btn-sm btn-link" href="@($"/admin/care-programs/{program.Id}/print-tags")">Print cards</a>

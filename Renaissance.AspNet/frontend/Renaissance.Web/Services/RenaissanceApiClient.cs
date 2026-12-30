@@ -1014,6 +1014,12 @@ public class RenaissanceApiClient
     public Task<ProgrammeSetup> FinishSetupAsync(Guid programId, bool start, CancellationToken ct = default)
         => SaveSetupAsync(HttpMethod.Post, programId, "finish", new { Start = start }, ct);
 
+    public Task<ProgrammeSetup> GetProgrammeCopyAsync(Guid programId, CancellationToken ct = default)
+        => GetRequiredAsync<ProgrammeSetup>($"api/care-programs/{programId}/setup/copy", ct);
+
+    public Task<ProgrammeSetup> CopyProgrammeAsync(Guid programId, CopyProgrammeRequest request, CancellationToken ct = default)
+        => SaveSetupAsync(HttpMethod.Post, programId, "copy", request, ct);
+
     public async Task ReachSetupStepAsync(Guid programId, int step, CancellationToken ct = default)
     {
         using var response = await _http.PutAsync($"api/care-programs/{programId}/setup/step/{step}", null, ct);

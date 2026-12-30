@@ -1,0 +1,275 @@
+@* Makes a new outreach from an earlier one: choose it, choose what to take over, then change what is different. *@
+@page "/admin/care-programs/clone"
+@page "/admin/care-programs/clone/{Id:guid}"
+@rendermode InteractiveServer
+@inject RenaissanceApiClient Api
+@inject AuthStateService Auth
+@inject NavigationManager Nav
+@inject OutreachStateService Outreach
+
+<PageTitle>Clone an outreach - MedReach</PageTitle>
+
+<div class="setup-page clone-page">
+    <header class="clone-hero">
+        <a class="setup-exit" href="/admin/care-programs"><i class="bi bi-arrow-left" aria-hidden="true"></i> Care programs</a>
+        @if (_from is null)
+        {
+            <h1>Clone an outreach</h1>
+            <p>Start from one you have already set up. You change only what is different.</p>
+        }
+        else
+        {
+            <h1>A new outreach like @From.Name</h1>
+            <p>Nothing changes on the old one. Its patients and records stay with it.</p>
+        }
+    </header>
+
+    @if (_loading)
+    {
+        <LoadingState Message="Loading the outreach..." />
+    }
+    else if (_from is null)
+    {
+        @if (_error is not null)
+        {
+            <div class="alert alert-danger" role="alert">@_error</div>
+        }
+        <h2 class="clone-heading">Which one do you want to clone?</h2>
+        @if (_programs.Count == 0)
+        {
+            <p class="setup-blank">There is no outreach to clone yet. <a href="/admin/care-programs">Set up the first one</a>.</p>
+        }
+        <div class="clone-picks">
+            @foreach (var program in _programs.OrderBy(p => p.Status == CareProgramStatus.Draft).ThenByDescending(p => p.StartDate))
+            {
+                <a class="clone-pick @(program.ProgramType == CareProgramType.VisionFirstPlus ? "is-vision" : null)" href="@($"/admin/care-programs/clone/{program.Id}")" @key="program.Id">
+                    <span class="clone-pick-photo">
+                        <img src="@(program.ProgramType == CareProgramType.VisionFirstPlus ? "images/login/eye.png" : "images/login/dental.png")" alt="" />
+                        <span>@ProgrammeNames.Short(program.ProgramType)</span>
+                    </span>
+                    <span class="clone-pick-text">
+                        <strong>@program.Name</strong>
+                        <span>@(string.IsNullOrWhiteSpace(program.TargetCommunity) ? "Location not set" : program.TargetCommunity), @program.StartDate.ToString("MMM yyyy")</span>
+                        <span>@program.FlowModules.Count service points, @program.Staff.Count staff</span>
+                        <span class="clone-pick-go">Clone this one <i class="bi bi-arrow-right" aria-hidden="true"></i></span>
+                    </span>
+                </a>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="clone-layout">
+            <div>
+                <section aria-labelledby="clone-take">
+                    <h2 class="clone-heading" id="clone-take">What to take over</h2>
+                    <div class="clone-tiles">
+                        @Tile("is-points", "bi-signpost-split", "Service points", From.FlowModules.Count, From.FlowModules.Select(ProgrammeNames.ServicePoint), _copy.ServicePoints, on => _copy.ServicePoints = on)
+                        @Tile("is-staff", "bi-people", "Staff", From.Staff.Count, From.Staff.Select(s => s.FullName), _copy.Staff, on => _copy.Staff = on)
+                        @if (From.FlowModules.Contains(AppModule.Pharmacy))
+                        {
+                            @Tile("is-items", "bi-capsule", "Medicines and items", _from.Items.Count, _from.Items.Select(i => i.Name), _copy.Items, on => _copy.Items = on)
+                        }
+                        @if (From.FlowModules.Contains(AppModule.Laboratory))
+                        {
+                            @Tile("is-tests", "bi-droplet-half", "Laboratory tests", _from.LabTests.Count, _from.LabTests.Select(i => i.Name), _copy.LabTests, on => _copy.LabTests = on)
+                        }
+                    </div>
+                    @if (TakesStock)
+                    {
+                        <label class="clone-amounts">
+                            <input type="checkbox" class="form-check-input" @bind="_copy.Quantities" />
+                            <span><strong>Use the same quantities</strong>@(_copy.Quantities
+                                ? $"{Units:N0} units in all, shared over {Days} {(Days == 1 ? "day" : "days")}. You can change any of them next."
+                                : "You will enter how many of each you have next.")</span>
+                        </label>
+                    }
+                </section>
+
+                <section class="setup-card clone-new" aria-labelledby="clone-new">
+                    <h2 class="clone-heading" id="clone-new">What is different this time</h2>
+                    <SetupProgram Form="_copy.Program" Programs="_programs" Before="@Place" OnEdited="Refresh" />
+                </section>
+            </div>
+
+            <aside class="clone-ticket" aria-label="Your new outreach">
+                <span class="clone-ticket-type"><i class="bi @ProgrammeNames.Icon(From.ProgramType)" aria-hidden="true"></i> @ProgrammeNames.Full(From.ProgramType)</span>
+                <h2>@(string.IsNullOrWhiteSpace(_copy.Program.Name) ? "Your new outreach" : _copy.Program.Name)</h2>
+                <p>@(string.IsNullOrWhiteSpace(_copy.Program.TargetCommunity) ? "Location not entered yet" : _copy.Program.TargetCommunity)</p>
+                <p>@_copy.Program.StartDate.ToString("d MMM") – @_copy.Program.EndDate.ToString("d MMM yyyy")</p>
+                <code title="Outreach code">@_copy.Program.OutreachCode</code>
+                <ul>
+                    @Line(_copy.ServicePoints, "Service points", From.FlowModules.Count)
+                    @Line(_copy.Staff, "Staff", From.Staff.Count)
+                    @if (From.FlowModules.Contains(AppModule.Pharmacy)) { @Line(_copy.Items, "Medicines and items", _from.Items.Count) }
+                    @if (From.FlowModules.Contains(AppModule.Laboratory)) { @Line(_copy.LabTests, "Laboratory tests", _from.LabTests.Count) }
+                </ul>
+                @if (_error is not null)
+                {
+                    <div class="alert alert-danger" role="alert">@_error</div>
+                }
+                <button type="button" class="btn clone-go" disabled="@_busy" @onclick="CreateAsync">
+                    @if (_busy) { <span class="spinner-border spinner-border-sm" aria-hidden="true"></span> }
+                    Create new outreach
+                </button>
+                <small>It is saved as a draft. You check it before it starts.</small>
+            </aside>
+        </div>
+    }
+</div>
+
+@code {
+    private const int CodeLength = 12;
+
+    [Parameter] public Guid? Id { get; set; }
+
+    private bool _loading = true;
+    private bool _busy;
+    private string? _error;
+    private ProgrammeSetup? _from;
+    private CopyProgrammeRequest _copy = new();
+    private List<CareProgramDto> _programs = [];
+
+    private CareProgramDto From => _from!.Program;
+
+    private string? Place => string.IsNullOrWhiteSpace(From.TargetCommunity) ? null : From.TargetCommunity.Trim();
+
+    private int Days => DaySplit.Dates(_copy.Program.StartDate, _copy.Program.EndDate).Count;
+
+    private IEnumerable<SetupItem> Stock => (_copy.Items ? _from!.Items : []).Concat(_copy.LabTests ? _from!.LabTests : []);
+
+    private bool TakesStock => Stock.Any(i => i.Quantity > 0);
+
+    private long Units => Stock.Sum(i => (long)i.Quantity);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Outreach.ChoosesProgramme || !Auth.HasModule(AppModule.Administration))
+        {
+            Nav.NavigateTo("/admin/care-programs");
+            return;
+        }
+
+        if (!_loading && _from?.Program.Id == Id)
+        {
+            return;
+        }
+
+        _loading = true;
+        _error = null;
+        _from = null;
+        try
+        {
+            _programs = (await Api.GetCareProgramsAsync()).Where(p => p.ProgramType != CareProgramType.Secondary).ToList();
+            if (Id is { } id)
+            {
+                var from = await Api.GetProgrammeCopyAsync(id);
+                _copy = Start(from.Program);
+                _from = from;
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    /// <summary>The new outreach's details. The location is left empty: it is what usually differs, and reports compare by it.</summary>
+    private CopyProgrammeRequest Start(CareProgramDto from)
+    {
+        var today = NigeriaTime.Today;
+        return new CopyProgrammeRequest
+        {
+            Program = new SaveCareProgramRequest
+            {
+                Guided = true,
+                Name = from.Name,
+                ProgramType = from.ProgramType,
+                StartDate = today,
+                EndDate = today + (from.EndDate.Date - from.StartDate.Date),
+                TargetAudience = from.TargetAudience,
+                TargetAgeGroup = from.TargetAgeGroup,
+                TargetedTreatment = from.TargetedTreatment,
+                PatientIdMode = from.PatientIdMode,
+                BatchSize = from.BatchSize,
+                SerialPadding = from.SerialPadding,
+                OutreachCode = NextCode(from.OutreachCode)
+            }
+        };
+    }
+
+    /// <summary>The next free code: HIM gives HIM2, HIM2 gives HIM3. A year at the end is kept.</summary>
+    private string NextCode(string code)
+    {
+        var used = _programs.Select(p => p.OutreachCode).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var stem = code.TrimEnd([.. "0123456789"]);
+        var digits = code[stem.Length..];
+        var number = 2;
+        if (stem.Length == 0 || digits.Length > 2)
+        {
+            stem = $"{code}-";
+        }
+        else if (digits.Length > 0)
+        {
+            number = int.Parse(digits) + 1;
+        }
+
+        for (; ; number++)
+        {
+            var next = $"{stem[..Math.Min(stem.Length, CodeLength - number.ToString().Length)]}{number}";
+            if (!used.Contains(next))
+            {
+                return next;
+            }
+        }
+    }
+
+    // Runs when the form changes, so that the summary beside it follows.
+    private void Refresh() => _error = null;
+
+    private async Task CreateAsync()
+    {
+        _error = string.IsNullOrWhiteSpace(_copy.Program.TargetCommunity) ? "Enter the location of the new outreach." : null;
+        if (_error is not null)
+        {
+            return;
+        }
+
+        _busy = true;
+        try
+        {
+            var made = await Api.CopyProgrammeAsync(From.Id, _copy);
+            await Outreach.LoadAsync(Api);
+            Nav.NavigateTo($"/admin/care-programs/setup/{made.Program.Id}?copied={Uri.EscapeDataString(From.Name)}");
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private RenderFragment Tile(string look, string icon, string name, int count, IEnumerable<string> what, bool on, Action<bool> set) =>
+        @<button type="button" class="clone-tile @look @(on && count > 0 ? "is-on" : null)" role="switch" aria-checked="@(on && count > 0 ? "true" : "false")" disabled="@(count == 0)" @onclick="() => set(!on)">
+            <span class="clone-tile-icon"><i class="bi @icon" aria-hidden="true"></i></span>
+            @if (count > 0) { <span class="clone-switch" aria-hidden="true"></span> }
+            <span class="clone-tile-name"><b>@count</b> @name</span>
+            <span class="clone-tile-what">@(count == 0 ? "None on this outreach. You can add them next." : on ? Some(what) : "Left out. You will add these yourself.")</span>
+        </button>;
+
+    private static string Some(IEnumerable<string> names)
+    {
+        var all = names.ToList();
+        return string.Join(", ", all.Take(3)) + (all.Count > 3 ? $" and {all.Count - 3} more" : null);
+    }
+
+    private static RenderFragment Line(bool on, string name, int count) =>
+        @<li class="@(on && count > 0 ? "is-on" : null)"><i class="bi @(on && count > 0 ? "bi-check-circle-fill" : "bi-circle")" aria-hidden="true"></i> @name <b>@(on && count > 0 ? count.ToString() : "to add")</b></li>;
+}

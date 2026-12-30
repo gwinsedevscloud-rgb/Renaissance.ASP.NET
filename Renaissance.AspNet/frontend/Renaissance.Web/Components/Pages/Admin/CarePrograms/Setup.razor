@@ -41,6 +41,10 @@
     else
     {
         <section class="setup-card" @key="_step">
+            @if (Copied is not null && IsDraft)
+            {
+                <p class="setup-copied" role="status"><i class="bi bi-stars" aria-hidden="true"></i><span>Cloned from <strong>@Copied</strong>. @(_step == Step.Preview ? "Look it over, then start it." : "This part still needs you.")</span></p>
+            }
             <div class="setup-title">
                 <h1 tabindex="-1" @ref="_heading">@Title(_step)</h1>
                 <p>@Hint(_step)</p>
@@ -129,6 +133,9 @@
 
     [Parameter] public string? Kind { get; set; }
     [Parameter] public Guid? Id { get; set; }
+
+    /// <summary>The outreach this one was just copied from.</summary>
+    [SupplyParameterFromQuery] public string? Copied { get; set; }
 
     private Step _step = Step.Program;
     private bool _loading = true;

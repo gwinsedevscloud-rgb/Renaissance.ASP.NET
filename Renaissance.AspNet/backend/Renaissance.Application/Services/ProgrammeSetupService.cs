@@ -17,10 +17,14 @@ public interface IProgrammeSetupService
     /// <summary>Marks a step that is saved elsewhere, such as staff, as done.</summary>
     Task ReachAsync(Guid programId, int step, string actor, CancellationToken cancellationToken = default);
     Task<ProgrammeSetupDto> FinishAsync(Guid programId, bool start, string actor, CancellationToken cancellationToken = default);
+    /// <summary>What a new outreach would take over from this one.</summary>
+    Task<ProgrammeSetupDto> GetCopyAsync(Guid programId, CancellationToken cancellationToken = default);
+    /// <summary>Creates a new draft outreach like this one. Patients, records and stock left over stay with the old one.</summary>
+    Task<ProgrammeSetupDto> CopyAsync(Guid programId, CopyProgrammeRequest request, string actor, CancellationToken cancellationToken = default);
 }
 
 /// <summary>The guided setup of a MedReach HIM or VF+ outreach: service points, staff, medicines, lab tests, then start.</summary>
-public class ProgrammeSetupService(IApplicationDbContext db, ITenantContext tenant, ICareProgramService programs) : IProgrammeSetupService
+public class ProgrammeSetupService(IApplicationDbContext db, ITenantContext tenant, ICareProgramService programs, IDrugListService drugLists) : IProgrammeSetupService
 {
     private const int MaxQuantity = 1_000_000;
     private const int MaxItems = 500;
@@ -137,15 +141,23 @@ public class ProgrammeSetupService(IApplicationDbContext db, ITenantContext tena
         var program = await RequireDraftAsync(programId, cancellationToken);
         Check(program, items, lab: false, draft);
 
+        await WriteItemsAsync(program, items, actor, cancellationToken);
+        Mark(program, ItemsStep, items, draft);
+        await db.SaveChangesAsync(cancellationToken);
+        return await GetAsync(programId, cancellationToken);
+    }
+
+    private async Task WriteItemsAsync(CareProgram program, List<SetupItemDto> items, string actor, CancellationToken cancellationToken)
+    {
         var wanted = items.Where(i => i.Kind != StockCategory.Other).ToList();
-        var listed = await db.ProgramDrugs.Where(d => d.CareProgramId == programId).ToListAsync(cancellationToken);
+        var listed = await db.ProgramDrugs.Where(d => d.CareProgramId == program.Id).ToListAsync(cancellationToken);
         db.ProgramDrugs.RemoveRange(listed.Where(d => !wanted.Any(w => Medicines.Same(w.Name, d.Name))));
         foreach (var item in wanted)
         {
             var drug = listed.FirstOrDefault(d => Medicines.Same(d.Name, item.Name));
             if (drug is null)
             {
-                drug = new ProgramDrug { Id = Guid.NewGuid(), CareProgramId = programId };
+                drug = new ProgramDrug { Id = Guid.NewGuid(), CareProgramId = program.Id };
                 AuditHelper.SetCreated(drug, actor);
                 db.ProgramDrugs.Add(drug);
             }
@@ -163,9 +175,6 @@ public class ProgrammeSetupService(IApplicationDbContext db, ITenantContext tena
         }
 
         await SaveStockAsync(program, items, lab: false, actor, cancellationToken);
-        Mark(program, ItemsStep, items, draft);
-        await db.SaveChangesAsync(cancellationToken);
-        return await GetAsync(programId, cancellationToken);
     }
 
     public async Task<ProgrammeSetupDto> SaveLabTestsAsync(Guid programId, List<SetupItemDto> tests, bool draft, string actor, CancellationToken cancellationToken = default)
@@ -245,6 +254,115 @@ public class ProgrammeSetupService(IApplicationDbContext db, ITenantContext tena
         }
 
         return await GetAsync(programId, cancellationToken);
+    }
+
+    public async Task<ProgrammeSetupDto> GetCopyAsync(Guid programId, CancellationToken cancellationToken = default)
+    {
+        var from = await GetAsync(programId, cancellationToken);
+        var drugs = await db.ProgramDrugs.AsNoTracking().Where(d => d.CareProgramId == programId).ToListAsync(cancellationToken);
+
+        // Medicines that were switched off are not wanted again.
+        from.Items.RemoveAll(i => drugs.Any(d => !d.IsActive && Medicines.Same(d.Name, i.Name)));
+        if (drugs.Count == 0)
+        {
+            // An outreach without a list of its own uses a shared one, so its prescriptions are there.
+            var shared = await drugLists.GetActiveAsync(programId, cancellationToken);
+            foreach (var item in from.Items)
+            {
+                if (shared.FirstOrDefault(d => Medicines.Same(d.Name, item.Name)) is { } drug)
+                {
+                    (item.Category, item.Dosage, item.Frequency, item.Duration) = (drug.Category, drug.Dosage, drug.Frequency, drug.Duration);
+                }
+            }
+        }
+
+        // A medicine that was only on the list, never carried, would just be one more line to fill in.
+        if (from.Program.Status != CareProgramStatus.Draft)
+        {
+            from.Items.RemoveAll(i => i.Quantity < 1);
+            from.LabTests.RemoveAll(i => i.Quantity < 1);
+        }
+
+        from.LabTests.RemoveAll(t => from.Items.Any(i => Medicines.Same(i.Name, t.Name)));
+
+        // People who can no longer sign in are not taken along.
+        var staff = from.Program.Staff.Select(s => s.UserId).ToList();
+        var active = await db.Users.AsNoTracking().Where(u => staff.Contains(u.Id) && u.IsActive && !u.Archived).Select(u => u.Id).ToListAsync(cancellationToken);
+        from.Program.Staff = from.Program.Staff.Where(s => active.Contains(s.UserId)).ToList();
+        return from;
+    }
+
+    public async Task<ProgrammeSetupDto> CopyAsync(Guid programId, CopyProgrammeRequest request, string actor, CancellationToken cancellationToken = default)
+    {
+        var from = await GetCopyAsync(programId, cancellationToken);
+        var details = request.Program;
+        details.Guided = true;
+        details.Draft = false;
+        details.ProgramType = from.Program.ProgramType;
+        details.LinkedClinicalModule = null;
+
+        var points = request.ServicePoints ? from.Program.FlowModules : ProgrammeFlow.Usual(details.ProgramType);
+        var items = request.Items && points.Contains(AppModule.Pharmacy) ? from.Items : [];
+        var tests = request.LabTests && points.Contains(AppModule.Laboratory) ? from.LabTests : [];
+        var sameLength = (details.EndDate.Date - details.StartDate.Date) == (from.Program.EndDate.Date - from.Program.StartDate.Date);
+        foreach (var item in items.Concat(tests))
+        {
+            item.Quantity = request.Quantities ? item.Quantity : 0;
+            if (!sameLength || !request.Quantities)
+            {
+                item.Days = [];
+            }
+        }
+
+        // Everything is checked before the outreach is made, so a refusal leaves nothing half done.
+        if (details.EndDate.Date >= details.StartDate.Date)
+        {
+            var days = new CareProgram { StartDate = details.StartDate.Date, EndDate = details.EndDate.Date };
+            Check(days, items, lab: false, draft: true);
+            Check(days, tests, lab: true, draft: true);
+        }
+
+        var created = await programs.CreateAsync(details, actor, cancellationToken);
+        var program = await RequireDraftAsync(created.Id, cancellationToken);
+        if (request.ServicePoints)
+        {
+            program.ServicePoints = points.Where(m => m != AppModule.Clients).Select(m => m.ToString()).ToList();
+        }
+
+        if (request.Staff)
+        {
+            db.CareProgramStaff.AddRange(from.Program.Staff.Select(s => new CareProgramStaff { CareProgramId = program.Id, UserId = s.UserId }));
+        }
+
+        await WriteItemsAsync(program, items, actor, cancellationToken);
+        await SaveStockAsync(program, tests, lab: true, actor, cancellationToken);
+
+        // What is given to everyone who registers stays that way.
+        var forEveryone = await db.OutreachStockItems.AsNoTracking()
+            .Where(i => i.CareProgramId == programId && !i.Archived && i.GivePerRegistration)
+            .Select(i => i.Name)
+            .ToListAsync(cancellationToken);
+        foreach (var row in db.OutreachStockItems.Local.Where(i => i.CareProgramId == program.Id))
+        {
+            row.GivePerRegistration = forEveryone.Any(name => Medicines.Same(name, row.Name));
+        }
+
+        // The setup opens at the first step that still needs something.
+        static bool Ready(List<SetupItemDto> list) => list.Count > 0 && list.All(i => Missing(i.Kind, i.Name, i.Dosage, i.Frequency, i.Quantity) is null);
+        (int Step, bool Done)[] steps =
+        [
+            (PointsStep, request.ServicePoints),
+            (StaffStep, request.Staff && from.Program.Staff.Count > 0),
+            (ItemsStep, !points.Contains(AppModule.Pharmacy) || Ready(items)),
+            (LabStep, !points.Contains(AppModule.Laboratory) || Ready(tests))
+        ];
+        foreach (var (step, _) in steps.TakeWhile(s => s.Done))
+        {
+            Reach(program, step);
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        return await GetAsync(program.Id, cancellationToken);
     }
 
     private static void Reach(CareProgram program, int step) => program.SetupStep = Math.Max(program.SetupStep, step);

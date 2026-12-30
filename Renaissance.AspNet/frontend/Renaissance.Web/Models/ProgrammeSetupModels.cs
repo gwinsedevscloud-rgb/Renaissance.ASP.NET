@@ -28,6 +28,17 @@ public class SetupItem
     public List<int> Days { get; set; } = [];
 }
 
+/// <summary>A new outreach like an earlier one: its own details, and which parts to take over.</summary>
+public class CopyProgrammeRequest
+{
+    public SaveCareProgramRequest Program { get; set; } = new();
+    public bool ServicePoints { get; set; } = true;
+    public bool Staff { get; set; } = true;
+    public bool Items { get; set; } = true;
+    public bool LabTests { get; set; } = true;
+    public bool Quantities { get; set; } = true;
+}
+
 public class DailyStock
 {
     public List<DateTime> Dates { get; set; } = [];

@@ -42,6 +42,14 @@ public class ProgrammeSetupController(IProgrammeSetupService setup) : Controller
     public Task<ActionResult<ProgrammeSetupDto>> Finish(Guid programId, [FromBody] FinishSetupRequest request, CancellationToken cancellationToken)
         => RunAsync(() => setup.FinishAsync(programId, request.Start, Actor, cancellationToken));
 
+    [HttpGet("copy")]
+    public Task<ActionResult<ProgrammeSetupDto>> GetCopy(Guid programId, CancellationToken cancellationToken)
+        => RunAsync(() => setup.GetCopyAsync(programId, cancellationToken));
+
+    [HttpPost("copy")]
+    public Task<ActionResult<ProgrammeSetupDto>> Copy(Guid programId, [FromBody] CopyProgrammeRequest request, CancellationToken cancellationToken)
+        => RunAsync(() => setup.CopyAsync(programId, request, Actor, cancellationToken));
+
     private async Task<ActionResult<T>> RunAsync<T>(Func<Task<T>> action)
     {
         try

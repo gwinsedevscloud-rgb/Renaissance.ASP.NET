@@ -140,6 +140,13 @@ if isinstance(triage, list) and triage:
 him = "dddddddd-dddd-dddd-dddd-dddddddddddd"
 status, reply = call("care-programs/register-patient", {"careProgramId": him, "fullName": "Rehearsal Person", "age": 40, "ageUnit": "Years", "sex": "Female"}, token)
 check("a new patient can still be registered", status in (200, 201), True) if status in (200, 201) else check("register", (status, reply), 201)
+status, copy = call("care-programs/%s/setup/copy" % him, {"program": {"name": "Cloned outreach", "startDate": "2027-03-01", "endDate": "2027-03-03", "targetCommunity": "Eket", "outreachCode": "CLONE1"}}, token)
+check("an outreach can be cloned", (status, copy["program"]["status"], copy["program"]["registeredCount"]) if status == 200 else (status, copy), (200, "Draft", 0))
+if status == 200:
+    source = call("care-programs/%s/setup/copy" % him, token=token)[1]
+    print("cloned:", len(copy["items"]), "items,", len(copy["labTests"]), "tests,", len(copy["program"]["staff"]), "staff, step", copy["program"]["setupStep"])
+    check("the clone has the same items", [(i["name"], i["quantity"]) for i in copy["items"]], [(i["name"], i["quantity"]) for i in source["items"]])
+    check("the clone has the same service points", copy["program"]["flowModules"], source["program"]["flowModules"])
 stop(process)
 
 stop(start(NEW, ASPNETCORE_ENVIRONMENT="Production"))
