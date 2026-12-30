@@ -55,6 +55,8 @@ public class CareProgramDto
     public List<CareProgramStaffMemberDto> Staff { get; set; } = [];
     /// <summary>How far the guided setup got: 0 when it was not used, 7 when it is finished.</summary>
     public int SetupStep { get; set; }
+    /// <summary>Tablets work with the outreach computer on its Wi-Fi, not with the online server.</summary>
+    public bool WorksOffline { get; set; }
     public List<AppModule> FlowModules { get; set; } = [];
 }
 
@@ -207,6 +209,9 @@ public class CareProgramSummaryDto
     public int RegisteredCount { get; set; }
     public int? BatchSize { get; set; }
     public int AvailableIdCount { get; set; }
+    public bool WorksOffline { get; set; }
+    /// <summary>Its patients are registered on the outreach computer, not here.</summary>
+    public bool RegistersElsewhere { get; set; }
 }
 
 public class OutreachModuleSettingsDto

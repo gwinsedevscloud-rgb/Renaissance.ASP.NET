@@ -224,7 +224,7 @@
     private RenderFragment Card(CareProgramDto program, string look) =>
         @<article class="cp-card @look @(program.Id == ProgramId ? "is-target" : null)" @key="program.Id">
             <div class="cp-card-top">
-                <span class="cp-type"><i class="bi @(program.ProgramType == CareProgramType.Secondary ? "bi-droplet" : ProgrammeNames.Icon(program.ProgramType))" aria-hidden="true"></i> @ProgrammeNames.Short(program.ProgramType)</span>
+                <span class="cp-type"><i class="bi @(program.ProgramType == CareProgramType.Secondary ? "bi-droplet" : ProgrammeNames.Icon(program.ProgramType))" aria-hidden="true"></i> @ProgrammeNames.Short(program.ProgramType)@(program.WorksOffline ? " · Offline" : null)</span>
                 <code title="Outreach code">@program.OutreachCode</code>
             </div>
             <h3>@program.Name</h3>
@@ -286,7 +286,7 @@
         @<article class="cp-live @(program.Id == ProgramId ? "is-target" : null)" @key="program.Id">
             <div class="cp-live-photo">
                 <img src="@Photo(program.ProgramType)" alt="" />
-                <span class="cp-live-on"><i aria-hidden="true"></i>Running</span>
+                <span class="cp-live-on"><i aria-hidden="true"></i>Running @(program.WorksOffline ? "offline" : "online")</span>
                 <code title="Outreach code">@program.OutreachCode</code>
                 <div class="cp-live-title">
                     <span><i class="bi @ProgrammeNames.Icon(program.ProgramType)" aria-hidden="true"></i>@ProgrammeNames.Full(program.ProgramType)</span>
@@ -303,6 +303,10 @@
                         <div class="cp-progress" aria-hidden="true"><span style="width:@(Math.Clamp(day * 100 / days, 0, 100))%"></span></div>
                     </div>
                 </div>
+                @if (program.WorksOffline)
+                {
+                    <p class="cp-live-offline"><i class="bi bi-router" aria-hidden="true"></i>Tablets record on the outreach computer. Figures here change after its records are uploaded.</p>
+                }
                 <div class="cp-live-staff">
                     @if (program.Staff.Count == 0)
                     {

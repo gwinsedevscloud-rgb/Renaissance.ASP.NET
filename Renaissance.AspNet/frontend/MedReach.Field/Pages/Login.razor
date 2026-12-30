@@ -12,6 +12,7 @@
 @inject NavigationManager Nav
 @inject IJSRuntime Js
 @using Microsoft.JSInterop
+@using System.Text.RegularExpressions
 
 <PageTitle>Sign in - MedReach Field</PageTitle>
 
@@ -111,7 +112,7 @@
                             <i class="bi bi-person" aria-hidden="true"></i>
                             <InputText id="username" @bind-Value="_model.UserName" autocomplete="off" autocapitalize="none" />
                         </div>
-                        @if (_model.OrganizationCode.Trim().Equals("medreach", StringComparison.OrdinalIgnoreCase))
+                        @if (IsMedReach)
                         {
                             <p class="field-login-help mb-0 mt-2">Add your outreach code after your name, like <strong>amina@@HIM2</strong>.</p>
                         }
@@ -215,12 +216,9 @@
         _error = null;
         try
         {
-            // The part after the @ is the outreach code. It tells apart several outreach computers on one Wi-Fi.
-            var name = _model.UserName.Trim();
-            var code = name.LastIndexOf('@') is > 0 and var at ? name[(at + 1)..] : null;
-            if (!await Server.FindAsync(code, message => { _progress = message; StateHasChanged(); }))
+            if (await Server.FindAsync(OutreachCode, message => { _progress = message; StateHasChanged(); }) is { } problem)
             {
-                _error = "No server was found. Join the outreach Wi-Fi, check that the outreach computer is on, and try again.";
+                _error = problem;
                 Notifications.ToastError("Sign in failed", _error);
                 return;
             }
@@ -235,7 +233,7 @@
             }
 
             await Cache.ForgetChoiceAsync();
-            Cache.NamedAtSignIn = result.ProgramId;
+            await Cache.NameAtSignInAsync(result.User.Id, result.ProgramId);
             await Auth.SetAsync(result);
             await Js.InvokeVoidAsync("localStorage.setItem", OrganizationKey, _model.OrganizationCode.Trim());
             if (result.User.MustChangePassword)
@@ -275,6 +273,19 @@
             _progress = null;
         }
     }
+
+    /// <summary>What follows the @ in a MedReach username. It is matched with the code an outreach computer announces.</summary>
+    private string? OutreachCode
+    {
+        get
+        {
+            var name = _model.UserName.Trim();
+            var code = name[(name.LastIndexOf('@') + 1)..].Trim().ToUpperInvariant();
+            return IsMedReach && name.LastIndexOf('@') > 0 && Regex.IsMatch(code, "^[A-Z0-9-]{2,12}$") ? code : null;
+        }
+    }
+
+    private bool IsMedReach => _model.OrganizationCode.Trim().Equals("medreach", StringComparison.OrdinalIgnoreCase);
 
     // Blazor's KeyboardEventArgs has no CapsLock modifier state, so infer it from letter case versus Shift.
     private void CheckCapsLock(KeyboardEventArgs e)

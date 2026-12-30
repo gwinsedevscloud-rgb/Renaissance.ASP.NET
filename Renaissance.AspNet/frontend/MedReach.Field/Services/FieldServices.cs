@@ -454,7 +454,17 @@ public sealed class OutreachCacheService
     public bool NeedsChoice => Programmes.Count > 0 && Chosen is null;
 
     /// <summary>The outreach named in the username at sign-in, opened on first.</summary>
-    public Guid? NamedAtSignIn { get; set; }
+    public Guid? NamedAtSignIn { get; private set; }
+
+    /// <summary>Keeps the named outreach on the tablet too, in case it waits for approval and the page is opened again.</summary>
+    public async Task NameAtSignInAsync(Guid userId, Guid? programId)
+    {
+        NamedAtSignIn = programId;
+        if (programId is { } id)
+        {
+            await _js.InvokeVoidAsync("localStorage.setItem", LastKey(userId), id.ToString());
+        }
+    }
 
     /// <summary>False for staff who treat the outreach's patients but were not added to it.</summary>
     public bool CanRegister => Cached?.ActivePrimaryProgram is not null && Chosen?.CanRegister != false;
@@ -605,8 +615,17 @@ public sealed class FieldQueueService
 
     private string? SignedInUser => _auth.User?.UserName;
 
+    /// <summary>A record is waiting to be sent.</summary>
+    public event Action? Saved;
+
     public async Task EnqueueAsync(QueueItem item)
-        => await _js.InvokeVoidAsync("medreachFieldStore.put", item);
+    {
+        await _js.InvokeVoidAsync("medreachFieldStore.put", item);
+        if (item.Status == "pending")
+        {
+            Saved?.Invoke();
+        }
+    }
 
     public Task EnqueuePatientAsync(FieldPendingPatientDto patient, string displayName)
     {
@@ -1083,7 +1102,23 @@ public sealed class SyncOrchestrator
         }
     }
 
+    private readonly SemaphoreSlim _onePush = new(1, 1);
+
+    /// <summary>Sends what is waiting. One at a time, so the same record is never on its way twice.</summary>
     public async Task<(int Accepted, int Failed, string Message)> PushQueueAsync(CancellationToken ct = default)
+    {
+        await _onePush.WaitAsync(ct);
+        try
+        {
+            return await PushWaitingAsync(ct);
+        }
+        finally
+        {
+            _onePush.Release();
+        }
+    }
+
+    private async Task<(int Accepted, int Failed, string Message)> PushWaitingAsync(CancellationToken ct)
     {
         if (!_auth.IsAuthenticated)
         {

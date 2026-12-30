@@ -5,12 +5,15 @@
 # Usage:
 #   .\start-lan.ps1                      # start everything
 #   .\start-lan.ps1 -Build               # build first
+#   .\start-lan.ps1 -Outreach HIM2      # only for this outreach, when two outreach computers share a Wi-Fi
 #   .\start-lan.ps1 -ConfigureFirewall   # also open ports 5121/5280/5281/5353 (run PowerShell as Administrator)
 
 param(
     [switch]$Restart = $true,
     [switch]$Build,
-    [switch]$ConfigureFirewall
+    [switch]$ConfigureFirewall,
+    [ValidatePattern('^[A-Za-z0-9-]{0,12}$')]
+    [string]$Outreach = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -134,7 +137,7 @@ if ($Restart) {
 $lanIp = Get-LanIpAddress
 
 Write-Host "Starting MedReach API (LAN)..."
-Start-LanWindow -Title "MedReach API (LAN)" -WorkingDirectory $ApiDir -Command "dotnet run --launch-profile lan"
+Start-LanWindow -Title "MedReach API (LAN)" -WorkingDirectory $ApiDir -Command "`$env:Deployment__OutreachCode = '$Outreach'; dotnet run --launch-profile lan"
 
 Write-Host "Waiting for API to start..."
 Start-Sleep -Seconds 4
@@ -150,6 +153,7 @@ Write-Host "MedReach is running as a LAN server (local database, no internet nee
 Write-Host ""
 Write-Host "  Tablets on the same Wi-Fi:"
 Write-Host "    Field:  http://medreach.local:$($Ports.Field)   (or http://${lanIp}:$($Ports.Field))"
+Write-Host "    Staff sign in with their outreach code, like amina@HIM2. The tablet finds the computer with that code."
 Write-Host "  Other computers:"
 Write-Host "    Web:    http://medreach.local:$($Ports.Web)   (or http://${lanIp}:$($Ports.Web))"
 Write-Host ""

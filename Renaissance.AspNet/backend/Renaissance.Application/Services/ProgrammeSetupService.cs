@@ -16,6 +16,8 @@ public interface IProgrammeSetupService
     Task<ProgrammeSetupDto> SaveLabTestsAsync(Guid programId, List<SetupItemDto> tests, bool draft, string actor, CancellationToken cancellationToken = default);
     /// <summary>Marks a step that is saved elsewhere, such as staff, as done.</summary>
     Task ReachAsync(Guid programId, int step, string actor, CancellationToken cancellationToken = default);
+    /// <summary>Chooses whether tablets work with the online server or with the outreach computer.</summary>
+    Task<ProgrammeSetupDto> SetConnectionAsync(Guid programId, bool worksOffline, string actor, CancellationToken cancellationToken = default);
     Task<ProgrammeSetupDto> FinishAsync(Guid programId, bool start, string actor, CancellationToken cancellationToken = default);
     /// <summary>What a new outreach would take over from this one.</summary>
     Task<ProgrammeSetupDto> GetCopyAsync(Guid programId, CancellationToken cancellationToken = default);
@@ -131,6 +133,20 @@ public class ProgrammeSetupService(IApplicationDbContext db, ITenantContext tena
             Reach(program, PointsStep);
         }
 
+        AuditHelper.SetUpdated(program, actor);
+        await db.SaveChangesAsync(cancellationToken);
+        return await GetAsync(programId, cancellationToken);
+    }
+
+    public async Task<ProgrammeSetupDto> SetConnectionAsync(Guid programId, bool worksOffline, string actor, CancellationToken cancellationToken = default)
+    {
+        var program = await RequireAsync(programId, cancellationToken);
+        if (program.Status == CareProgramStatus.Ended)
+        {
+            throw new InvalidOperationException("This outreach has ended, so this can no longer be changed.");
+        }
+
+        program.WorksOffline = worksOffline;
         AuditHelper.SetUpdated(program, actor);
         await db.SaveChangesAsync(cancellationToken);
         return await GetAsync(programId, cancellationToken);
@@ -324,6 +340,7 @@ public class ProgrammeSetupService(IApplicationDbContext db, ITenantContext tena
 
         var created = await programs.CreateAsync(details, actor, cancellationToken);
         var program = await RequireDraftAsync(created.Id, cancellationToken);
+        program.WorksOffline = from.Program.WorksOffline;
         if (request.ServicePoints)
         {
             program.ServicePoints = points.Where(m => m != AppModule.Clients).Select(m => m.ToString()).ToList();

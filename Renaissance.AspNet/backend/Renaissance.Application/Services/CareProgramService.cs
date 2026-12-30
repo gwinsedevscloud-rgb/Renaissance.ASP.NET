@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Renaissance.Application.Common;
 using Renaissance.Application.Common.Interfaces;
 using Renaissance.Application.DTOs;
@@ -23,14 +24,17 @@ public partial class CareProgramService : ICareProgramService
     private readonly ITenantContext _tenant;
     private readonly IClientNumberGenerator _numbers;
     private readonly IReferralService _referrals;
+    private readonly DeploymentOptions _deployment;
 
     public CareProgramService(
         IApplicationDbContext db,
         IOutreachModeService outreach,
         ITenantContext tenant,
         IClientNumberGenerator numbers,
-        IReferralService referrals)
+        IReferralService referrals,
+        IOptions<DeploymentOptions> deployment)
     {
+        _deployment = deployment.Value;
         _referrals = referrals;
         _db = db;
         _outreach = outreach;
@@ -535,6 +539,13 @@ public partial class CareProgramService : ICareProgramService
                 $"You are not part of the outreach '{activeProgram.Name}'. Ask your administrator to add you to it.");
         }
 
+        // Typed in here, the patient would never reach the outreach computer. What a tablet or that computer sends is kept.
+        if (activeProgram.WorksOffline && !_deployment.EnableCloudUpload && !request.FromTablet)
+        {
+            throw new InvalidOperationException(
+                $"{activeProgram.Name} is an offline outreach, so its patients are registered on the outreach computer. To register here, set it to Online under Care programs.");
+        }
+
         if (PatientRegistrationCheck.AppliesTo(tenantId) && string.IsNullOrWhiteSpace(forwardedNumber))
         {
             if (!request.FromTablet)
@@ -649,6 +660,11 @@ public partial class CareProgramService : ICareProgramService
             reservedId.PatientId = patient.Id;
             reservedId.RegisteredAtUtc = DateTime.UtcNow;
             AuditHelper.SetUpdated(reservedId, actor);
+        }
+
+        if (_deployment.EnableCloudUpload && RunsManyProgrammes && !request.FromTablet)
+        {
+            await CloudQueue.AddPatientAsync(_db, patient, "outreach-computer", cancellationToken);
         }
 
         await _db.SaveChangesAsync(cancellationToken);
@@ -808,6 +824,7 @@ public partial class CareProgramService : ICareProgramService
             Name = program.Name,
             ProgramType = program.ProgramType,
             SetupStep = program.SetupStep,
+            WorksOffline = program.WorksOffline,
             FlowModules = ProgrammeFlow.For(program),
             LinkedClinicalModule = program.LinkedClinicalModule,
             StartDate = program.StartDate,

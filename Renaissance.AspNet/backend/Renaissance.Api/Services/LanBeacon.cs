@@ -3,19 +3,19 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text;
-using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Renaissance.Application.Common;
 using Renaissance.Application.Common.Interfaces;
-using Renaissance.Domain.Entities;
-using Renaissance.Domain.Enums;
+using Renaissance.Application.Services;
 
 namespace Renaissance.Api.Services;
 
 /// <summary>
 /// Lets devices on the outreach Wi-Fi find this computer by name, whatever address it was given: it answers for
-/// medreach.local, and for medreach-CODE.local of each running outreach. This is multicast DNS (RFC 6762), which
+/// medreach.local, and for medreach-CODE.local of each outreach it works for. This is multicast DNS (RFC 6762), which
 /// phones, tablets and Windows understand without any setup.
 /// </summary>
-public sealed class LanBeacon(IServiceScopeFactory scopes, ILogger<LanBeacon> logger) : BackgroundService
+public sealed class LanBeacon(IServiceScopeFactory scopes, IOptions<DeploymentOptions> deployment, ILogger<LanBeacon> logger) : BackgroundService
 {
     private const int Port = 5353;
     private static readonly IPAddress Group = IPAddress.Parse("224.0.0.251");
@@ -107,10 +107,7 @@ public sealed class LanBeacon(IServiceScopeFactory scopes, ILogger<LanBeacon> lo
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
-        var codes = await db.CarePrograms.IgnoreQueryFilters()
-            .Where(p => p.TenantId == Tenant.DefaultTenantId && !p.Archived && p.Status == CareProgramStatus.Active && p.ProgramType != CareProgramType.Secondary)
-            .Select(p => p.OutreachCode)
-            .ToListAsync(cancellationToken);
+        var codes = await LanOutreaches.CodesAsync(db, deployment.Value, cancellationToken);
         return [.. codes.Select(c => $"medreach-{c.ToLowerInvariant()}.local"), "medreach.local"];
     }
 

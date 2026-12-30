@@ -29,6 +29,8 @@ public class CareProgramDto
     public DateTime? CreatedDate { get; set; }
     /// <summary>How far the guided setup got; 0 when it was not used, 7 when finished.</summary>
     public int SetupStep { get; set; }
+    /// <summary>Tablets work with the outreach computer on its Wi-Fi, not with the online server.</summary>
+    public bool WorksOffline { get; set; }
     public IReadOnlyList<AppModule> FlowModules { get; set; } = [];
     public List<CareProgramStaffMemberDto> Staff { get; set; } = [];
 }
@@ -277,6 +279,10 @@ public class CareProgramSummaryDto
     public int? BatchSize { get; set; }
     public int AvailableIdCount { get; set; }
     public bool IsClinicLinked => LinkedClinicalModule.HasValue;
+    /// <summary>Tablets work with the outreach computer on its Wi-Fi, not with the online server.</summary>
+    public bool WorksOffline { get; set; }
+    /// <summary>This is the online server and the outreach is offline, so its patients are registered on the outreach computer.</summary>
+    public bool RegistersElsewhere { get; set; }
 }
 
 public class OutreachModuleSettingsDto

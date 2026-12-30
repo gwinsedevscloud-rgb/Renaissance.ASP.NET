@@ -379,7 +379,7 @@
             // Without a captured name, the server names the patient after the number at sync.
             _form.FullName = MedReachRules ? _form.FullName.Trim() : $"Patient {idHint}";
             await Queue.EnqueuePatientAsync(_form, _form.FullName);
-            Notifications.ShowSuccess($"Queued {_form.FullName}. Open Sync when you have signal.");
+            Notifications.ShowSuccess(Cache.UsesDrugList ? $"{_form.FullName} is saved." : $"Queued {_form.FullName}. Open Sync when you have signal.");
             ClearForm();
         }
         catch (Exception ex)

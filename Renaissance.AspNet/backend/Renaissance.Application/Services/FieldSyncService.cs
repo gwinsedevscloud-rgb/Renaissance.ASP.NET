@@ -17,12 +17,6 @@ public class FieldSyncService : IFieldSyncService
     /// <summary>Captured times older than this are treated as a wrong tablet clock, not a real capture.</summary>
     private static readonly TimeSpan MaxCaptureAge = TimeSpan.FromDays(365);
 
-    private static readonly JsonSerializerOptions OutboxJson = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        PropertyNameCaseInsensitive = true
-    };
-
     private readonly IApplicationDbContext _db;
     private readonly ITenantContext _tenant;
     private readonly DeploymentOptions _deployment;
@@ -920,51 +914,15 @@ public class FieldSyncService : IFieldSyncService
     }
 
     /// <summary>
-    /// Patients registered on the laptop's own pages are not queued for the cloud. Once a tablet records a visit for one,
+    /// A patient registered on the laptop's own pages may not be queued for the cloud. Once a tablet records a visit for one,
     /// the patient has to go up first or that visit could never be uploaded. Saved together with the visit.
     /// </summary>
     private async Task QueuePatientForCloudAsync(Guid patientId, string deviceId, CancellationToken cancellationToken)
     {
-        if (await _db.FieldForwardOutboxes.FindAsync([patientId], cancellationToken) is not null
-            || await _db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == patientId, cancellationToken) is not { } patient)
+        if (await _db.Patients.AsNoTracking().FirstOrDefaultAsync(p => p.Id == patientId, cancellationToken) is { } patient)
         {
-            return;
+            await CloudQueue.AddPatientAsync(_db, patient, deviceId, cancellationToken);
         }
-
-        var capturedAt = patient.CreatedDate ?? DateTime.UtcNow;
-        _db.FieldForwardOutboxes.Add(new FieldForwardOutbox
-        {
-            ClientRecordId = patientId,
-            RecordType = "Patient",
-            DeviceId = deviceId,
-            PayloadJson = JsonSerializer.Serialize(new FieldPendingPatientDto
-            {
-                ClientRecordId = patientId,
-                CapturedBy = patient.CreatedBy?.Split('|')[0],
-                CapturedAtUtc = capturedAt,
-                CareProgramId = patient.CareProgramId,
-                ClientNumber = patient.ClientNumber,
-                // Joins the cloud's patient of this number if there is one; otherwise registers them under it.
-                SamePatientNumber = patient.ClientNumber,
-                FullName = patient.FullName,
-                Age = patient.Age,
-                AgeUnit = patient.AgeUnit,
-                Sex = patient.Sex,
-                MaritalStatus = patient.MaritalStatus,
-                Tribe = patient.Tribe,
-                Religion = patient.Religion,
-                Occupation = patient.Occupation,
-                Education = patient.Education,
-                MonthlyIncome = patient.MonthlyIncome,
-                Address = patient.Address,
-                PhoneNumber = patient.PhoneNumber
-            }, OutboxJson),
-            ClientNumber = patient.ClientNumber,
-            LanServerId = patientId,
-            Status = FieldForwardStatuses.Pending,
-            CapturedAtUtc = capturedAt,
-            QueuedAtUtc = DateTime.UtcNow
-        });
     }
 
     /// <summary>
@@ -1006,7 +964,7 @@ public class FieldSyncService : IFieldSyncService
                         RecordType = recordType,
                         DeviceId = deviceId,
                         DeviceLabel = string.IsNullOrWhiteSpace(deviceLabel) ? null : deviceLabel.Trim(),
-                        PayloadJson = JsonSerializer.Serialize(payload, OutboxJson),
+                        PayloadJson = JsonSerializer.Serialize(payload, CloudQueue.Json),
                         ClientNumber = created.ClientNumber,
                         LanServerId = created.ServerId,
                         Status = FieldForwardStatuses.Pending,

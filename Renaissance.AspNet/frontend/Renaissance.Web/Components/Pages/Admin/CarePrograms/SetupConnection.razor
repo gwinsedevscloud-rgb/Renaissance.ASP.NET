@@ -1,0 +1,67 @@
+@inject RenaissanceApiClient Api
+@* Online or offline: where the tablets of this outreach send their records. Saved as soon as it is chosen. *@
+<section class="setup-connect is-wide" aria-labelledby="setup-connect-title">
+    <header><h2 id="setup-connect-title">Will this outreach be online or offline?</h2></header>
+    <div class="setup-connect-choices" role="radiogroup" aria-labelledby="setup-connect-title">
+        @Choice(false, "bi-cloud-check", "Online",
+            "The place has internet.",
+            "Tablets connect to the online server. Each record reaches the cloud as it is saved, and you can follow everything and register patients from here.")
+        @Choice(true, "bi-router", "Offline",
+            "The place has no internet.",
+            "Tablets connect to the outreach computer on its own Wi-Fi. Records are uploaded to the cloud when the outreach computer is back on the internet.")
+    </div>
+    @if (_error is not null)
+    {
+        <div class="alert alert-danger mt-3 mb-0" role="alert">@_error</div>
+    }
+    @if (Program.WorksOffline)
+    {
+        <div class="setup-connect-how">
+            <p><strong>How tablets find it:</strong> the computer announces <code>medreach-@(Program.OutreachCode.ToLowerInvariant()).local</code> on the Wi-Fi. Someone who signs in as <code>@Example</code> is matched with it by the <strong>@Program.OutreachCode</strong> after the @@. A computer for another outreach is refused.</p>
+            <ol>
+                <li>Before you travel, with internet: start this outreach, then copy it to the outreach computer with <code>prepare-lan.ps1</code>. Copy again after any change here.</li>
+                <li>At the outreach: join the computer and the tablets to the same Wi-Fi or router, and run <code>start-lan.ps1</code>. Register patients on the tablets or on the computer.</li>
+                <li>Afterwards, with internet: on the computer, open Administration, then Upload to cloud.</li>
+            </ol>
+        </div>
+    }
+    @if (Program.Status == CareProgramStatus.Active)
+    {
+        <p class="setup-note">This outreach is running. If you change this, everyone must sign out of the tablets and sign in again.</p>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public CareProgramDto Program { get; set; } = default!;
+
+    private bool _busy;
+    private string? _error;
+
+    private string Example => $"{Program.Staff.FirstOrDefault()?.UserName ?? "amina"}@{Program.OutreachCode}";
+
+    private RenderFragment Choice(bool offline, string icon, string name, string when, string what) =>
+        @<label class="setup-connect-choice @(Program.WorksOffline == offline ? "is-on" : null)">
+            <input type="radio" name="setup-connect" checked="@(Program.WorksOffline == offline)" disabled="@(_busy || Program.Status == CareProgramStatus.Ended)" @onchange="() => SetAsync(offline)" />
+            <i class="bi @icon" aria-hidden="true"></i>
+            <span><strong>@name</strong><b>@when</b>@what</span>
+            <span class="setup-tick" aria-hidden="true"><i class="bi bi-check-lg"></i></span>
+        </label>;
+
+    private async Task SetAsync(bool offline)
+    {
+        _busy = true;
+        _error = null;
+        try
+        {
+            Program.WorksOffline = (await Api.SetConnectionAsync(Program.Id, offline)).Program.WorksOffline;
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Renaissance.Application.Common;
 using Renaissance.Application.Common.Interfaces;
 using Renaissance.Application.DTOs;
@@ -20,9 +21,11 @@ public class OutreachModeService : IOutreachModeService
 
     private readonly IApplicationDbContext _db;
     private readonly ITenantContext _tenant;
+    private readonly DeploymentOptions _deployment;
 
-    public OutreachModeService(IApplicationDbContext db, ITenantContext tenant)
+    public OutreachModeService(IApplicationDbContext db, ITenantContext tenant, IOptions<DeploymentOptions> deployment)
     {
+        _deployment = deployment.Value;
         _db = db;
         _tenant = tenant;
     }
@@ -267,7 +270,9 @@ public class OutreachModeService : IOutreachModeService
             PatientIdMode = program.PatientIdMode,
             RegisteredCount = registeredCount,
             BatchSize = program.BatchSize,
-            AvailableIdCount = availableIdCount
+            AvailableIdCount = availableIdCount,
+            WorksOffline = program.WorksOffline,
+            RegistersElsewhere = program.WorksOffline && !_deployment.EnableCloudUpload
         };
     }
 }

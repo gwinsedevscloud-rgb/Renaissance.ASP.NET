@@ -38,6 +38,10 @@ public class ProgrammeSetupController(IProgrammeSetupService setup) : Controller
             return true;
         });
 
+    [HttpPut("connection")]
+    public Task<ActionResult<ProgrammeSetupDto>> SetConnection(Guid programId, [FromBody] SetConnectionRequest request, CancellationToken cancellationToken)
+        => RunAsync(() => setup.SetConnectionAsync(programId, request.WorksOffline, Actor, cancellationToken));
+
     [HttpPost("finish")]
     public Task<ActionResult<ProgrammeSetupDto>> Finish(Guid programId, [FromBody] FinishSetupRequest request, CancellationToken cancellationToken)
         => RunAsync(() => setup.FinishAsync(programId, request.Start, Actor, cancellationToken));

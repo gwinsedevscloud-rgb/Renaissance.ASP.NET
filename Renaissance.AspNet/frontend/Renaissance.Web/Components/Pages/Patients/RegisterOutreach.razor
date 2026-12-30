@@ -31,6 +31,16 @@
                     Title="You are not part of the running outreach"
                     Message="Ask your administrator to add you to it, then sign in again." />
     }
+    else if (Outreach.ActiveProgram is { RegistersElsewhere: true } offline)
+    {
+        <PageHeader Title="Outreach registration" Subtitle="@OutreachSubtitle" BackHref="/patients" BackLabel="Patients" />
+
+        <EmptyPanel Icon="bi-router"
+                    Title="@($"{offline.OutreachCode} is an offline outreach")"
+                    Message="Its patients are registered on the tablets or on the outreach computer, and appear here after the upload. To register here, an administrator can set the outreach to Online.">
+            <a class="btn btn-primary" href="@($"/admin/care-programs?program={offline.Id}")">Open care programs</a>
+        </EmptyPanel>
+    }
     else
     {
         <PageHeader Title="Outreach registration"

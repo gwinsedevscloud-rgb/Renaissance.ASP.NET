@@ -22,6 +22,12 @@ public class DeploymentOptions
     /// </summary>
     public string SiteCode { get; set; } = string.Empty;
 
+    /// <summary>
+    /// The code of the one outreach this LAN laptop is for, when two laptops share a Wi-Fi.
+    /// Left empty, it works for every running outreach that is set to offline.
+    /// </summary>
+    public string OutreachCode { get; set; } = string.Empty;
+
     /// <summary>Default cloud API base URL for post-trip upload (must end with /).</summary>
     public string CloudApiBaseUrl { get; set; } = "https://medreach.ecews.org/api/";
 }

@@ -1020,6 +1020,9 @@ public class RenaissanceApiClient
     public Task<ProgrammeSetup> SaveSetupItemsAsync(Guid programId, List<SetupItem> items, bool lab, bool draft = false, CancellationToken ct = default)
         => SaveSetupAsync(HttpMethod.Put, programId, (lab ? "lab-tests" : "items") + Draft(draft), items, ct);
 
+    public Task<ProgrammeSetup> SetConnectionAsync(Guid programId, bool worksOffline, CancellationToken ct = default)
+        => SaveSetupAsync(HttpMethod.Put, programId, "connection", new { WorksOffline = worksOffline }, ct);
+
     public Task<ProgrammeSetup> FinishSetupAsync(Guid programId, bool start, CancellationToken ct = default)
         => SaveSetupAsync(HttpMethod.Post, programId, "finish", new { Start = start }, ct);
 

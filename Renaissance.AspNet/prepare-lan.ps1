@@ -245,6 +245,16 @@ try {
     $script:Transaction.Commit()
     Write-Host ""
     Write-Host "Done. On the laptop, sign in with organization code '$OrganizationCode' and the same users and passwords as online." -ForegroundColor Green
+
+    $offline = $script:Target.CreateCommand()
+    $offline.CommandText = "SELECT OutreachCode, Name FROM care_program WHERE TenantId = @TenantId AND Status = 'Active' AND Archived = 0 AND WorksOffline = 1 ORDER BY OutreachCode"
+    [void]$offline.Parameters.AddWithValue("@TenantId", $script:TenantId)
+    $reader = $offline.ExecuteReader()
+    while ($reader.Read()) {
+        Write-Host ("Offline outreach {0}: {1}. Its tablets look for medreach-{2}.local" -f $reader.GetString(0), $reader.GetString(1), $reader.GetString(0).ToLowerInvariant()) -ForegroundColor Green
+    }
+    $reader.Close()
+
     Write-Host "Do not register patients for this organization's programs in the cloud while the laptop is out, or their numbers can clash." -ForegroundColor Yellow
 }
 catch {

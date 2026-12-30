@@ -31,6 +31,12 @@ public class CareProgram : AuditEntity
     public List<string> ServicePoints { get; set; } = [];
 
     /// <summary>
+    /// Held without internet: tablets work with the outreach computer on its Wi-Fi, and the records are uploaded
+    /// afterwards. Otherwise tablets work with the online server.
+    /// </summary>
+    public bool WorksOffline { get; set; }
+
+    /// <summary>
     /// How far the guided setup got; <see cref="SetupComplete"/> when finished. Zero for an outreach made without it.
     /// An outreach made with it offers only the medicines and lab tests that were entered for it.
     /// </summary>

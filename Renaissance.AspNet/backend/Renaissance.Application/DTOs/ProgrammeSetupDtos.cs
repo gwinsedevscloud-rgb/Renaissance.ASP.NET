@@ -53,6 +53,11 @@ public class CopyProgrammeRequest
     public bool Quantities { get; set; } = true;
 }
 
+public class SetConnectionRequest
+{
+    public bool WorksOffline { get; set; }
+}
+
 public class FinishSetupRequest
 {
     /// <summary>Start the outreach straight away, so its staff can sign in.</summary>

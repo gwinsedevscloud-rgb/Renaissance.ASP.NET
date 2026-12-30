@@ -214,6 +214,8 @@ public sealed class CareProgramSummaryDto
     public int RegisteredCount { get; set; }
     public int? BatchSize { get; set; }
     public int AvailableIdCount { get; set; }
+    /// <summary>Tablets belong on the outreach computer, not on the online server.</summary>
+    public bool WorksOffline { get; set; }
 
     public bool IsDentalClinic => LinkedClinicalModule == FieldAppModule.Dental;
     public bool IsEyeClinic => LinkedClinicalModule == FieldAppModule.Optometrists;

@@ -37,7 +37,7 @@ This opens ports 5121 (Field), 5280 (API), 5281 (Web) and 5353 (so tablets can f
 
 ## Before each outreach trip (needs internet)
 
-Set up the outreach online first (**Care programs → Set up an outreach**) and start it. Then copy your organization's latest users, programs, medicines, stock and settings from the cloud to the laptop:
+Set up the outreach online first (**Care programs → Set up an outreach**). On the last step choose **Offline**, then start it. You can change this later with **Manage** on the outreach. Then copy your organization's latest users, programs, medicines, stock and settings from the cloud to the laptop:
 
 ```powershell
 cd C:\Users\ADMIN\Downloads\renaissance-plugin\Renaissance.AspNet
@@ -47,7 +47,7 @@ cd C:\Users\ADMIN\Downloads\renaissance-plugin\Renaissance.AspNet
 - Without `-OrganizationCode` it copies ECEWS.
 - It only reads from the cloud. It is safe to run again; numbers and cards already used on the laptop are kept.
 - Users sign in on the laptop with the same organization code, usernames and passwords as online.
-- While the laptop is out, do not register patients for the same programs in the cloud, or patient numbers can clash.
+- While a MedReach outreach is set to Offline, the online site does not register patients for it. For other organizations, do not register patients for the same programs in the cloud while the laptop is out.
 
 ## Every outreach day
 
@@ -79,8 +79,17 @@ cd C:\Users\ADMIN\Downloads\renaissance-plugin\Renaissance.AspNet
 3. Sign in with your organization code, your username with the outreach code after it (for example `amina@HIM2`), and your password.
 
 The tablet finds the laptop by itself; nobody types an address. How it works: the laptop announces the names `medreach.local`
-and `medreach-<outreach code>.local` on the Wi-Fi. At sign-in the tablet tries the online server first. If that does not
-answer, it looks for the laptop that is running the outreach in the username.
+and `medreach-<outreach code>.local` on the Wi-Fi. At sign-in the tablet reads the code after the @ in the username:
+
+| The outreach is | What the tablet does |
+| --- | --- |
+| Online, and there is internet | Uses the online server. Records reach the cloud as they are saved. |
+| Offline | Looks for the laptop that announces the same code, even if the Wi-Fi has internet. |
+| Any, and there is no internet | Looks for the laptop that announces the same code. |
+
+A laptop for another outreach is refused, and the message says which outreach it is for. The laptop announces the outreaches that
+are set to Offline; if none is, it announces every running one. If two outreach laptops share a Wi-Fi, start each one for its own
+outreach: `.\start-lan.ps1 -Outreach HIM2`.
 
 If the tablet was last used on the online app, Chrome asks once to let MedReach reach devices on the local network. Choose **Allow**.
 This needs an up-to-date Chrome.
@@ -98,9 +107,9 @@ Close the API, Web and Field windows.
 5. Patient numbers from the trip stay the same in the cloud (for example `URUK-0007`).
 
 Notes:
-- Only records captured through **MedReach Field** while this laptop was the server are uploaded.
-- Patients typed only into the laptop Web UI are not uploaded yet.
-- Do not register patients for the same program in the cloud while the laptop is out.
+- Records captured on tablets are uploaded, and so are MedReach patients registered on the laptop's own Web pages.
+- Triage, laboratory, consultation and other visits typed into the laptop's Web pages are **not** uploaded yet. Record visits on a tablet.
+- After the upload, set the outreach to Online if you want to register more of its patients on the online site.
 
 ## Troubleshooting
 
@@ -110,6 +119,8 @@ Notes:
 | "SQL Server Express is not running" | Run `Start-Service 'MSSQL$SQLEXPRESS'` in an Administrator PowerShell. |
 | Tablet says "No server was found" | Same Wi-Fi? Laptop on and `start-lan.ps1` running? Firewall step done again (Step 2)? Some guest Wi-Fi networks stop devices seeing each other; use a travel router or hotspot. As a last resort, tap **Type an address instead** on the sign-in page. |
 | "There is no outreach with the code" | The outreach was not started online, or `prepare-lan.ps1` was not run after it was set up. |
+| "This Wi-Fi's outreach computer is for HIM, not HIM2" | The tablet is on another outreach's Wi-Fi, the code after the @ is wrong, or the laptop was copied before HIM2 was set to Offline. Run `prepare-lan.ps1` again. |
+| "is an offline outreach, and its computer was not found" | Join the outreach Wi-Fi and check the laptop. If the place has internet after all, set the outreach to Online under Care programs. |
 | Login fails with `ecews` | Run `.\prepare-lan.ps1` while online. A password changed online only reaches the laptop after that. |
 | Address keeps changing | Use a travel router and reserve a fixed IP for the laptop in its settings. |
 

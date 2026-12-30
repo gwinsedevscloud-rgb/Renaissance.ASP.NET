@@ -11,7 +11,11 @@
     </div>
     <h1>Congratulations!</h1>
     <p class="setup-done-lead">
-        <strong>@P.Name</strong> is set up@(Running ? " and running. Its staff can sign in now." : ". Start it when your team is ready.")
+        <strong>@P.Name</strong> is set up@(!Running ? ". Start it when your team is ready." : P.WorksOffline ? " and running." : " and running. Its staff can sign in now.")
+        @if (P.WorksOffline)
+        {
+            <span class="setup-done-offline"><i class="bi bi-router" aria-hidden="true"></i> It is an offline outreach. Copy it to the outreach computer before you travel; the steps are under <a href="@($"/admin/care-programs/setup/{P.Id}")">@(Running ? "Manage" : "Open")</a>.</span>
+        }
     </p>
     @if (_error is not null)
     {

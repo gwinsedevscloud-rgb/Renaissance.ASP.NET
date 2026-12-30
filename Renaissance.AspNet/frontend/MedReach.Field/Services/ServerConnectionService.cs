@@ -73,122 +73,156 @@ public sealed class ServerConnectionService
     private static string WithSlash(string url) => url.EndsWith('/') ? url : url + "/";
 
     /// <summary>
-    /// Chooses the server for a sign-in: the online one when it answers, else the outreach computer that runs the
-    /// outreach with this code. Returns false when neither can be found.
+    /// Chooses the server for a sign-in. An online outreach uses the online server. An offline one uses the outreach
+    /// computer on the Wi-Fi that announces the same code, and so does any outreach while there is no internet.
+    /// Returns null when the server is ready, else what to tell the person.
     /// </summary>
-    /// <param name="code">What the person typed after the @ in their username, if anything.</param>
-    public async Task<bool> FindAsync(string? code, Action<string> tell)
+    /// <param name="code">The outreach code the person typed after the @ in their username, if any.</param>
+    public async Task<string?> FindAsync(string? code, Action<string> tell)
     {
-        if (_pinnedApiBase is not null && await AnswersAsync(WithSlash(_pinnedApiBase) + "api/settings/public", 6))
+        var offline = false;
+        if (_pinnedApiBase is not null)
         {
-            Apply(WithSlash(_pinnedApiBase), configured: true);
-            await _js.InvokeVoidAsync("localStorage.removeItem", StorageKey);
+            switch (await AskOnlineAsync(code))
+            {
+                case false:
+                    Apply(WithSlash(_pinnedApiBase), configured: true);
+                    await _js.InvokeVoidAsync("localStorage.removeItem", StorageKey);
+                    Changed?.Invoke();
+                    return null;
+                case true:
+                    offline = true;
+                    break;
+            }
+        }
+
+        tell(code is null ? "Looking for the outreach computer on this Wi-Fi…" : $"Looking for the {code} computer on this Wi-Fi…");
+        var (match, other) = await FindLocalAsync(code);
+        if (match is not null)
+        {
+            Apply(match, configured: true);
+            await _js.InvokeVoidAsync("localStorage.setItem", StorageKey, match);
             Changed?.Invoke();
-            return true;
+            return null;
         }
 
-        tell("Looking for the outreach computer on this Wi-Fi…");
-        if (await FindLocalAsync(code) is not { } found)
+        if (other is not null)
         {
-            return false;
+            return other.Outreaches.Count > 0
+                ? $"This Wi-Fi's outreach computer is for {string.Join(" and ", other.Outreaches)}, not {code}. Join the Wi-Fi of {code}, or check what you typed after the @."
+                : $"This Wi-Fi's outreach computer is not running {code}. Join the Wi-Fi of {code}, or check what you typed after the @.";
         }
 
-        Apply(found, configured: true);
-        await _js.InvokeVoidAsync("localStorage.setItem", StorageKey, found);
-        Changed?.Invoke();
-        return true;
+        return offline
+            ? $"{code} is an offline outreach, and its computer was not found on this Wi-Fi. Join the outreach Wi-Fi, check that the computer is on, and try again."
+            : "No server was found. Join the outreach Wi-Fi, check that the outreach computer is on, and try again.";
     }
 
-    private async Task<string?> FindLocalAsync(string? code)
+    /// <summary>A MedReach computer on the Wi-Fi, and the codes of the outreaches it works for.</summary>
+    private sealed record Computer(string Url, bool HasOutreach, List<string> Outreaches);
+
+    private async Task<(string? Match, Computer? Other)> FindLocalAsync(string? code)
     {
         var saved = await ReadSavedAsync();
-        var named = string.IsNullOrWhiteSpace(code) ? null : $"medreach-{code.Trim().ToLowerInvariant()}.local";
+        var named = code is null ? null : $"medreach-{code.ToLowerInvariant()}.local";
 
         // Where it was last time, the names it announces, the page's own host, and the address of a Windows hotspot.
         var likely = new[] { saved, named, "medreach.local", _suggestedFromPageHost, _pinnedApiBase is null ? ApiBaseUrl : null, "192.168.137.1" };
         var (match, other) = await AskAsync(likely, code, seconds: 7);
         if (match is not null)
         {
-            return match;
+            return (match, null);
         }
 
         // Some Wi-Fi routers block names, so go through the addresses near the last one, then the usual ranges.
-        var ranges = new[] { saved, _suggestedFromPageHost }
-            .Select(NetworkOf).OfType<string>()
-            .Concat(["192.168.1.", "192.168.0.", "192.168.43.", "192.168.8."])
-            .Distinct();
-        foreach (var range in other is null ? ranges : [])
+        // Where names do work, a computer with this code would have answered to its own name already.
+        IEnumerable<string?> ranges = other is null
+            ? new[] { saved, _suggestedFromPageHost }.Select(NetworkOf).Concat(["192.168.1.", "192.168.0.", "192.168.43.", "192.168.8."])
+            : [NetworkOf(other.Url)];
+        foreach (var range in ranges.OfType<string>().Distinct())
         {
             foreach (var part in Enumerable.Range(1, 254).Select(n => $"{range}{n}").Chunk(127))
             {
-                (match, other) = await AskAsync(part, code, seconds: 2);
-                if ((match ?? other) is { } found)
+                (match, var another) = await AskAsync(part, code, seconds: 2);
+                if (match is not null)
                 {
-                    return found;
+                    return (match, null);
                 }
+
+                other ??= another;
             }
-        }
 
-        // One without this outreach still answers the sign-in, and says what is wrong.
-        return other;
-    }
-
-    /// <summary>Asks all addresses at once. Gives the first with the outreach, else the first MedReach computer.</summary>
-    private async Task<(string? Match, string? Other)> AskAsync(IEnumerable<string?> hosts, string? code, int seconds)
-    {
-        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(seconds));
-        var asking = hosts.Select(h => TryNormalize(h, out var url) ? url : null).OfType<string>().Distinct()
-            .Select(url => HelloAsync(url, code, stop.Token)).ToList();
-        string? other = null;
-        while (asking.Count > 0)
-        {
-            var done = await Task.WhenAny(asking);
-            asking.Remove(done);
-            var (url, isMedReach, hasOutreach) = await done;
-            if (isMedReach && (hasOutreach || string.IsNullOrWhiteSpace(code)))
+            if (other is not null)
             {
-                await stop.CancelAsync();
-                return (url, null);
+                break;
             }
-
-            other ??= isMedReach ? url : null;
         }
 
         return (null, other);
     }
 
-    private async Task<(string Url, bool IsMedReach, bool HasOutreach)> HelloAsync(string url, string? code, CancellationToken ct)
+    /// <summary>Asks all addresses at once. Gives the first that works for the outreach, else a MedReach computer that does not.</summary>
+    private async Task<(string? Match, Computer? Other)> AskAsync(IEnumerable<string?> hosts, string? code, int seconds)
     {
-        try
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(seconds));
+        var asking = hosts.Select(h => TryNormalize(h, out var url) ? url : null).OfType<string>().Distinct()
+            .Select(url => HelloAsync(url, code, stop.Token)).ToList();
+        Computer? other = null;
+        while (asking.Count > 0)
         {
-            using var response = await _http.GetAsync($"{url}api/lan/hello?code={Uri.EscapeDataString(code ?? string.Empty)}", ct);
-            if (!response.IsSuccessStatusCode)
+            var done = await Task.WhenAny(asking);
+            asking.Remove(done);
+            if (await done is not { } computer)
             {
-                return (url, false, false);
+                continue;
             }
 
-            var hello = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
-            return (url,
-                hello.TryGetProperty("app", out var app) && app.GetString() == "medreach",
-                hello.TryGetProperty("hasOutreach", out var has) && has.GetBoolean());
+            if (computer.HasOutreach || code is null)
+            {
+                await stop.CancelAsync();
+                return (computer.Url, null);
+            }
+
+            other ??= computer;
         }
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException or InvalidOperationException or JSException)
-        {
-            return (url, false, false);
-        }
+
+        return (null, other);
     }
 
-    private async Task<bool> AnswersAsync(string url, int seconds)
+    private async Task<Computer?> HelloAsync(string url, string? code, CancellationToken ct)
+        => await ReadAsync($"{url}api/lan/hello?code={Uri.EscapeDataString(code ?? string.Empty)}", ct) is not { } hello ? null : new Computer(
+            url,
+            hello.TryGetProperty("hasOutreach", out var has) && has.ValueKind == JsonValueKind.True,
+            hello.TryGetProperty("outreaches", out var codes) && codes.ValueKind == JsonValueKind.Array
+                ? codes.EnumerateArray().Select(c => c.ToString()).ToList()
+                : []);
+
+    /// <summary>Whether the outreach is an offline one, or null when the online server cannot be reached.</summary>
+    private async Task<bool?> AskOnlineAsync(string? code)
+    {
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+        return await ReadAsync($"{WithSlash(_pinnedApiBase!)}api/lan/where?code={Uri.EscapeDataString(code ?? string.Empty)}", stop.Token) is { } answer
+            ? answer.TryGetProperty("offline", out var offline) && offline.ValueKind == JsonValueKind.True
+            : null;
+    }
+
+    /// <summary>The answer of a MedReach server, or null from anything else, such as a Wi-Fi's own welcome page.</summary>
+    private async Task<JsonElement?> ReadAsync(string url, CancellationToken ct)
     {
         try
         {
-            using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(seconds));
-            using var response = await _http.GetAsync(url, stop.Token);
-            return response.IsSuccessStatusCode;
+            using var response = await _http.GetAsync(url, ct);
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            var answer = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+            return answer.ValueKind == JsonValueKind.Object && answer.TryGetProperty("app", out var app) && app.GetString() == "medreach" ? answer : null;
         }
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException or InvalidOperationException or NotSupportedException or JSException)
         {
-            return false;
+            return null;
         }
     }
 
