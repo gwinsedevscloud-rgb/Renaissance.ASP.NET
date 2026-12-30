@@ -32,7 +32,10 @@
                 {
                     var bmi = ClinicalRanges.Bmi(v.Weight, v.Height);
                     <dl class="checks-vitals">
-                        @Reading("Blood pressure", v.SystolicBp is null && v.DiastolicBp is null ? null : $"{Text(v.SystolicBp)}/{Text(v.DiastolicBp)}", "mmHg", ClinicalRanges.ClassifyBloodPressure(v.SystolicBp, v.DiastolicBp), true)
+                        @if (ClinicalRanges.TakesBloodPressure(_ageYears) || v.SystolicBp is not null || v.DiastolicBp is not null)
+                        {
+                            @Reading("Blood pressure", v.SystolicBp is null && v.DiastolicBp is null ? null : $"{Text(v.SystolicBp)}/{Text(v.DiastolicBp)}", "mmHg", ClinicalRanges.ClassifyBloodPressure(v.SystolicBp, v.DiastolicBp), true)
+                        }
                         @Reading("Temperature", v.Temperature?.ToString("0.0"), "°C", ClinicalRanges.ClassifyTemperature(v.Temperature))
                         @Reading("Pulse", v.PulseRate?.ToString(), "per min", ClinicalRanges.ClassifyPulse(v.PulseRate, _ageYears))
                         @Reading("Breathing", v.RespiratoryRate?.ToString(), "per min")

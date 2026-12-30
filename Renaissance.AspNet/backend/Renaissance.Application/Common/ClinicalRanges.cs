@@ -96,6 +96,11 @@ public static partial class ClinicalRanges
 
     // ---------- Blood pressure ----------
 
+    public const int BloodPressureFromYears = 5;
+
+    /// <summary>MedReach does not take blood pressure of children under 5. An age that was not recorded does not stop it.</summary>
+    public static bool TakesBloodPressure(int? ageYears) => ageYears is not < BloodPressureFromYears;
+
     /// <summary>
     /// High when the systolic is above 140 or the diastolic above 90. Low when the systolic is below 90 or the
     /// diastolic below 50. Otherwise normal: 90–140 / 50–90. Colours: green normal, red high, blue low.

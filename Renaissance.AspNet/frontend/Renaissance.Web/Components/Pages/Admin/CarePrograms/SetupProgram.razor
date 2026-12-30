@@ -44,9 +44,9 @@
         </label>
         @if (Form.PatientIdMode == PatientIdMode.PreGenerated)
         {
-            <label>How many cards (up to @Outreach.MaxCards.ToString("N0"))
+            <label>Expected Number of Delivery
                 <input type="number" min="1" max="@Outreach.MaxCards" class="form-control" @bind="Form.BatchSize" />
-                <small class="text-muted">You can lower it. Cards are made and printed 500 at a time, when you need them.</small>
+                <small class="text-muted">Up to @Outreach.MaxCards.ToString("N0"). You can lower it. Cards are made and printed 500 at a time, when you need them.</small>
             </label>
         }
     </div>

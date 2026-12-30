@@ -89,6 +89,11 @@ public class TriageService : ITriageService
             triage.Id = Guid.NewGuid();
         }
 
+        if (await SkipsBloodPressureAsync(triage.PatientId, cancellationToken))
+        {
+            triage.SystolicBp = triage.DiastolicBp = null;
+        }
+
         AuditHelper.SetCreated(triage);
         _db.Triages.Add(triage);
         await _db.SaveChangesAsync(cancellationToken);
@@ -97,6 +102,17 @@ public class TriageService : ITriageService
             triage.PatientId, AppModule.Triage, triage.CreatedBy ?? "system", cancellationToken);
         await EnsureConsultationReferralAsync(triage, cancellationToken);
         return triage;
+    }
+
+    /// <summary>MedReach: no blood pressure for children under 5, also when an older tablet still sends one.</summary>
+    private async Task<bool> SkipsBloodPressureAsync(Guid patientId, CancellationToken cancellationToken)
+    {
+        var patient = await _db.Patients.AsNoTracking()
+            .Where(p => p.Id == patientId)
+            .Select(p => new { p.TenantId, p.Age, p.AgeUnit })
+            .FirstOrDefaultAsync(cancellationToken);
+        return patient?.TenantId == Tenant.DefaultTenantId
+            && !ClinicalRanges.TakesBloodPressure(ClinicalRanges.AgeInYears(patient.Age, patient.AgeUnit));
     }
 
     private async Task EnsureConsultationReferralAsync(Triage triage, CancellationToken cancellationToken)
@@ -152,8 +168,13 @@ public class TriageService : ITriageService
         triage.Weight = incoming.Weight;
         triage.Height = incoming.Height;
         triage.Temperature = incoming.Temperature;
-        triage.SystolicBp = incoming.SystolicBp;
-        triage.DiastolicBp = incoming.DiastolicBp;
+        // A reading saved before this rule stays as it was.
+        if (!await SkipsBloodPressureAsync(triage.PatientId, cancellationToken))
+        {
+            triage.SystolicBp = incoming.SystolicBp;
+            triage.DiastolicBp = incoming.DiastolicBp;
+        }
+
         triage.PulseRate = incoming.PulseRate;
         triage.RespiratoryRate = incoming.RespiratoryRate;
         AuditHelper.SetUpdated(triage);

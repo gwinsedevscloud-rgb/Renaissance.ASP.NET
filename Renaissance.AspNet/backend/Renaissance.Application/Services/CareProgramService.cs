@@ -894,7 +894,9 @@ public partial class CareProgramService : ICareProgramService
         if (request.PatientIdMode == PatientIdMode.PreGenerated
             && (request.BatchSize is null or <= 0 || request.BatchSize > CardLimit))
         {
-            throw new InvalidOperationException($"Batch size must be between 1 and {CardLimit:N0} printable queue tags.");
+            throw new InvalidOperationException(RunsManyProgrammes
+                ? $"Expected Number of Delivery must be between 1 and {CardLimit:N0}."
+                : $"Batch size must be between 1 and {CardLimit:N0} printable queue tags.");
         }
     }
 

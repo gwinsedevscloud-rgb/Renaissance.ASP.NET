@@ -1,5 +1,6 @@
 @using Renaissance.Web.Models
 @using Renaissance.Web.Helpers
+@inject OutreachStateService Outreach
 
 <div class="triage-form triage-form-station">
     <aside class="triage-monitor @(_hasVitals ? "is-live" : "") @(Bmi.HasValue ? "has-bmi" : "")" aria-label="Live vitals and BMI">
@@ -100,7 +101,7 @@
             <div class="triage-monitor-card @TriageVitalsHelper.BpCssClass(Model.SystolicBp, Model.DiastolicBp)">
                 <span class="triage-monitor-label">Blood pressure</span>
                 <strong class="triage-monitor-value">@(Model.SystolicBp is not null && Model.DiastolicBp is not null ? $"{Model.SystolicBp}/{Model.DiastolicBp}" : "—")</strong>
-                <small>@(TriageVitalsHelper.BpLabel(Model.SystolicBp, Model.DiastolicBp) is { } bp ? $"{bp} · mmHg" : "mmHg")</small>
+                <small>@(!TakesBp ? "Not taken under 5 years" : TriageVitalsHelper.BpLabel(Model.SystolicBp, Model.DiastolicBp) is { } bp ? $"{bp} · mmHg" : "mmHg")</small>
             </div>
             <div class="triage-monitor-card @TriageVitalsHelper.TempCssClass(Model.Temperature)">
                 <span class="triage-monitor-label">Temperature</span>
@@ -141,10 +142,12 @@
                 <span class="triage-panel-icon"><i class="bi bi-heart-pulse"></i></span>
                 <div>
                     <h3>Cardiovascular</h3>
-                    <p>Blood pressure is coloured automatically: green normal, red high, blue low</p>
+                    <p>@(TakesBp ? "Blood pressure is coloured automatically: green normal, red high, blue low" : "Blood pressure is not taken for children under 5")</p>
                 </div>
             </div>
-            <div class="triage-input-row triage-input-row-3">
+            <div class="triage-input-row @(TakesBp ? "triage-input-row-3" : null)">
+                @if (TakesBp)
+                {
                 <div class="triage-field">
                     <FormLabel Text="Systolic BP" Icon="bi-heart-pulse" />
                     <InputNumber class="form-control" @bind-Value="Model.SystolicBp" @bind-Value:after="OnVitalsChanged" />
@@ -153,6 +156,7 @@
                     <FormLabel Text="Diastolic BP" Icon="bi-heart-pulse" />
                     <InputNumber class="form-control" @bind-Value="Model.DiastolicBp" @bind-Value:after="OnVitalsChanged" />
                 </div>
+                }
                 <div class="triage-field">
                     <FormLabel Text="Pulse rate" Icon="bi-activity" />
                     <InputNumber class="form-control" @bind-Value="Model.PulseRate" @bind-Value:after="OnVitalsChanged" />
@@ -197,6 +201,7 @@
 
     private double? Bmi => TriageVitalsHelper.CalculateBmi(Model.Weight, Model.Height);
     private ClinicalCategory? BmiCategory => ClinicalRanges.ClassifyBmi(Bmi, AgeYears);
+    private bool TakesBp => !Outreach.ChoosesProgramme || ClinicalRanges.TakesBloodPressure(AgeYears);
     private bool IsChild => AgeYears is < ClinicalRanges.AdultAgeYears;
     private string BmiRangeLabel => TriageVitalsHelper.BmiRangeLabel(BmiCategory);
     private string BmiCssClass => TriageVitalsHelper.BmiCssClass(BmiCategory);

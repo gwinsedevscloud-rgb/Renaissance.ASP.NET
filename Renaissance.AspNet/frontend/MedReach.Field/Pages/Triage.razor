@@ -4,6 +4,7 @@
 @inject AuthSessionService Auth
 @inject NavigationManager Nav
 @inject FieldQueueService Queue
+@inject OutreachCacheService Cache
 @inject WaitingListService Waiting
 @inject NotificationService Notifications
 
@@ -56,6 +57,8 @@
                         <label class="form-label">Pulse</label>
                         <InputNumber class="form-control" @bind-Value="_form.PulseRate" />
                     </div>
+                    @if (TakesBp)
+                    {
                     <div class="col-6 col-md-3">
                         <label class="form-label">BP systolic</label>
                         <InputNumber class="form-control" @bind-Value="_form.SystolicBp" @bind-Value:after="Refresh" />
@@ -64,6 +67,7 @@
                         <label class="form-label">BP diastolic</label>
                         <InputNumber class="form-control" @bind-Value="_form.DiastolicBp" @bind-Value:after="Refresh" />
                     </div>
+                    }
                     <div class="col-6 col-md-3">
                         <label class="form-label">Resp. rate</label>
                         <InputNumber class="form-control" @bind-Value="_form.RespiratoryRate" />
@@ -92,7 +96,11 @@
                     </div>
                     <div class="clinical-readout-row">
                         <span class="clinical-readout-name">Blood pressure</span>
-                        @if (ClinicalRanges.ClassifyBloodPressure(_form.SystolicBp, _form.DiastolicBp) is { } bp)
+                        @if (!TakesBp)
+                        {
+                            <span class="clinical-readout-note">Not taken for children under 5</span>
+                        }
+                        else if (ClinicalRanges.ClassifyBloodPressure(_form.SystolicBp, _form.DiastolicBp) is { } bp)
                         {
                             <strong>@_form.SystolicBp/@_form.DiastolicBp</strong>
                             <ClinicalFlag Category="bp" />
@@ -134,6 +142,7 @@
 
     private double? Bmi => ClinicalRanges.Bmi((double?)_form.Weight, (double?)_form.Height);
     private int? AgeYears => _ageYears;
+    private bool TakesBp => !Cache.UsesDrugList || ClinicalRanges.TakesBloodPressure(AgeYears);
     private ClinicalCategory? BmiCategory => ClinicalRanges.ClassifyBmi(Bmi, AgeYears);
 
     private void Refresh() => StateHasChanged();
@@ -158,6 +167,11 @@
         _displayName = string.IsNullOrWhiteSpace(args.DisplayName) ? "Triage" : args.DisplayName;
         var patient = _patients.FirstOrDefault(p => (args.ClientId is { } c && p.ClientRecordId == c) || (args.ServerId is { } s && p.ServerId == s))?.Patient;
         _ageYears = ClinicalRanges.AgeInYears(patient?.Age, patient?.AgeUnit);
+        if (!TakesBp)
+        {
+            // Typed before the child was chosen.
+            _form.SystolicBp = _form.DiastolicBp = null;
+        }
     }
 
     private async Task SaveAsync()

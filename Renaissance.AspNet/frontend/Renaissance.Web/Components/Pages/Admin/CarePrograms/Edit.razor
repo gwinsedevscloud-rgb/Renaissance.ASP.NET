@@ -206,7 +206,7 @@
                                 @if (_form.PatientIdMode == PatientIdMode.PreGenerated)
                                 {
                                     <div class="col-md-4">
-                                        <FormLabel Text="@($"Printed queue tags (max {Outreach.MaxCards:N0})")" />
+                                        <FormLabel Text="@(Outreach.ChoosesProgramme ? "Expected Number of Delivery" : "Printed queue tags (max 500)")" />
                                         <InputNumber class="form-control" @bind-Value="_form.BatchSize" min="1" max="@Outreach.MaxCards" />
                                         <div class="form-text">Extra patients without cards continue from the next serial after the last tag.</div>
                                     </div>
