@@ -122,11 +122,14 @@ public static class ClinicalCatalog
         "Amoxicillin 500 mg"
     ];
 
-    public const string AntenatalCounselling = "Antenatal counselling";
+    /// <summary>MedReach does not offer these at Ancillary.</summary>
+    private static readonly string[] NotInMedReach = ["Antenatal counselling", "Postnatal follow-up"];
+
+    public static IReadOnlyList<string> MedReachAncillaryServices => AncillaryServices.Except(NotInMedReach).ToList();
 
     public static IReadOnlyList<string> AncillaryServices { get; } =
     [
-        AntenatalCounselling,
+        "Antenatal counselling",
         "Nutrition education",
         "Family planning counselling",
         "Immunization — TT",

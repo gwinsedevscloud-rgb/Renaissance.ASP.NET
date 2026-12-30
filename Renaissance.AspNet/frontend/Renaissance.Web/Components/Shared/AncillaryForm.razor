@@ -38,9 +38,9 @@
     [Parameter, EditorRequired]
     public AncillaryFormViewModel Model { get; set; } = null!;
 
-    // MedReach does not offer antenatal counselling. Records that already have it keep it.
+    // Records that already have a service that is no longer offered keep it.
     private IReadOnlyList<string> Services => Outreach.ChoosesProgramme
-        ? ClinicalCatalog.AncillaryServices.Where(s => s != ClinicalCatalog.AntenatalCounselling).ToList()
+        ? ClinicalCatalog.MedReachAncillaryServices
         : ClinicalCatalog.AncillaryServices;
 
     private readonly Dictionary<string, string> _left = [];
