@@ -127,6 +127,27 @@ public static partial class ClinicalRanges
         return new("Normal", ClinicalLevel.Normal, false, "90–140 / 50–90");
     }
 
+    // ---------- Temperature and pulse ----------
+
+    public static ClinicalCategory? ClassifyTemperature(double? celsius) => celsius switch
+    {
+        null => null,
+        >= 38.0 => new("High", ClinicalLevel.High, true, "38.0 °C or more"),
+        >= 37.3 => new("Raised", ClinicalLevel.Watch, true, "37.3 – 37.9 °C"),
+        < 36.0 => new("Low", ClinicalLevel.Low, true, "Less than 36.0 °C"),
+        _ => new("Normal", ClinicalLevel.Normal, false, "36.0 – 37.2 °C")
+    };
+
+    /// <summary>Null under 18, where a faster pulse is normal.</summary>
+    public static ClinicalCategory? ClassifyPulse(int? perMinute, int? ageYears) => perMinute switch
+    {
+        null => null,
+        _ when ageYears is < AdultAgeYears => null,
+        > 100 => new("High", ClinicalLevel.High, true, "Above 100"),
+        < 60 => new("Low", ClinicalLevel.Low, true, "Less than 60"),
+        _ => new("Normal", ClinicalLevel.Normal, false, "60 – 100")
+    };
+
     // ---------- Laboratory ----------
 
     public static bool IsRandomBloodSugar(string? testName)

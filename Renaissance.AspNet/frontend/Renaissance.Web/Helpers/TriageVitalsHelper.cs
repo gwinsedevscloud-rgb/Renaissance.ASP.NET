@@ -43,20 +43,12 @@ public static class TriageVitalsHelper
     public static string? BpLabel(int? systolic, int? diastolic) =>
         ClinicalRanges.ClassifyBloodPressure(systolic, diastolic)?.Label;
 
-    public static string TempCssClass(double? temp)
+    public static string TempCssClass(double? temp) => ClinicalRanges.ClassifyTemperature(temp) switch
     {
-        if (temp is null) return "is-empty";
-        if (temp >= 38.0) return "is-high";
-        if (temp >= 37.3) return "is-elevated";
-        if (temp < 36.0) return "is-low";
-        return "is-normal";
-    }
+        null => "is-empty",
+        { Level: ClinicalLevel.Watch } => "is-elevated",
+        var category => category.CssSuffix
+    };
 
-    public static string PulseCssClass(int? pulse)
-    {
-        if (pulse is null) return "is-empty";
-        if (pulse > 100) return "is-high";
-        if (pulse < 60) return "is-low";
-        return "is-normal";
-    }
+    public static string PulseCssClass(int? pulse) => ClinicalRanges.ClassifyPulse(pulse, ageYears: null)?.CssSuffix ?? "is-empty";
 }

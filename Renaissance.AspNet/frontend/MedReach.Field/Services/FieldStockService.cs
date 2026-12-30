@@ -1,5 +1,6 @@
 using System.Text.Json;
 using MedReach.Field.Models;
+using Microsoft.JSInterop;
 using Renaissance.Application.Common;
 
 namespace MedReach.Field.Services;
@@ -15,6 +16,11 @@ public sealed class FieldStockService
     private readonly FieldQueueService _queue;
     private readonly ConnectivityService _connectivity;
     private readonly AuthSessionService _auth;
+    private const string NoticeKey = "medreach.stock-notice";
+
+    private readonly IJSRuntime _js;
+    private Guid? _noticeUser;
+    private DateTime? _noticeSince;
     private Dictionary<string, int> _unsent = new(StringComparer.OrdinalIgnoreCase);
 
     public FieldStockService(
@@ -22,8 +28,10 @@ public sealed class FieldStockService
         OutreachCacheService cache,
         FieldQueueService queue,
         ConnectivityService connectivity,
-        AuthSessionService auth)
+        AuthSessionService auth,
+        IJSRuntime js)
     {
+        _js = js;
         _api = api;
         _cache = cache;
         _queue = queue;
@@ -34,6 +42,55 @@ public sealed class FieldStockService
     public event Action? Changed;
 
     public IReadOnlyList<FieldStockDto> Items => _cache.Cached?.StockLevels ?? [];
+
+    /// <summary>What is running out, finished items first.</summary>
+    public List<FieldStockDto> Alerts => Items
+        .Where(i => OnShelf(i) <= i.LowStockLevel)
+        .OrderBy(OnShelf)
+        .ThenBy(i => i.Name)
+        .ToList();
+
+    /// <summary>Whether this person is told what is running out. In MedReach: administrators, M&amp;E, clinicians and pharmacists.</summary>
+    public bool Warns => _auth.IsAuthenticated && Alerts.Count > 0
+        && (_cache.UsesDrugList
+            ? _auth.HasAnyModule("Administration", "Consultations", "Pharmacy")
+            : _auth.HasAnyModule("Administration", "Consultations", "Pharmacy", "Laboratory", "Dental", "Ancillary", "Optometrists", "Ophthalmologists"));
+
+    /// <summary>The full message is open. In MedReach it folds into the icon at the top after a few minutes and opens again every hour.</summary>
+    public bool NoticeOpen { get; private set; }
+
+    /// <summary>Opens or folds the message when it is time. Returns how long until the next change, if there is one.</summary>
+    public async Task<TimeSpan?> UpdateNoticeAsync()
+    {
+        if (!_cache.UsesDrugList || !Warns)
+        {
+            NoticeOpen = Warns;
+            if (_noticeSince is not null && Alerts.Count == 0)
+            {
+                _noticeSince = null;
+                await _js.InvokeVoidAsync("localStorage.removeItem", NoticeKey);
+            }
+
+            return null;
+        }
+
+        var user = _auth.User?.Id;
+        if (_noticeSince is null || _noticeUser != user)
+        {
+            _noticeUser = user;
+            _noticeSince = StockNoticeClock.Read(await _js.InvokeAsync<string?>("localStorage.getItem", NoticeKey), user);
+        }
+
+        var (open, since, next) = StockNoticeClock.At(_noticeSince, DateTime.UtcNow);
+        NoticeOpen = open;
+        if (since != _noticeSince)
+        {
+            _noticeSince = since;
+            await _js.InvokeVoidAsync("localStorage.setItem", NoticeKey, StockNoticeClock.Save(user, since));
+        }
+
+        return next;
+    }
 
     /// <summary>All that is on the shelf.</summary>
     public int OnShelf(FieldStockDto item) => Math.Max(0, item.QuantityOnHand - _unsent.GetValueOrDefault(item.Name));

@@ -281,6 +281,7 @@
             @if (Auth.IsAuthenticated)
             {
                 <div class="ren-mobile-tools">
+                    <StockBell @rendermode="InteractiveServer" />
                     <ReferralInboxBell @rendermode="InteractiveServer" />
                 </div>
             }

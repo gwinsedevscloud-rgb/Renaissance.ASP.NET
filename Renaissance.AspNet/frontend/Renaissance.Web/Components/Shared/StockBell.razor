@@ -1,0 +1,57 @@
+@* MedReach: what is running out, folded into an icon. *@
+@inject StockStateService Stock
+@inject AuthStateService Auth
+@inject OutreachStateService Outreach
+@implements IDisposable
+
+@if (Outreach.ChoosesProgramme && Stock.Warns)
+{
+    var outCount = Stock.Alerts.Count(a => a.IsOut);
+    var several = Stock.Alerts.Select(a => a.CareProgramId).Distinct().Count() > 1;
+    var title = outCount > 0 ? "Out of stock" : "Almost out of stock";
+    <div class="dropdown stock-bell">
+        <button type="button" class="btn stock-bell-btn @(outCount > 0 ? "is-out" : "is-low")" data-bs-toggle="dropdown" aria-expanded="false"
+                aria-label="@($"{title}: {Stock.Alerts.Count} {(Stock.Alerts.Count == 1 ? "item" : "items")}")" title="@title">
+            <i class="bi bi-capsule-pill" aria-hidden="true"></i>
+            @if (Label) { <span>@title</span> }
+            <b>@(Stock.Alerts.Count > 99 ? "99+" : Stock.Alerts.Count)</b>
+        </button>
+        <div class="dropdown-menu dropdown-menu-end stock-bell-menu">
+            <div class="stock-bell-head">
+                <strong>@title</strong>
+                @if (Auth.HasModule(AppModule.Administration))
+                {
+                    <a href="/admin/outreach-stock/@Stock.Alerts.OrderByDescending(a => a.IsOut).First().CareProgramId">Restock</a>
+                }
+            </div>
+            <ul>
+                @foreach (var item in Stock.Alerts)
+                {
+                    <li @key="item.Id">
+                        <span>@item.Name@if (several) { <small>@item.ProgramName</small> }</span>
+                        <span class="stock-pill @(item.IsOut ? "is-out" : "is-low")">@(item.IsOut ? "Out of stock" : $"{item.QuantityOnHand} left")</span>
+                    </li>
+                }
+            </ul>
+        </div>
+    </div>
+}
+
+@code {
+    /// <summary>Also says it in words, where there is room.</summary>
+    [Parameter] public bool Label { get; set; }
+
+    protected override void OnInitialized()
+    {
+        Stock.Changed += Refresh;
+        Stock.NoticeChanged += Refresh;
+    }
+
+    private void Refresh() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Stock.Changed -= Refresh;
+        Stock.NoticeChanged -= Refresh;
+    }
+}

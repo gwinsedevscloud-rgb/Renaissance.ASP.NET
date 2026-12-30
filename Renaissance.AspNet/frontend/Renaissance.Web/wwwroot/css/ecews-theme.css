@@ -910,6 +910,27 @@ button.home-welcome-stat.is-open {
 .stock-banner-body { flex: 1; min-width: 0; }
 .stock-banner-items { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.35rem; }
 
+.stock-more { border: 0; background: rgba(255, 255, 255, 0.75); color: inherit; }
+.stock-more:hover { background: #fff; }
+
+/* The message folded into an icon */
+.stock-folded { justify-content: flex-end; margin: -0.5rem 0 0.75rem; }
+.stock-bell-btn { display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.35rem 0.75rem; border: 1px solid #f2c94c; border-radius: 2rem; background: #fff4c2; color: #5b3a00; font-size: var(--fs-sm); font-weight: 600; }
+.stock-bell-btn:hover, .stock-bell-btn:focus-visible, .stock-bell-btn.show { border-color: #d9a441; background: #ffeb99; color: #5b3a00; }
+.stock-bell-btn.is-out { border-color: #f0b4b4; background: #fdeaea; color: #8f1d1d; }
+.stock-bell-btn.is-out:hover, .stock-bell-btn.is-out:focus-visible, .stock-bell-btn.is-out.show { border-color: #d96a6a; background: #fbd5d5; color: #8f1d1d; }
+.stock-bell-btn .bi { font-size: 1.1rem; line-height: 1; }
+.stock-bell-btn b { min-width: 1.35rem; padding: 0 0.35rem; border-radius: 1rem; background: #8a5600; color: #fff; font-size: var(--fs-xs); line-height: 1.35rem; text-align: center; }
+.stock-bell-btn.is-out b { background: #b91c1c; }
+.stock-bell-menu { width: min(22rem, calc(100vw - 1.5rem)); padding: 0; overflow: hidden; }
+.stock-bell-head { display: flex; align-items: center; justify-content: space-between; padding: 0.75rem 1rem; border-bottom: 1px solid var(--ren-border); }
+.stock-bell-head a { font-weight: 600; }
+.stock-bell-menu ul { max-height: min(20rem, 60vh); margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.stock-bell-menu li { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.6rem 1rem; font-size: var(--fs-sm); }
+.stock-bell-menu li + li { border-top: 1px solid var(--ecews-neutral-soft); }
+.stock-bell-menu li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.stock-bell-menu small { display: block; color: var(--ren-text-muted); }
+
 .stock-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
@@ -1369,6 +1390,7 @@ a.him-tab { display: inline-flex; align-items: center; text-decoration: none; }
   body:has(.him-report) .ren-mobile-bar,
   body:has(.him-report) .ren-footer,
   body:has(.him-report) .stock-banner,
+  body:has(.him-report) .stock-folded,
   .him-report .btn,
   .him-filters { display: none !important; }
   body:has(.him-report) .ren-app-shell,

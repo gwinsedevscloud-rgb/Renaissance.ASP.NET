@@ -27,8 +27,8 @@
                         var bmi = ClinicalRanges.Bmi(v.Weight, v.Height);
                         <dl class="checks-vitals">
                             @Reading("Blood pressure", v.SystolicBp is null && v.DiastolicBp is null ? null : $"{Text(v.SystolicBp)}/{Text(v.DiastolicBp)}", "mmHg", ClinicalRanges.ClassifyBloodPressure(v.SystolicBp, v.DiastolicBp), true)
-                            @Reading("Temperature", v.Temperature?.ToString("0.0"), "°C", Temperature(v.Temperature))
-                            @Reading("Pulse", v.PulseRate?.ToString(), "per min", Pulse(v.PulseRate))
+                            @Reading("Temperature", v.Temperature?.ToString("0.0"), "°C", ClinicalRanges.ClassifyTemperature(v.Temperature))
+                            @Reading("Pulse", v.PulseRate?.ToString(), "per min", ClinicalRanges.ClassifyPulse(v.PulseRate, _checks.AgeYears))
                             @Reading("Breathing", v.RespiratoryRate?.ToString(), "per min")
                             @Reading("BMI", bmi?.ToString("0.0"), null, ClinicalRanges.ClassifyBmi(bmi, _checks.AgeYears))
                         </dl>
@@ -171,22 +171,6 @@
             .Where(c => c.Has == true).Select(c => c.Name).ToList();
 
     private static bool Asked(Triage v) => v.Diabetes is not null || v.Asthma is not null || v.SickleCell is not null || v.Smoking is not null;
-
-    // The same limits as the triage page.
-    private static ClinicalCategory? Temperature(double? value) => From(TriageVitalsHelper.TempCssClass(value));
-
-    // Those limits are for adults: a child's pulse is normally faster.
-    private ClinicalCategory? Pulse(int? value)
-        => _checks!.AgeYears is < ClinicalRanges.AdultAgeYears ? null : From(TriageVitalsHelper.PulseCssClass(value));
-
-    private static ClinicalCategory? From(string css) => css switch
-    {
-        "is-high" => new("High", ClinicalLevel.High, true, string.Empty),
-        "is-elevated" => new("Raised", ClinicalLevel.Watch, true, string.Empty),
-        "is-low" => new("Low", ClinicalLevel.Low, true, string.Empty),
-        "is-normal" => new("Normal", ClinicalLevel.Normal, false, string.Empty),
-        _ => null
-    };
 
     private static RenderFragment Reading(string name, string? value, string? unit, ClinicalCategory? category = null, bool wide = false) =>
         @<div class="@(category?.CssSuffix) @(wide ? "is-wide" : null)">

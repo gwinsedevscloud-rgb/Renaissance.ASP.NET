@@ -1,0 +1,258 @@
+@* MedReach: the chosen patient's vitals and laboratory results, to guide consultation and pharmacy.
+   From the server when it can be reached, and always with what was recorded on this tablet. *@
+@using Renaissance.Application.Helpers
+@implements IDisposable
+@inject FieldApiClient Api
+@inject FieldQueueService Queue
+@inject OutreachCacheService Cache
+@inject ConnectivityService Connectivity
+
+@if (Cache.UsesDrugList && Patient is not null)
+{
+    <aside class="checks" aria-label="Vitals and laboratory results">
+        @if (_loading)
+        {
+            <p class="checks-none" role="status">Looking for vitals and laboratory results...</p>
+        }
+        else
+        {
+            @if (!_fromServer)
+            {
+                <p class="checks-waiting" role="status"><i class="bi bi-wifi-off" aria-hidden="true"></i> @(Patient.ServerId is null
+                    ? "This patient is not synced yet, so only what was recorded on this tablet shows here."
+                    : "The server cannot be reached. Only what was recorded on this tablet shows here.")</p>
+            }
+            <section>
+                <h2><i class="bi bi-heart-pulse" aria-hidden="true"></i> Vitals</h2>
+                @if (_vitals.FirstOrDefault() is not { } v)
+                {
+                    <p class="checks-none">@(_waitingForTriage ? "Not taken yet. The patient is still waiting for triage." : _fromServer ? "No vitals found for this patient." : "No vitals recorded on this tablet.")</p>
+                }
+                else
+                {
+                    var bmi = ClinicalRanges.Bmi(v.Weight, v.Height);
+                    <dl class="checks-vitals">
+                        @Reading("Blood pressure", v.SystolicBp is null && v.DiastolicBp is null ? null : $"{Text(v.SystolicBp)}/{Text(v.DiastolicBp)}", "mmHg", ClinicalRanges.ClassifyBloodPressure(v.SystolicBp, v.DiastolicBp), true)
+                        @Reading("Temperature", v.Temperature?.ToString("0.0"), "°C", ClinicalRanges.ClassifyTemperature(v.Temperature))
+                        @Reading("Pulse", v.PulseRate?.ToString(), "per min", ClinicalRanges.ClassifyPulse(v.PulseRate, _ageYears))
+                        @Reading("Breathing", v.RespiratoryRate?.ToString(), "per min")
+                        @Reading("BMI", bmi?.ToString("0.0"), null, ClinicalRanges.ClassifyBmi(bmi, _ageYears))
+                    </dl>
+                    @if (v.Weight is not null || v.Height is not null)
+                    {
+                        <p class="checks-line"><span>Weight and height</span> <strong>@(v.Weight is { } kg ? $"{kg:0.#} kg" : "–"), @(v.Height is { } cm ? $"{cm:0.#} cm" : "–")</strong></p>
+                    }
+                    <p class="checks-line"><span>Known conditions</span> <strong class="@(Conditions(v).Count > 0 ? "is-known" : null)">@(Conditions(v) is { Count: > 0 } known ? string.Join(", ", known) : Asked(v) ? "None" : "Not recorded")</strong></p>
+                    @if (EarlierBp is { Count: > 0 } earlier)
+                    {
+                        <p class="checks-line"><span>Earlier blood pressure</span> <strong>@string.Join(", ", earlier)</strong></p>
+                    }
+                    <p class="checks-line"><span>Taken</span> <strong>@When(v.CreatedDate)</strong></p>
+                }
+            </section>
+
+            <section>
+                <h2><i class="bi bi-droplet-half" aria-hidden="true"></i> Laboratory results</h2>
+                @if (_waitingForLaboratory)
+                {
+                    <p class="checks-waiting"><i class="bi bi-hourglass-split" aria-hidden="true"></i> Still waiting for the laboratory. New results show here by themselves.</p>
+                }
+                else if (_tests.Count == 0)
+                {
+                    <p class="checks-none">@(_fromServer ? "No laboratory test found for this patient." : "No laboratory test recorded on this tablet.")</p>
+                }
+                <ul class="checks-tests">
+                    @foreach (var test in Results)
+                    {
+                        var positive = IsPositive(test);
+                        <li class="@(positive ? "is-positive" : null)">
+                            <span class="checks-test"><strong>@test.TestName</strong><small>@When(test.CreatedDate)@(Before(test) is { } before ? $", before: {before}" : null)</small></span>
+                            <span class="checks-result">
+                                @if (positive) { <i class="bi bi-flag-fill" aria-hidden="true"></i> }
+                                <b>@(string.IsNullOrWhiteSpace(test.Result) ? "No result yet" : test.Result)</b>
+                                <ClinicalFlag Compact="true" Category="ClinicalRanges.ReadLabResult(test.TestName, test.Result)?.Category" />
+                            </span>
+                            @if (!string.IsNullOrWhiteSpace(test.Note)) { <small class="checks-note">@test.Note</small> }
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
+    </aside>
+}
+
+@code {
+    private static readonly TimeSpan CheckEvery = TimeSpan.FromSeconds(30);
+
+    /// <summary>The patient chosen on the form, or null.</summary>
+    [Parameter] public LocalPatientOption? Patient { get; set; }
+
+    private Guid? _shownFor;
+    private bool _loading;
+    private bool _fromServer;
+    private bool _waitingForTriage;
+    private bool _waitingForLaboratory;
+    private int? _ageYears;
+    private List<FieldVitalsDto> _vitals = [];
+    private List<FieldLabResultDto> _tests = [];
+    private Timer? _timer;
+
+    private List<FieldLabResultDto> Results => _tests
+        .GroupBy(Key)
+        .Select(g => g.First())
+        .OrderByDescending(t => IsPositive(t) || ClinicalRanges.ReadLabResult(t.TestName, t.Result)?.Category?.OutOfRange == true)
+        .ToList();
+
+    private List<string> EarlierBp => _vitals.Skip(1)
+        .Where(v => v.SystolicBp is not null && v.DiastolicBp is not null)
+        .Take(3)
+        .Select(v => $"{v.SystolicBp}/{v.DiastolicBp} ({When(v.CreatedDate)})")
+        .ToList();
+
+    protected override void OnInitialized() => Connectivity.Changed += OnConnectivityChanged;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (Patient?.ClientRecordId == _shownFor)
+        {
+            return;
+        }
+
+        // One patient's results must never stay on the screen for the next.
+        _shownFor = Patient?.ClientRecordId;
+        _vitals = [];
+        _tests = [];
+        _waitingForTriage = _waitingForLaboratory = _fromServer = false;
+        _timer?.Dispose();
+        _timer = null;
+        if (Patient is null || !Cache.UsesDrugList)
+        {
+            return;
+        }
+
+        _loading = true;
+        await LoadAsync();
+        if (_shownFor is not null && _timer is null)
+        {
+            _timer = new Timer(_ => { _ = InvokeAsync(RefreshAsync); }, null, CheckEvery, CheckEvery);
+        }
+    }
+
+    public void Dispose()
+    {
+        Connectivity.Changed -= OnConnectivityChanged;
+        _shownFor = null;
+        _timer?.Dispose();
+    }
+
+    private void OnConnectivityChanged() => _ = InvokeAsync(RefreshAsync);
+
+    private async Task RefreshAsync()
+    {
+        if (_shownFor is null)
+        {
+            return;
+        }
+
+        await LoadAsync();
+        StateHasChanged();
+    }
+
+    private async Task LoadAsync()
+    {
+        if (Patient is not { } patient)
+        {
+            return;
+        }
+
+        FieldPatientChecksDto? server = null;
+        if (patient.ServerId is { } serverId && Connectivity.IsOnline)
+        {
+            try
+            {
+                server = await Api.GetPatientChecksAsync(serverId);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
+            {
+                // The server cannot be reached: what was recorded on this tablet still shows.
+            }
+        }
+
+        // What the server has already sent back is not listed twice.
+        var here = (await Queue.GetPatientEncountersAsync(patient.ClientRecordId, patient.ServerId))
+            .Where(r => server is null || r.Status != "synced")
+            .ToList();
+        if (_shownFor != patient.ClientRecordId)
+        {
+            return;
+        }
+
+        _loading = false;
+        if (server is null && _fromServer)
+        {
+            // A lost connection does not take away what is already on the screen.
+            return;
+        }
+
+        _fromServer = server is not null;
+        _ageYears = server?.AgeYears ?? ClinicalRanges.AgeInYears(patient.Patient?.Age, patient.Patient?.AgeUnit);
+        _vitals = here.Where(r => r.Triage is not null).Select(r => FromTablet(r.Triage!, r.CapturedAtUtc))
+            .Concat(server?.Vitals ?? [])
+            .OrderByDescending(v => v.CreatedDate)
+            .ToList();
+        _tests = here.Where(r => r.Laboratory is not null)
+            .Select(r => new FieldLabResultDto { TestName = r.Laboratory!.TestName, Result = r.Laboratory.Result, Note = r.Laboratory.Note, CreatedDate = r.CapturedAtUtc })
+            .Concat(server?.Tests ?? [])
+            .Where(t => !string.IsNullOrWhiteSpace(t.TestName))
+            .OrderByDescending(t => t.CreatedDate)
+            .ToList();
+        _waitingForTriage = server?.WaitingForTriage == true;
+        _waitingForLaboratory = server?.WaitingForLaboratory == true;
+    }
+
+    private static FieldVitalsDto FromTablet(FieldPendingTriageDto t, DateTime at) => new()
+    {
+        CreatedDate = at, Diabetes = t.Diabetes, Asthma = t.Asthma, SickleCell = t.SickleCell, Smoking = t.Smoking,
+        Weight = (double?)t.Weight, Height = (double?)t.Height, Temperature = (double?)t.Temperature,
+        SystolicBp = t.SystolicBp, DiastolicBp = t.DiastolicBp, PulseRate = t.PulseRate, RespiratoryRate = t.RespiratoryRate
+    };
+
+    private static string Key(FieldLabResultDto test) => test.TestName!.Trim().ToLowerInvariant();
+
+    private static bool IsPositive(FieldLabResultDto test) => LaboratorySurveillanceHelper.IsPositiveResult(test.TestName, test.Result);
+
+    private string? Before(FieldLabResultDto test)
+        => _tests.Where(t => Key(t) == Key(test)).Skip(1).FirstOrDefault()?.Result is { Length: > 0 } before ? before : null;
+
+    private static string Text(int? value) => value?.ToString() ?? "–";
+
+    private static string When(DateTime? utc)
+    {
+        if (utc is not { } at)
+        {
+            return "Date not recorded";
+        }
+
+        var local = NigeriaTime.From(at);
+        return local.Date == NigeriaTime.Today ? $"Today, {local:h:mm tt}" : local.ToString("d MMM yyyy");
+    }
+
+    private static List<string> Conditions(FieldVitalsDto v) =>
+        new (bool? Has, string Name)[] { (v.Diabetes, "Diabetes"), (v.Asthma, "Asthma"), (v.SickleCell, "Sickle cell"), (v.Smoking, "Smokes") }
+            .Where(c => c.Has == true).Select(c => c.Name).ToList();
+
+    private static bool Asked(FieldVitalsDto v) => v.Diabetes is not null || v.Asthma is not null || v.SickleCell is not null || v.Smoking is not null;
+
+    private static RenderFragment Reading(string name, string? value, string? unit, ClinicalCategory? category = null, bool wide = false) =>
+        @<div class="@(category?.CssSuffix) @(wide ? "is-wide" : null)">
+            <dt>@name</dt>
+            <dd>
+                @if (value is null) { <span class="checks-none">Not taken</span> }
+                else
+                {
+                    <b>@value</b> <small>@unit</small>
+                    <ClinicalFlag Compact="true" Category="category" />
+                }
+            </dd>
+        </div>;
+}

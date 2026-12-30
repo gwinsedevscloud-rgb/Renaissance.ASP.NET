@@ -1,9 +1,15 @@
 @inject StockStateService Stock
 @inject ReferralRealtimeService Realtime
 @inject AuthStateService Auth
+@inject OutreachStateService Outreach
 @implements IDisposable
 
-@if (Stock.AppliesToUser && Stock.Alerts.Count > 0)
+@if (Stock.NoticeFolded)
+{
+    @* On phones the same icon is in the bar at the top, which is always there. *@
+    <div class="stock-folded d-none d-lg-flex"><StockBell Label="true" /></div>
+}
+else if (Stock.Warns && Stock.NoticeOpen)
 {
     var anyOut = Stock.Alerts.Any(a => a.IsOut);
     var severalOutreaches = Stock.Alerts.Select(a => a.CareProgramId).Distinct().Count() > 1;
@@ -13,11 +19,15 @@
         <div class="stock-banner-body">
             <strong>@(anyOut ? "Out of stock" : "Almost out of stock")</strong>
             <div class="stock-banner-items">
-                @foreach (var item in Stock.Alerts)
+                @foreach (var item in Shown)
                 {
                     <span class="stock-pill @(item.IsOut ? "is-out" : "is-low")" title="@item.ProgramName">
                         @item.Name: @(item.IsOut ? "out of stock" : $"{item.QuantityOnHand} left")@(severalOutreaches ? $" · {item.ProgramName}" : "")
                     </span>
+                }
+                @if (Shown.Count < Stock.Alerts.Count)
+                {
+                    <button type="button" class="stock-pill stock-more" @onclick="() => _all = true">and @(Stock.Alerts.Count - Shown.Count) more</button>
                 }
             </div>
         </div>
@@ -31,6 +41,15 @@
 @code {
     private readonly HashSet<(Guid Id, bool Out)> _announced = [];
     private Timer? _timer;
+    private Timer? _noticeTimer;
+    private bool _all;
+
+    private bool _disposed;
+    private const int Most = 8;
+
+    // Those that are finished come first in the list.
+    private IReadOnlyList<StockItem> Shown
+        => _all || !Outreach.ChoosesProgramme || Stock.Alerts.Count <= Most + 1 ? Stock.Alerts : Stock.Alerts.Take(Most).ToList();
 
     protected override void OnInitialized()
     {
@@ -56,7 +75,11 @@
 
     private void OnStockChanged() => _ = InvokeAsync(async () =>
     {
-        StateHasChanged();
+        await UpdateNoticeAsync();
+        if (!Stock.Warns)
+        {
+            return;
+        }
 
         var fresh = Stock.Alerts.Where(a => _announced.Add((a.Id, a.IsOut))).ToList();
         if (fresh.Count > 0)
@@ -67,8 +90,31 @@
         }
     });
 
+    private async Task UpdateNoticeAsync()
+    {
+        var wasOpen = Stock.NoticeOpen;
+        var next = await Stock.UpdateNoticeAsync();
+        if (_disposed)
+        {
+            return;
+        }
+
+        _noticeTimer?.Dispose();
+        _noticeTimer = next is { } wait
+            ? new Timer(_ => { _ = InvokeAsync(UpdateNoticeAsync); }, null, wait + TimeSpan.FromMilliseconds(200), Timeout.InfiniteTimeSpan)
+            : null;
+        _all &= Stock.NoticeOpen;
+        StateHasChanged();
+        if (wasOpen != Stock.NoticeOpen)
+        {
+            Stock.NotifyNotice();
+        }
+    }
+
     public void Dispose()
     {
+        _disposed = true;
+        _noticeTimer?.Dispose();
         Stock.Changed -= OnStockChanged;
         Realtime.StockChanged -= OnServerStockChanged;
         _timer?.Dispose();

@@ -470,6 +470,39 @@ public sealed class WaitingPatientDto
     public Guid RecordId => TabletRecordId ?? PatientId;
 }
 
+public sealed class FieldPatientChecksDto
+{
+    public int? AgeYears { get; set; }
+    public List<FieldVitalsDto> Vitals { get; set; } = [];
+    public List<FieldLabResultDto> Tests { get; set; } = [];
+    public bool WaitingForTriage { get; set; }
+    public bool WaitingForLaboratory { get; set; }
+}
+
+public sealed class FieldVitalsDto
+{
+    public DateTime? CreatedDate { get; set; }
+    public bool? Diabetes { get; set; }
+    public bool? Asthma { get; set; }
+    public bool? SickleCell { get; set; }
+    public bool? Smoking { get; set; }
+    public double? Weight { get; set; }
+    public double? Height { get; set; }
+    public double? Temperature { get; set; }
+    public int? SystolicBp { get; set; }
+    public int? DiastolicBp { get; set; }
+    public int? PulseRate { get; set; }
+    public int? RespiratoryRate { get; set; }
+}
+
+public sealed class FieldLabResultDto
+{
+    public DateTime? CreatedDate { get; set; }
+    public string? TestName { get; set; }
+    public string? Result { get; set; }
+    public string? Note { get; set; }
+}
+
 public sealed class LocalPatientOption
 {
     public Guid ClientRecordId { get; set; }

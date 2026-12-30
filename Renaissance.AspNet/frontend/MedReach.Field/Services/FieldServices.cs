@@ -340,6 +340,17 @@ public sealed class FieldApiClient
             : null;
     }
 
+    /// <summary>The patient's vitals and laboratory results on the server, or null when they could not be fetched.</summary>
+    public async Task<FieldPatientChecksDto?> GetPatientChecksAsync(Guid patientId, CancellationToken ct = default)
+    {
+        await EnsureFreshTokenAsync(ct);
+        ApplyAuth();
+        using var response = await _http.GetAsync($"api/patients/{patientId}/checks", ct);
+        return response.IsSuccessStatusCode
+            ? await response.Content.ReadFromJsonAsync<FieldPatientChecksDto>(JsonOptions.Default, ct)
+            : null;
+    }
+
     /// <summary>Patients waiting for this person at the given outreach.</summary>
     public async Task<List<WaitingPatientDto>> GetWaitingAsync(Guid programId, CancellationToken ct = default)
     {

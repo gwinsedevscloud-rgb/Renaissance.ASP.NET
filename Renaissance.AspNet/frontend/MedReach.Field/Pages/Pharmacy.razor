@@ -26,6 +26,7 @@ else
 {
     <div class="form-card form-card-create">
         <PatientPicker Label="1. Who is it for?" Patients="_patients" @bind-SelectedKey="_patientKey" PatientChanged="OnPatient" />
+        <PatientChecks Patient="_patients.FirstOrDefault(p => p.ClientRecordId.ToString() == _patientKey)" />
 
         @if (Cache.UsesDrugList && _patientKey.Length > 0)
         {

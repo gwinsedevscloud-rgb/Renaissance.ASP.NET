@@ -1,0 +1,36 @@
+@* MedReach: what is running out, as an icon that is always at the top. *@
+@inject FieldStockService Stock
+@inject OutreachCacheService Cache
+@implements IDisposable
+
+@if (Cache.UsesDrugList && Stock.Warns)
+{
+    var alerts = Stock.Alerts;
+    var anyOut = alerts.Any(i => Stock.OnShelf(i) == 0);
+    var title = anyOut ? "Out of stock" : "Almost out of stock";
+    <div class="dropdown stock-bell">
+        <button type="button" class="btn stock-bell-btn @(anyOut ? "is-out" : "is-low")" data-bs-toggle="dropdown" aria-expanded="false"
+                aria-label="@($"{title}: {alerts.Count} {(alerts.Count == 1 ? "item" : "items")}")" title="@title">
+            <i class="bi bi-capsule-pill" aria-hidden="true"></i>
+            <b>@alerts.Count</b>
+        </button>
+        <div class="dropdown-menu dropdown-menu-end stock-bell-menu">
+            <div class="stock-bell-head"><strong>@title</strong></div>
+            <ul>
+                @foreach (var item in alerts)
+                {
+                    var left = Stock.OnShelf(item);
+                    <li><span>@item.Name</span> <span class="stock-pill @(left == 0 ? "is-out" : "is-low")">@(left == 0 ? "Out of stock" : $"{left} left")</span></li>
+                }
+            </ul>
+        </div>
+    </div>
+}
+
+@code {
+    protected override void OnInitialized() => Stock.Changed += Refresh;
+
+    private void Refresh() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Stock.Changed -= Refresh;
+}

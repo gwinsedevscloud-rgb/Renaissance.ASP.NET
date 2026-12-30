@@ -3,22 +3,29 @@
 @inject AuthSessionService Auth
 @inject FieldStockService Stock
 @inject NavigationManager Nav
+@inject OutreachCacheService Cache
 @implements IDisposable
 
-@if (Applies && Alerts.Count > 0)
+@if (Stock.Warns && Stock.NoticeOpen)
 {
-    var anyOut = Alerts.Any(i => Stock.OnShelf(i) == 0);
+    var alerts = Stock.Alerts;
+    var shown = _all || !Cache.UsesDrugList || alerts.Count <= Most + 1 ? alerts : alerts.Take(Most).ToList();
+    var anyOut = alerts.Any(i => Stock.OnShelf(i) == 0);
     <div class="stock-banner @(anyOut ? "is-out" : "is-low")" role="alert">
         <i class="bi @(anyOut ? "bi-exclamation-octagon-fill" : "bi-exclamation-triangle-fill") stock-banner-icon"></i>
         <div class="stock-banner-body">
             <strong>@(anyOut ? "Out of stock" : "Almost out of stock")</strong>
             <div class="stock-banner-items">
-                @foreach (var item in Alerts)
+                @foreach (var item in shown)
                 {
                     var left = Stock.OnShelf(item);
                     <span class="stock-pill @(left == 0 ? "is-out" : "is-low")">
                         @item.Name · @(left == 0 ? "out" : $"{left} left")
                     </span>
+                }
+                @if (shown.Count < alerts.Count)
+                {
+                    <button type="button" class="stock-pill stock-more" @onclick="() => _all = true">and @(alerts.Count - shown.Count) more</button>
                 }
             </div>
         </div>
@@ -29,11 +36,11 @@
     private bool Applies => Auth.IsAuthenticated
         && Auth.HasAnyModule("Administration", "Consultations", "Pharmacy", "Laboratory", "Dental", "Ancillary", "Optometrists", "Ophthalmologists");
 
-    private List<FieldStockDto> Alerts => Stock.Items
-        .Where(i => Stock.OnShelf(i) <= i.LowStockLevel)
-        .OrderBy(Stock.OnShelf)
-        .ThenBy(i => i.Name)
-        .ToList();
+    private const int Most = 8;
+
+    private bool _all;
+    private bool _disposed;
+    private Timer? _timer;
 
     protected override async Task OnInitializedAsync()
     {
@@ -45,7 +52,23 @@
         }
     }
 
-    private void OnChanged() => InvokeAsync(StateHasChanged);
+    private void OnChanged() => _ = InvokeAsync(UpdateAsync);
+
+    private async Task UpdateAsync()
+    {
+        var next = await Stock.UpdateNoticeAsync();
+        if (_disposed)
+        {
+            return;
+        }
+
+        _timer?.Dispose();
+        _timer = next is { } wait
+            ? new Timer(_ => { _ = InvokeAsync(UpdateAsync); }, null, wait + TimeSpan.FromMilliseconds(200), Timeout.InfiniteTimeSpan)
+            : null;
+        _all &= Stock.NoticeOpen;
+        StateHasChanged();
+    }
 
     private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
     {
@@ -57,6 +80,8 @@
 
     public void Dispose()
     {
+        _disposed = true;
+        _timer?.Dispose();
         Stock.Changed -= OnChanged;
         Nav.LocationChanged -= OnLocationChanged;
     }

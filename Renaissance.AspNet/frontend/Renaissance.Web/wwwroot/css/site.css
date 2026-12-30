@@ -740,6 +740,9 @@ h2:focus-visible,
 }
 
 .ren-mobile-tools {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
   margin-left: auto;
   flex-shrink: 0;
 }

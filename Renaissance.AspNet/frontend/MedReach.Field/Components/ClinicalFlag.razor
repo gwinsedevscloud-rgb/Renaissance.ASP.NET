@@ -7,7 +7,7 @@
             <i class="bi bi-flag-fill" aria-hidden="true"></i>
         }
         <span>@(c.HasLabel ? c.Label : "Check range")</span>
-        @if (c.HasLabel && !string.IsNullOrEmpty(c.RangeText))
+        @if (!Compact && c.HasLabel && !string.IsNullOrEmpty(c.RangeText))
         {
             <small>@c.RangeText</small>
         }
@@ -16,4 +16,7 @@
 
 @code {
     [Parameter] public ClinicalCategory? Category { get; set; }
+
+    /// <summary>Leaves out the range, where there is little room.</summary>
+    [Parameter] public bool Compact { get; set; }
 }
