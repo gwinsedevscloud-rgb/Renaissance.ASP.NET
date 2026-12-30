@@ -206,8 +206,8 @@
                                 @if (_form.PatientIdMode == PatientIdMode.PreGenerated)
                                 {
                                     <div class="col-md-4">
-                                        <FormLabel Text="Printed queue tags (max 500)" />
-                                        <InputNumber class="form-control" @bind-Value="_form.BatchSize" min="1" max="500" />
+                                        <FormLabel Text="@($"Printed queue tags (max {Outreach.MaxCards:N0})")" />
+                                        <InputNumber class="form-control" @bind-Value="_form.BatchSize" min="1" max="@Outreach.MaxCards" />
                                         <div class="form-text">Extra patients without cards continue from the next serial after the last tag.</div>
                                     </div>
                                 }
@@ -287,7 +287,7 @@
                     @if (_isEdit && _existing?.PatientIdMode == PatientIdMode.PreGenerated)
                     {
                         <FormSection Title="Queue tags"
-                                     Subtitle="Print up to 500 cards for patients waiting in line"
+                                     Subtitle="@($"Print up to {(Outreach.ChoosesProgramme ? _existing.BatchSize ?? Outreach.MaxCards : 500):N0} cards for patients waiting in line")"
                                      Icon="bi-printer"
                                      IconBgClass="feature-icon-violet">
                             <div class="care-id-stats">
@@ -553,7 +553,7 @@
             _form.SerialPadding = 4;
             _form.SerialStartNumber = 1;
             _form.PatientIdMode = PatientIdMode.PreGenerated;
-            _form.BatchSize = 500;
+            _form.BatchSize = Outreach.MaxCards;
         }
 
         if (_isEdit)
@@ -655,10 +655,10 @@
         _form.PatientIdMode = mode;
         if (mode == PatientIdMode.PreGenerated)
         {
-            _form.BatchSize ??= 500;
-            if (_form.BatchSize is <= 0 or > 500)
+            _form.BatchSize ??= Outreach.MaxCards;
+            if (_form.BatchSize <= 0 || _form.BatchSize > Outreach.MaxCards)
             {
-                _form.BatchSize = 500;
+                _form.BatchSize = Outreach.MaxCards;
             }
         }
         else

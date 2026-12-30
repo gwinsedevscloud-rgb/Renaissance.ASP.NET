@@ -935,6 +935,10 @@ public class RenaissanceApiClient
         return GetRequiredAsync<List<ProgramPatientIdDto>>(url, ct);
     }
 
+    /// <summary>One sheet of 500 numbered cards, counted from 1.</summary>
+    public Task<List<ProgramPatientIdDto>> GetCardSheetAsync(Guid id, int sheet, CancellationToken ct = default)
+        => GetRequiredAsync<List<ProgramPatientIdDto>>($"api/care-programs/{id}/patient-ids?sheet={sheet}", ct);
+
     public async Task<ValidateProgramIdResult> ValidateProgramPatientIdAsync(string code, CancellationToken ct = default)
     {
         var response = await _http.PostAsJsonAsync("api/care-programs/validate-id", new ValidateProgramIdRequest { Code = code }, JsonOptions, ct);

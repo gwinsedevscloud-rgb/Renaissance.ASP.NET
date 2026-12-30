@@ -13,6 +13,11 @@ public partial class CareProgramService : ICareProgramService
     /// <summary>Maximum printable queue tags per care program.</summary>
     public const int MaxQueueTags = 500;
 
+    /// <summary>MedReach: the most cards one outreach can have. They are made a sheet at a time, when they are printed.</summary>
+    public const int MaxMedReachCards = 500_000;
+
+    private int CardLimit => RunsManyProgrammes ? MaxMedReachCards : MaxQueueTags;
+
     private readonly IApplicationDbContext _db;
     private readonly IOutreachModeService _outreach;
     private readonly ITenantContext _tenant;
@@ -109,7 +114,7 @@ public partial class CareProgramService : ICareProgramService
 
         if (program.PatientIdMode == PatientIdMode.PreGenerated && program.BatchSize is > 0)
         {
-            await GenerateIdsInternalAsync(program, program.BatchSize.Value, actor, cancellationToken);
+            await GenerateIdsInternalAsync(program, Math.Min(program.BatchSize.Value, MaxQueueTags), actor, cancellationToken);
         }
 
         return await ToDtoAsync(program, cancellationToken);
@@ -290,10 +295,11 @@ public partial class CareProgramService : ICareProgramService
 
         var existingTags = await _db.ProgramPatientIds.AsNoTracking()
             .CountAsync(x => x.CareProgramId == id && !x.Archived, cancellationToken);
-        var remaining = MaxQueueTags - existingTags;
+        var limit = RunsManyProgrammes ? program.BatchSize ?? CardLimit : MaxQueueTags;
+        var remaining = limit - existingTags;
         if (remaining <= 0)
         {
-            throw new InvalidOperationException($"This program already has the maximum of {MaxQueueTags} printable queue tags. Extra patients register without a card (auto ID continues from the last serial).");
+            throw new InvalidOperationException($"This program already has the maximum of {limit:N0} printable queue tags. Extra patients register without a card (auto ID continues from the last serial).");
         }
 
         var toGenerate = Math.Min(request.Count, remaining);
@@ -307,7 +313,7 @@ public partial class CareProgramService : ICareProgramService
             Generated = generated,
             TotalAvailable = available,
             TotalPrintedTags = totalTags,
-            MaxPrintedTags = MaxQueueTags
+            MaxPrintedTags = limit
         };
     }
 
@@ -353,6 +359,7 @@ public partial class CareProgramService : ICareProgramService
     public async Task<List<ProgramPatientIdDto>> GetPatientIdsAsync(
         Guid id,
         ProgramPatientIdStatus? status,
+        int? sheet = null,
         CancellationToken cancellationToken = default)
     {
         if (!await TenantPrograms().AnyAsync(p => p.Id == id, cancellationToken))
@@ -368,8 +375,13 @@ public partial class CareProgramService : ICareProgramService
             query = query.Where(x => x.Status == status.Value);
         }
 
+        query = query.OrderBy(x => x.SerialNumber);
+        if (sheet is >= 1 and <= MaxMedReachCards)
+        {
+            query = query.Skip((sheet.Value - 1) * MaxQueueTags).Take(MaxQueueTags);
+        }
+
         return await query
-            .OrderBy(x => x.SerialNumber)
             .Select(x => new ProgramPatientIdDto
             {
                 Id = x.Id,
@@ -764,6 +776,11 @@ public partial class CareProgramService : ICareProgramService
                 .CountAsync(x => x.CareProgramId == program.Id && !x.Archived && x.Status == ProgramPatientIdStatus.Available, cancellationToken)
             : 0;
 
+        var cardCount = program.PatientIdMode == PatientIdMode.PreGenerated
+            ? await _db.ProgramPatientIds.AsNoTracking()
+                .CountAsync(x => x.CareProgramId == program.Id && !x.Archived, cancellationToken)
+            : 0;
+
         _adminsHidden ??= await AdminAccounts.AreHiddenAsync(_db, _tenant, cancellationToken);
         var people = _db.Users.AsNoTracking().Where(u => !u.Archived);
         var staff = await _db.CareProgramStaff.AsNoTracking()
@@ -808,6 +825,7 @@ public partial class CareProgramService : ICareProgramService
             NextSerialNumber = program.NextSerialNumber,
             RegisteredCount = registeredCount,
             AvailableIdCount = availableIdCount,
+            CardCount = cardCount,
             CreatedDate = program.CreatedDate,
             Staff = staff
         };
@@ -859,7 +877,7 @@ public partial class CareProgramService : ICareProgramService
         }
     }
 
-    private static void ValidateRequest(SaveCareProgramRequest request)
+    private void ValidateRequest(SaveCareProgramRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.Name))
         {
@@ -874,9 +892,9 @@ public partial class CareProgramService : ICareProgramService
         NormalizeOutreachCode(request.OutreachCode);
 
         if (request.PatientIdMode == PatientIdMode.PreGenerated
-            && request.BatchSize is null or <= 0 or > MaxQueueTags)
+            && (request.BatchSize is null or <= 0 || request.BatchSize > CardLimit))
         {
-            throw new InvalidOperationException($"Batch size must be between 1 and {MaxQueueTags} printable queue tags.");
+            throw new InvalidOperationException($"Batch size must be between 1 and {CardLimit:N0} printable queue tags.");
         }
     }
 

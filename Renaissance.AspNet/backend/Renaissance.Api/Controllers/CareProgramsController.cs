@@ -165,8 +165,9 @@ public class CareProgramsController : ControllerBase
     public async Task<ActionResult<List<ProgramPatientIdDto>>> GetPatientIds(
         Guid id,
         [FromQuery] ProgramPatientIdStatus? status,
+        [FromQuery] int? sheet,
         CancellationToken cancellationToken)
-        => Ok(await _programs.GetPatientIdsAsync(id, status, cancellationToken));
+        => Ok(await _programs.GetPatientIdsAsync(id, status, sheet, cancellationToken));
 
     [HttpPost("validate-id")]
     [RequireModule(AppModule.Clients)]

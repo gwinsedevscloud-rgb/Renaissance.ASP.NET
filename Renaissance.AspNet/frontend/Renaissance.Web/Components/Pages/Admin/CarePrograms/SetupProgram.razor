@@ -1,3 +1,4 @@
+@inject OutreachStateService Outreach
 @* Step 1: name, place, dates and code. *@
 <div class="setup-fields">
     <label class="is-wide">Outreach name
@@ -43,8 +44,9 @@
         </label>
         @if (Form.PatientIdMode == PatientIdMode.PreGenerated)
         {
-            <label>How many cards (up to 500)
-                <input type="number" min="1" max="500" class="form-control" @bind="Form.BatchSize" />
+            <label>How many cards (up to @Outreach.MaxCards.ToString("N0"))
+                <input type="number" min="1" max="@Outreach.MaxCards" class="form-control" @bind="Form.BatchSize" />
+                <small class="text-muted">You can lower it. Cards are made and printed 500 at a time, when you need them.</small>
             </label>
         }
     </div>
@@ -108,6 +110,6 @@
     private void SetCards(ChangeEventArgs e)
     {
         Form.PatientIdMode = e.Value is true ? PatientIdMode.PreGenerated : PatientIdMode.AutoSerial;
-        Form.BatchSize = e.Value is true ? 500 : null;
+        Form.BatchSize = e.Value is true ? Outreach.MaxCards : null;
     }
 }

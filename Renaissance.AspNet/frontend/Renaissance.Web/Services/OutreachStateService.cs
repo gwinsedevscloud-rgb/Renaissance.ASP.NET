@@ -40,6 +40,9 @@ public sealed class OutreachStateService
 
     public IReadOnlyList<CareProgramSummaryDto> ActiveSecondaryPrograms => _status.ActiveSecondaryPrograms;
 
+    /// <summary>The most numbered cards an outreach can have, and what is suggested when cards are switched on.</summary>
+    public int MaxCards => ChoosesProgramme ? 500_000 : 500;
+
     /// <summary>True for the company that works with HIM and VF+.</summary>
     public bool ChoosesProgramme => _loaded.ChoosesProgramme;
 

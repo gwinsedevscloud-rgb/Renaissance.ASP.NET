@@ -2,6 +2,7 @@
 @rendermode InteractiveServer
 @inject RenaissanceApiClient Api
 @inject NavigationManager Nav
+@inject OutreachStateService Outreach
 
 <PageTitle>Print queue tags - MedReach</PageTitle>
 
@@ -22,7 +23,31 @@
         {
             <div class="alert alert-danger">@_error</div>
         }
-        else if (!_loading)
+        @if (!_loading && Outreach.ChoosesProgramme)
+        {
+            <p class="mb-2"><strong>@Made.ToString("N0") of @Limit.ToString("N0") cards made.</strong>
+                Cards are made and printed 500 at a time. Hand them to patients in the queue, and enter the number at registration.</p>
+            <div class="d-flex flex-wrap align-items-end gap-2 mb-3">
+                @if (Sheets > 1)
+                {
+                    <label>Sheet
+                        <select class="form-select" value="@_sheet" @onchange="e => OpenAsync(int.Parse(e.Value!.ToString()!))">
+                            @for (var i = 1; i <= Sheets; i++)
+                            {
+                                <option value="@i">@($"Sheet {i}: cards {(i - 1) * PerSheet + 1:N0} to {Math.Min(i * PerSheet, Made):N0}")</option>
+                            }
+                        </select>
+                    </label>
+                }
+                @if (Made < Limit)
+                {
+                    <button type="button" class="btn btn-outline-primary" disabled="@_making" @onclick="MakeAsync">
+                        <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>@(_making ? "Making cards..." : $"Make {(Made == 0 ? "the first" : "the next")} {Math.Min(PerSheet, Limit - Made)} cards")
+                    </button>
+                }
+            </div>
+        }
+        else if (!_loading && string.IsNullOrWhiteSpace(_error))
         {
             <p class="text-muted mb-3">
                 @_tags.Count printable tag(s)
@@ -40,6 +65,10 @@
         <div class="text-center py-5 d-print-none">
             <div class="spinner-border text-primary" role="status"></div>
         </div>
+    }
+    else if (_tags.Count == 0 && Outreach.ChoosesProgramme)
+    {
+        <EmptyPanel Icon="bi-upc" Title="No cards yet" Message="Press the button above to make the first cards." />
     }
     else if (_tags.Count == 0)
     {
@@ -171,7 +200,7 @@
                 return;
             }
 
-            _tags = await Api.GetProgramPatientIdsAsync(Id);
+            _tags = Outreach.ChoosesProgramme ? await Api.GetCardSheetAsync(Id, 1) : await Api.GetProgramPatientIdsAsync(Id);
         }
         catch (Exception ex)
         {
@@ -180,6 +209,51 @@
         finally
         {
             _loading = false;
+        }
+    }
+
+    private const int PerSheet = 500;
+
+    private int _sheet = 1;
+    private bool _making;
+
+    private int Made => _program?.CardCount ?? 0;
+
+    private int Limit => _program?.BatchSize ?? Outreach.MaxCards;
+
+    private int Sheets => (Made + PerSheet - 1) / PerSheet;
+
+    private async Task OpenAsync(int sheet)
+    {
+        try
+        {
+            _error = null;
+            _tags = await Api.GetCardSheetAsync(Id, sheet);
+            _sheet = sheet;
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+
+    private async Task MakeAsync()
+    {
+        _making = true;
+        _error = null;
+        try
+        {
+            await Api.GenerateProgramIdsAsync(Id, new GenerateProgramIdsRequest { Count = PerSheet });
+            _program = await Api.GetCareProgramAsync(Id) ?? _program;
+            await OpenAsync(Sheets);
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _making = false;
         }
     }
 

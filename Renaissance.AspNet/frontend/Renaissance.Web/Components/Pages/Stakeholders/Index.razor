@@ -139,7 +139,7 @@
                 <div class="kpi-label">This month</div>
                 <div class="kpi-sub">New in current month</div>
             </div>
-            @if (o.TargetBatchSize is not null)
+            @if (o.TargetBatchSize is not null && !Outreach.ChoosesProgramme)
             {
                 <div class="kpi-card so-kpi-target">
                     <div class="kpi-icon feature-icon-amber"><i class="bi bi-bullseye"></i></div>

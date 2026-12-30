@@ -49,6 +49,8 @@ public class CareProgramDto
     public int NextSerialNumber { get; set; }
     public int RegisteredCount { get; set; }
     public int AvailableIdCount { get; set; }
+    /// <summary>Numbered cards made so far, used or not.</summary>
+    public int CardCount { get; set; }
     public DateTime? CreatedDate { get; set; }
     public List<CareProgramStaffMemberDto> Staff { get; set; } = [];
     /// <summary>How far the guided setup got: 0 when it was not used, 7 when it is finished.</summary>
