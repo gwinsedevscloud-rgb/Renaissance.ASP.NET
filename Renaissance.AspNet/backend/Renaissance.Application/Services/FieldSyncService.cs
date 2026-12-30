@@ -197,6 +197,11 @@ public class FieldSyncService : IFieldSyncService
             result.Secondaries.Add(await UpsertSecondaryAsync(pending, deviceId, deviceLabel, actor, userId, isSystemAdmin, cancellationToken));
         }
 
+        foreach (var pending in request.Visits)
+        {
+            result.Visits.Add(await UpsertVisitAsync(pending, actor, userId, patientMap, cancellationToken));
+        }
+
         var all = result.Patients
             .Concat(result.Triages)
             .Concat(result.Laboratories)
@@ -206,6 +211,7 @@ public class FieldSyncService : IFieldSyncService
             .Concat(result.Eyes)
             .Concat(result.Services)
             .Concat(result.Secondaries)
+            .Concat(result.Visits)
             .ToList();
 
         result.AcceptedCount = all.Count(x => x.Success);
@@ -872,6 +878,139 @@ public class FieldSyncService : IFieldSyncService
 
             return (reg.Id, reg.RegistrationCode);
         }, cancellationToken);
+    }
+
+    /// <summary>
+    /// Saves a visit from the outreach computer's own pages as it stands there: a new one keeps its id,
+    /// and one the cloud already has is brought up to date. Sending it twice therefore changes nothing.
+    /// </summary>
+    private async Task<FieldSyncItemResultDto> UpsertVisitAsync(FieldPendingVisitDto pending, string actor, Guid userId,
+        Dictionary<Guid, Guid> patientMap, CancellationToken cancellationToken)
+    {
+        if (pending.ClientRecordId == Guid.Empty || pending.RecordId == Guid.Empty)
+        {
+            return Fail(pending.ClientRecordId, "ClientRecordId is required.");
+        }
+
+        if (!_drugs.Applies)
+        {
+            return Fail(pending.ClientRecordId, "Visits typed on an outreach computer are not accepted here.");
+        }
+
+        if (await ResolvePatientIdAsync(null, pending.ClientPatientRecordId, patientMap, cancellationToken) is not { } patientId)
+        {
+            return Fail(pending.ClientRecordId, "The patient has to be uploaded before this visit.");
+        }
+
+        var cloudIds = new Dictionary<Guid, Guid>();
+        foreach (var id in pending.TabletRecordIds.Distinct())
+        {
+            if (await FindReceiptAsync(id, cancellationToken) is not { } receipt)
+            {
+                return Fail(pending.ClientRecordId, "The tablet's part of this visit has to be uploaded first.");
+            }
+
+            cloudIds[id] = receipt.ServerId;
+        }
+
+        Guid CloudId(Guid id) => cloudIds.GetValueOrDefault(id, id);
+        var recordId = CloudId(pending.RecordId);
+        try
+        {
+            return pending.Kind switch
+            {
+                nameof(Triage) => await PutAsync(_db.Triages, [AppModule.Triage], x => x.Id = recordId, x => x.PatientId = patientId),
+                nameof(Laboratory) => await PutAsync(_db.Laboratories, [AppModule.Laboratory], x => x.Id = recordId, x => x.PatientId = patientId),
+                nameof(Consultation) => await PutAsync(_db.Consultations, [AppModule.Consultations], x => x.Id = recordId, x => x.PatientId = patientId),
+                nameof(DentalConsultation) => await PutAsync(_db.DentalConsultations, [AppModule.Dental], x => x.Id = recordId, x => x.PatientId = patientId),
+                nameof(Optometrist) => await PutAsync(_db.Optometrists, [AppModule.Optometrists, AppModule.Ophthalmologists], x => x.Id = recordId, x => x.PatientId = patientId),
+                nameof(Ophthalmologist) => await PutAsync(_db.Ophthalmologists, [AppModule.Ophthalmologists, AppModule.Optometrists], x => x.Id = recordId, x => x.PatientId = patientId),
+                nameof(Ancillary) => await PutAsync(_db.Ancillaries, [AppModule.Ancillary], x => x.Id = recordId, x => x.PatientId = patientId),
+                nameof(ServiceRecord) => await PutAsync(_db.ServiceRecords, [Read<ServiceRecord>().Module], x => x.Id = recordId, x => x.PatientId = patientId),
+                nameof(PharmacyPrescription) => await PutAsync(_db.PharmacyPrescriptions, [AppModule.Pharmacy, AppModule.Consultations], x => x.Id = recordId, x =>
+                {
+                    x.PatientId = patientId;
+                    x.ConsultationId = x.ConsultationId is { } c ? CloudId(c) : null;
+                    x.AncillaryId = x.AncillaryId is { } a ? CloudId(a) : null;
+                }),
+                _ => Fail(pending.ClientRecordId, "This kind of visit is not known here.")
+            };
+        }
+        catch (Exception ex)
+        {
+            return Fail(pending.ClientRecordId, ex.Message);
+        }
+
+        T Read<T>() => pending.Record.Deserialize<T>(CloudQueue.Json) ?? throw new InvalidOperationException("The visit is empty.");
+
+        async Task<FieldSyncItemResultDto> PutAsync<T>(DbSet<T> records, AppModule[] modules, Action<T> setId, Action<T> link)
+            where T : AuditEntity
+        {
+            if (await RefusalAsync(pending.ClientRecordId, pending.CapturedBy, userId, cancellationToken, modules) is { } refused)
+            {
+                return refused;
+            }
+
+            var incoming = Read<T>();
+            setId(incoming);
+            link(incoming);
+            var by = CreatedBy(await CapturedByAsync(pending.CapturedBy, actor, cancellationToken), CloudQueue.ComputerDeviceId);
+            incoming.CreatedBy = incoming.CreatedBy?.Split('|') is [_, var device] ? $"{by.Split('|')[0]}|{device}" : by;
+            incoming.CreatedDate = CaptureTime(incoming.CreatedDate ?? default) ?? DateTime.UtcNow;
+            incoming.UpdatedBy = await CapturedByAsync(incoming.UpdatedBy?.Split('|')[0], actor, cancellationToken);
+            incoming.UpdatedDate = CaptureTime(incoming.UpdatedDate ?? default) ?? DateTime.UtcNow;
+
+            var given = incoming as PharmacyPrescription;
+            var giver = given is { Status: DispensationStatus.DISPENSED }
+                ? await CapturedByAsync(given.DispensedBy?.Split('|')[0], actor, cancellationToken)
+                : null;
+            var givenAt = giver is null ? null : CaptureTime(given!.DispensedDate ?? default) ?? incoming.UpdatedDate;
+            _db.StockUsedAtUtc = givenAt ?? incoming.CreatedDate;
+
+            await _db.ExecuteAtomicAsync(async ct =>
+            {
+                var saved = await records.FindAsync([recordId], ct);
+                if (saved is null && incoming.Archived)
+                {
+                    return true;
+                }
+
+                if (saved is null)
+                {
+                    records.Add(saved = incoming);
+                }
+                else
+                {
+                    CopyRecord(incoming, saved);
+                }
+
+                await _db.SaveChangesAsync(ct);
+                if (saved is PharmacyPrescription prescription && giver is not null)
+                {
+                    // Saving puts the signed-in uploader's name on it; the pharmacist's belongs there.
+                    prescription.DispensedBy = giver;
+                    prescription.DispensedDate = givenAt;
+                    await _db.SaveChangesAsync(ct);
+                }
+
+                // The patient no longer waits here, unless there is still medicine to collect.
+                if (!saved.Archived && (given is null || (giver is not null && !await _pharmacy.HasPendingAsync(patientId, ct))))
+                {
+                    await _referrals.CompleteActiveForPatientModuleAsync(patientId, modules[0], incoming.UpdatedBy!, ct);
+                }
+
+                return true;
+            }, cancellationToken);
+            return Ok(pending.ClientRecordId, recordId);
+        }
+    }
+
+    private static void CopyRecord<T>(T from, T to)
+    {
+        foreach (var property in typeof(T).GetProperties().Where(p => p.CanWrite && p.Name != nameof(Triage.Patient)))
+        {
+            property.SetValue(to, property.GetValue(from));
+        }
     }
 
     /// <summary>

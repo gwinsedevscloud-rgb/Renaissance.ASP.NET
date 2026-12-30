@@ -664,7 +664,7 @@ public partial class CareProgramService : ICareProgramService
 
         if (_deployment.EnableCloudUpload && RunsManyProgrammes && !request.FromTablet)
         {
-            await CloudQueue.AddPatientAsync(_db, patient, "outreach-computer", cancellationToken);
+            await CloudQueue.AddPatientAsync(_db, patient, CloudQueue.ComputerDeviceId, cancellationToken);
         }
 
         await _db.SaveChangesAsync(cancellationToken);

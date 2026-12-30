@@ -104,6 +104,7 @@ public partial class RenaissanceDbContext
             || PharmacyPrescriptions.Any(r => r.Id == x.LanServerId)
             || DentalConsultations.Any(r => r.Id == x.LanServerId)
             || Optometrists.Any(r => r.Id == x.LanServerId)
+            || Ophthalmologists.Any(r => r.Id == x.LanServerId)
             || Ancillaries.Any(r => r.Id == x.LanServerId)
             || ServiceRecords.Any(r => r.Id == x.LanServerId)
             || SecondaryOutreachRegistrations.Any(r => r.Id == x.LanServerId));

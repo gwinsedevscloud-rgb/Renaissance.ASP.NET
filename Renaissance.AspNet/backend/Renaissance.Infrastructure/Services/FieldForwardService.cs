@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -8,6 +10,7 @@ using Renaissance.Application.Common.Interfaces;
 using Renaissance.Application.DTOs;
 using Renaissance.Application.Services;
 using Renaissance.Domain.Entities;
+using Renaissance.Domain.Enums;
 
 namespace Renaissance.Infrastructure.Services;
 
@@ -19,16 +22,25 @@ public class FieldForwardService : IFieldForwardService
         PropertyNameCaseInsensitive = true
     };
 
+    /// <summary>One request keeps uploading for this long, so the person does not have to press again every 40 records.</summary>
+    private static readonly TimeSpan UploadTime = TimeSpan.FromSeconds(40);
+
+    /// <summary>Two open pages must not queue the same visits at once.</summary>
+    private static readonly SemaphoreSlim QueueLock = new(1, 1);
+
     private readonly IApplicationDbContext _db;
+    private readonly ITenantContext _tenant;
     private readonly DeploymentOptions _deployment;
     private readonly IHttpClientFactory _httpClientFactory;
 
     public FieldForwardService(
         IApplicationDbContext db,
+        ITenantContext tenant,
         IOptions<DeploymentOptions> deployment,
         IHttpClientFactory httpClientFactory)
     {
         _db = db;
+        _tenant = tenant;
         _deployment = deployment.Value;
         _httpClientFactory = httpClientFactory;
     }
@@ -43,6 +55,8 @@ public class FieldForwardService : IFieldForwardService
                 DefaultCloudApiBaseUrl = NormalizeBaseUrl(_deployment.CloudApiBaseUrl)
             };
         }
+
+        await QueueVisitsAsync(cancellationToken);
 
         var pending = await _db.FieldForwardOutboxes.AsNoTracking()
             .CountAsync(x => x.Status == FieldForwardStatuses.Pending, cancellationToken);
@@ -117,11 +131,11 @@ public class FieldForwardService : IFieldForwardService
 
         var batchSize = request.BatchSize is >= 1 and <= 100 ? request.BatchSize : 40;
 
-        var pending = await _db.FieldForwardOutboxes
-            .Where(x => x.Status == FieldForwardStatuses.Pending || x.Status == FieldForwardStatuses.Failed)
-            .OrderBy(x => x.QueuedAtUtc)
-            .Take(batchSize)
-            .ToListAsync(cancellationToken);
+        await QueueVisitsAsync(cancellationToken);
+
+        var attempted = 0;
+        var refused = new List<Guid>();
+        var pending = await NextBatchAsync();
 
         if (pending.Count == 0)
         {
@@ -132,61 +146,29 @@ public class FieldForwardService : IFieldForwardService
             };
         }
 
-        using var http = _httpClientFactory.CreateClient("CloudMedReach");
-        http.BaseAddress = new Uri(baseUrl, UriKind.Absolute);
-        http.Timeout = TimeSpan.FromMinutes(2);
-
-        var token = await LoginAsync(http, request.OrganizationCode.Trim(), request.UserName.Trim(), request.Password, cancellationToken);
-        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using var http = await SignInAsync(baseUrl, request, cancellationToken);
+        await ApproveComputerAsync(http, cancellationToken);
 
         var uploaded = 0;
         var failed = 0;
         var failures = new List<FieldForwardItemDto>();
 
-        // Patients first across the batch, then encounters, so cloud receipts exist before linked visits.
-        // A visit may be recorded on a different tablet from the one that registered the patient.
-        foreach (var stage in pending.GroupBy(x => x.RecordType switch { "Patient" => 0, "Secondary" => 1, _ => 2 }).OrderBy(g => g.Key))
+        var clock = Stopwatch.StartNew();
+        do
         {
-            foreach (var group in stage.GroupBy(x => x.DeviceId))
-            {
-                var chunk = group.ToList();
-                var push = BuildPushRequest(group.Key, chunk);
-                FieldSyncPushResultDto? result;
-                try
-                {
-                    using var response = await http.PostAsJsonAsync("field-sync/push", push, JsonOptions, cancellationToken);
-                    var body = await response.Content.ReadAsStringAsync(cancellationToken);
-                    if (!response.IsSuccessStatusCode)
-                    {
-                        MarkAllFailed(chunk, $"Cloud push failed ({(int)response.StatusCode}): {TrimError(body)}");
-                        failed += chunk.Count;
-                        failures.AddRange(chunk.Select(ToItemDto));
-                        continue;
-                    }
-
-                    result = JsonSerializer.Deserialize<FieldSyncPushResultDto>(body, JsonOptions)
-                        ?? throw new InvalidOperationException("Cloud returned an empty push result.");
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    MarkAllFailed(chunk, TrimError(ex.Message));
-                    failed += chunk.Count;
-                    failures.AddRange(chunk.Select(ToItemDto));
-                    continue;
-                }
-
-                ApplyPushResult(chunk, result, ref uploaded, ref failed, failures);
-            }
+            await SendAsync(pending);
+            await _db.SaveChangesAsync(cancellationToken);
+            attempted += pending.Count;
+            refused.AddRange(pending.Where(x => x.Status == FieldForwardStatuses.Failed).Select(x => x.ClientRecordId));
         }
-
-        await _db.SaveChangesAsync(cancellationToken);
+        while (clock.Elapsed < UploadTime && refused.Count < 500 && (pending = await NextBatchAsync()).Count > 0);
 
         var remaining = await _db.FieldForwardOutboxes.AsNoTracking()
             .CountAsync(x => x.Status == FieldForwardStatuses.Pending || x.Status == FieldForwardStatuses.Failed, cancellationToken);
 
         return new FieldForwardUploadResultDto
         {
-            Attempted = pending.Count,
+            Attempted = attempted,
             Uploaded = uploaded,
             Failed = failed,
             Remaining = remaining,
@@ -195,29 +177,152 @@ public class FieldForwardService : IFieldForwardService
                 : $"Uploaded {uploaded}, failed {failed}. {remaining} still waiting — run upload again.",
             Failures = failures.Take(20).ToList()
         };
+
+        // Records that failed before go last, so they never hold up the others.
+        Task<List<FieldForwardOutbox>> NextBatchAsync() => _db.FieldForwardOutboxes
+            .Where(x => (x.Status == FieldForwardStatuses.Pending || x.Status == FieldForwardStatuses.Failed) && !refused.Contains(x.ClientRecordId))
+            .OrderBy(x => x.AttemptCount).ThenBy(x => x.QueuedAtUtc)
+            .Take(batchSize)
+            .ToListAsync(cancellationToken);
+
+        async Task SendAsync(List<FieldForwardOutbox> batch)
+        {
+            // Patients first across the batch, then encounters, so cloud receipts exist before linked visits.
+            // A visit may be recorded on a different tablet from the one that registered the patient,
+            // and one typed or corrected on this computer may build on what a tablet recorded.
+            foreach (var stage in batch.GroupBy(x => x.RecordType switch { "Patient" => 0, "Secondary" => 1, CloudQueue.VisitRecordType => 3, _ => 2 }).OrderBy(g => g.Key))
+            {
+                foreach (var group in stage.GroupBy(x => x.DeviceId))
+                {
+                    var chunk = group.ToList();
+                    var push = BuildPushRequest(group.Key, chunk);
+                    FieldSyncPushResultDto? result;
+                    try
+                    {
+                        using var response = await http.PostAsJsonAsync("api/field-sync/push", push, JsonOptions, cancellationToken);
+                        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+                        if (!response.IsSuccessStatusCode)
+                        {
+                            MarkAllFailed(chunk, $"Cloud push failed ({(int)response.StatusCode}): {TrimError(body)}");
+                            failed += chunk.Count;
+                            failures.AddRange(chunk.Select(ToItemDto));
+                            continue;
+                        }
+
+                        result = JsonSerializer.Deserialize<FieldSyncPushResultDto>(body, JsonOptions)
+                            ?? throw new InvalidOperationException("Cloud returned an empty push result.");
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        MarkAllFailed(chunk, TrimError(ex.Message));
+                        failed += chunk.Count;
+                        failures.AddRange(chunk.Select(ToItemDto));
+                        continue;
+                    }
+
+                    ApplyPushResult(chunk, result, ref uploaded, ref failed, failures);
+                }
+            }
+
+        }
     }
 
-    private static async Task<string> LoginAsync(
-        HttpClient http,
-        string organizationCode,
-        string userName,
-        string password,
-        CancellationToken cancellationToken)
+    /// <summary>MedReach only: visits typed into this computer's own pages are not queued when they are saved, but here.</summary>
+    private async Task QueueVisitsAsync(CancellationToken cancellationToken)
     {
-        using var response = await http.PostAsJsonAsync("auth/login", new
+        if (_tenant.TenantId != Tenant.DefaultTenantId)
         {
-            organizationCode,
-            userName,
-            password
-        }, JsonOptions, cancellationToken);
+            return;
+        }
 
-        var body = await response.Content.ReadAsStringAsync(cancellationToken);
-        if (!response.IsSuccessStatusCode)
+        await QueueLock.WaitAsync(cancellationToken);
+        try
+        {
+            await CloudQueue.AddVisitsAsync(_db, cancellationToken);
+        }
+        finally
+        {
+            QueueLock.Release();
+        }
+    }
+
+    /// <summary>
+    /// The person signed in for the upload answers for this computer, so an administrator approves it by uploading.
+    /// One that was blocked online stays blocked, and tablets are still approved one by one.
+    /// </summary>
+    private static async Task ApproveComputerAsync(HttpClient http, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var response = await http.PostAsJsonAsync("api/field-sync/devices/register",
+                new FieldDeviceRegisterRequest { DeviceId = CloudQueue.ComputerDeviceId, DeviceLabel = CloudQueue.ComputerLabel }, JsonOptions, cancellationToken);
+            if (response.IsSuccessStatusCode
+                && await response.Content.ReadFromJsonAsync<FieldDeviceDto>(JsonOptions, cancellationToken) is { Status: nameof(FieldDeviceStatus.Pending) })
+            {
+                using var approved = await http.PostAsync($"api/field-sync/devices/{CloudQueue.ComputerDeviceId}/authorize", null, cancellationToken);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Without approval the cloud refuses the records and says why.
+        }
+    }
+
+    /// <summary>
+    /// The address people know ends in "/api/", which is the folder the online API runs in; its own addresses start with "api/" again.
+    /// On a server without that folder the same address already is the API. Both are tried.
+    /// </summary>
+    private async Task<HttpClient> SignInAsync(string baseUrl, FieldForwardUploadRequest request, CancellationToken cancellationToken)
+    {
+        var root = baseUrl.EndsWith("/api/", StringComparison.OrdinalIgnoreCase) ? baseUrl[..^4] : null;
+        var http = Client(baseUrl);
+        try
+        {
+            var answer = await PostLoginAsync(http);
+            if (root is not null && answer.Status is HttpStatusCode.NotFound or HttpStatusCode.Unauthorized && string.IsNullOrWhiteSpace(answer.Body))
+            {
+                http.Dispose();
+                http = Client(root);
+                answer = await PostLoginAsync(http);
+            }
+
+            http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", ReadToken(answer.Status, answer.Body));
+            return http;
+        }
+        catch
+        {
+            http.Dispose();
+            throw;
+        }
+
+        HttpClient Client(string address)
+        {
+            var client = _httpClientFactory.CreateClient("CloudMedReach");
+            client.BaseAddress = new Uri(address, UriKind.Absolute);
+            client.Timeout = TimeSpan.FromMinutes(2);
+            return client;
+        }
+
+        async Task<(HttpStatusCode Status, string Body)> PostLoginAsync(HttpClient client)
+        {
+            using var response = await client.PostAsJsonAsync("api/auth/login", new
+            {
+                organizationCode = request.OrganizationCode.Trim(),
+                userName = request.UserName.Trim(),
+                password = request.Password
+            }, JsonOptions, cancellationToken);
+            return (response.StatusCode, await response.Content.ReadAsStringAsync(cancellationToken));
+        }
+    }
+
+    private static string ReadToken(HttpStatusCode status, string body)
+    {
+        if ((int)status is < 200 or > 299)
         {
             var detail = string.IsNullOrWhiteSpace(body)
-                ? ((int)response.StatusCode == 401
+                ? (status == HttpStatusCode.Unauthorized
                     ? "Invalid organization code, username or password on the cloud."
-                    : $"HTTP {(int)response.StatusCode}")
+                    : $"HTTP {(int)status}")
                 : TrimError(body);
             throw new InvalidOperationException($"Cloud login failed: {detail}");
         }
@@ -293,6 +398,9 @@ public class FieldForwardService : IFieldForwardService
                     }
                     push.Secondaries.Add(secondary);
                     break;
+                case CloudQueue.VisitRecordType:
+                    push.Visits.Add(Deserialize<FieldPendingVisitDto>(item.PayloadJson));
+                    break;
                 default:
                     throw new InvalidOperationException($"Unknown outbox record type '{item.RecordType}'.");
             }
@@ -336,6 +444,7 @@ public class FieldForwardService : IFieldForwardService
             .Concat(result.Eyes)
             .Concat(result.Services)
             .Concat(result.Secondaries)
+            .Concat(result.Visits)
             .ToDictionary(x => x.ClientRecordId);
 
         foreach (var item in chunk)

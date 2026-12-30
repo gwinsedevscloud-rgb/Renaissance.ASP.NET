@@ -98,6 +98,8 @@ public class FieldSyncPushRequest
     public List<FieldPendingEyeDto> Eyes { get; set; } = [];
     public List<FieldPendingServiceDto> Services { get; set; } = [];
     public List<FieldPendingSecondaryDto> Secondaries { get; set; } = [];
+    /// <summary>Only from an outreach computer: visits typed or corrected on its own pages.</summary>
+    public List<FieldPendingVisitDto> Visits { get; set; } = [];
 }
 
 public class FieldPendingPatientDto
@@ -157,6 +159,21 @@ public class FieldPendingPatientLink
     public Guid? ClientPatientRecordId { get; set; }
     public Guid? ServerPatientId { get; set; }
     public DateTime CapturedAtUtc { get; set; }
+}
+
+/// <summary>
+/// A visit typed into the outreach computer's own pages, or corrected there, exactly as it stands now.
+/// Sent again after a later change, it replaces what the cloud has.
+/// </summary>
+public class FieldPendingVisitDto : FieldPendingPatientLink
+{
+    /// <summary>One of <see cref="Services.CloudQueue.VisitKinds"/>.</summary>
+    public string Kind { get; set; } = string.Empty;
+    /// <summary>The record's id on the outreach computer or, for a tablet's record, the id the tablet gave it.</summary>
+    public Guid RecordId { get; set; }
+    /// <summary>Tablet records this one belongs to or corrects. They must reach the cloud first.</summary>
+    public List<Guid> TabletRecordIds { get; set; } = [];
+    public System.Text.Json.JsonElement Record { get; set; }
 }
 
 public class FieldPendingLaboratoryDto : FieldPendingPatientLink
@@ -301,6 +318,7 @@ public class FieldSyncPushResultDto
     public List<FieldSyncItemResultDto> Eyes { get; set; } = [];
     public List<FieldSyncItemResultDto> Services { get; set; } = [];
     public List<FieldSyncItemResultDto> Secondaries { get; set; } = [];
+    public List<FieldSyncItemResultDto> Visits { get; set; } = [];
     public int AcceptedCount { get; set; }
     public int FailedCount { get; set; }
 }

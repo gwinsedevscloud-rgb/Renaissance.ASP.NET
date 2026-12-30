@@ -103,12 +103,15 @@ Close the API, Web and Field windows.
 1. Keep the LAN server running (`.\start-lan.ps1`), or start it again on the same laptop.
 2. On the laptop Web UI, open **Administration → Upload to cloud** (`http://localhost:5281/admin/upload-cloud`).
 3. Sign in to the form with your **cloud** ECEWS account (organization `ecews`, same password as online).
-4. Click **Upload to cloud**. Repeat until the waiting count is 0.
+4. Click **Upload to cloud** and keep the page open until the waiting count is 0.
 5. Patient numbers from the trip stay the same in the cloud (for example `URUK-0007`).
 
 Notes:
-- Records captured on tablets are uploaded, and so are MedReach patients registered on the laptop's own Web pages.
-- Triage, laboratory, consultation and other visits typed into the laptop's Web pages are **not** uploaded yet. Record visits on a tablet.
+- Records captured on tablets are uploaded. For MedReach, so is everything typed into the laptop's own Web pages: patients, triage,
+  laboratory, consultation, pharmacy, dental, eye, ancillary and the other service points. Practice records typed there are uploaded too.
+- If a visit is corrected or deleted on the laptop after it was uploaded, upload again and the online copy is brought up to date.
+  A dental record deleted after its upload stays online; delete it there. After the upload, make corrections in one place only: the last upload from the laptop wins.
+- The laptop is approved online by itself when an administrator uploads. Tablets are approved online under **Administration → Field devices**.
 - After the upload, set the outreach to Online if you want to register more of its patients on the online site.
 
 ## Troubleshooting
