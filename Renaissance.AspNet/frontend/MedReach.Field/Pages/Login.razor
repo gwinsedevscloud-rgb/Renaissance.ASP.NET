@@ -103,7 +103,7 @@
                         <label for="org">Organization code</label>
                         <div class="field-login-input">
                             <i class="bi bi-buildings" aria-hidden="true"></i>
-                            <InputText id="org" @bind-Value="_model.OrganizationCode" autocomplete="organization" placeholder="ecews" />
+                            <InputText id="org" @bind-Value="_model.OrganizationCode" autocomplete="organization" placeholder="medreach" />
                         </div>
                     </div>
                     <div class="field-login-field">
@@ -172,7 +172,7 @@
 @code {
     private readonly LoginRequest _model = new()
     {
-        OrganizationCode = "ecews"
+        OrganizationCode = "medreach"
     };
     private const string OrganizationKey = "mr.field.organization";
 

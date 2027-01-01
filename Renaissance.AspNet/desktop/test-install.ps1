@@ -90,6 +90,19 @@ Check "set to offline" ((Call $online PUT "api/care-programs/$id/setup/connectio
 $staff = Call $online POST "api/users" @{ userName = "amina"; fullName = "Amina"; password = "River-stone-88"; roleId = "a1000000-0000-0000-0000-000000000004"; isActive = $true; careProgramIds = @($id) } $o
 Check "M&E officer added to the outreach" ($staff.Code -lt 300) ($staff.Body | Out-String)
 
+# The same blood pressure rule in both programmes: high when either number is high.
+foreach ($kind in @(@("Primary", "HIMB"), @("VisionFirstPlus", "VFPB"))) {
+    $p = (Call $online POST "api/care-programs" @{ name = "Readings $($kind[1])"; programType = $kind[0]; outreachCode = $kind[1]; startDate = (Get-Date).ToString("yyyy-MM-dd"); endDate = (Get-Date).AddDays(4).ToString("yyyy-MM-dd"); patientIdMode = "AutoSerial"; targetCommunity = "Uruk" } $o).Body.id
+    $null = Call $online POST "api/care-programs/$p/activate" $null $o
+    foreach ($bp in @(@("Lower High", 107, 95), @("Both Normal", 107, 90), @("Upper High", 145, 85))) {
+        $who2 = (Call $online POST "api/care-programs/register-patient" @{ careProgramId = $p; fullName = $bp[0]; age = 40; ageUnit = "Years"; sex = "Female" } $o).Body.id
+        $null = Call $online POST "api/triage" @{ patientId = $who2; systolicBp = $bp[1]; diastolicBp = $bp[2] } $o
+    }
+    $rows = ((Call $online GET "api/stakeholders-dashboard/him-report?careProgramId=$p" $null $o).Body.indicators | Where-Object title -eq "Blood pressure").rows
+    $high = ($rows | Where-Object label -eq "High").count; $normal = ($rows | Where-Object label -eq "Normal").count
+    Check "$($kind[1]): 107/95 and 145/85 are high, 107/90 is normal" ($high -eq 2 -and $normal -eq 1) ($rows | Out-String)
+}
+
 "--- the outreach computer"
 $env:Deployment__CloudApiBaseUrl = "$online/"
 Start-Process "$app\MedReach.exe"
@@ -113,6 +126,8 @@ Check "got again without trouble" ((Call $laptop POST "api/cloud-connection/down
 $page = Invoke-WebRequest "http://127.0.0.1:5121/some/page"
 Check "tablet app opens on any of its pages" ($page.StatusCode -eq 200 -and $page.Content -match "<base href=`"/`"")
 Check "tablet app is not tied to the online server" ($page.Content -notmatch "medreach.ecews.org" -and (Invoke-RestMethod "http://127.0.0.1:5121/appsettings.json").ApiBaseUrl -match "\{host\}")
+$icons = (Invoke-RestMethod "http://127.0.0.1:5121/manifest.webmanifest").icons
+Check "the tablet app has its icons" ($icons.Count -eq 3 -and -not ($icons | Where-Object { (Invoke-WebRequest "http://127.0.0.1:5121/$($_.src)").Headers["Content-Type"] -notmatch "image/png" }))
 Check "missing files are missing" ((Invoke-WebRequest "http://127.0.0.1:5121/nothing.js" -SkipHttpErrorCheck).StatusCode -eq 404)
 Check "tablets find the outreach" ((Call $laptop GET "api/lan/hello?code=him9").Body.hasOutreach -eq $true)
 
