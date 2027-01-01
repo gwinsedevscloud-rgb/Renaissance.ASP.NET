@@ -116,6 +116,15 @@ async function until(what, seconds) {
         check("the same with a finger", await until(async () => (await queue(page)).length === 2, 15), JSON.stringify(await page.evaluate(() => presses)));
         await page.waitForTimeout(1500);
         check("one press saves once", (await queue(page)).length === 2);
+        const full = await page.evaluate(() => innerHeight);
+        await tap(field("Full name").locator("input"));
+        const shrunk = await until(() => page.evaluate(full => innerHeight < full - 100, full), 10);
+        console.log("       keyboard", shrunk ? "takes room" : "takes no room", full, await page.evaluate(() => innerHeight));
+        picture("keyboard-open");
+        adb("shell", "input", "keyevent", "111");
+        check("the page fills the screen again when the keyboard closes", await until(() => page.evaluate(() => innerHeight > screen.height * 0.8), 10), await page.evaluate(() => `${innerHeight} of ${screen.height}`));
+        await page.waitForTimeout(1500);
+        picture("keyboard-closed");
 
         adb("shell", "am", "force-stop", app);
         await wait(2000);
