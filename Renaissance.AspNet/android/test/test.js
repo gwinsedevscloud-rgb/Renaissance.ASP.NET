@@ -61,13 +61,24 @@ async function until(what, seconds) {
         const inside = await until(() => page.evaluate(() => !!localStorage.getItem("mr.field.token") && !document.querySelector("#org")), 90);
         check("finds the outreach computer and signs in", inside, await page.evaluate(() => document.body.innerText.slice(0, 600)));
         check("remembers the computer", /10\.0\.2\.2:5280/.test(await page.evaluate(() => localStorage.getItem("mr.field.apiBaseUrl"))));
+        check("a new tablet waits for approval", await until(() => page.evaluate(() => document.body.innerText.includes("waiting for administrator approval")), 30));
+        picture("waits-for-approval");
+        const tablets = await call("GET", "field-sync/devices", null, admin);
+        await call("POST", `field-sync/devices/${tablets[0].deviceId}/authorize`, null, admin);
+        const later = page.getByText("Maybe later");
+        if (await later.count()) await later.click();
+        const go = path => page.evaluate(path => Blazor.navigateTo(path), path);
+        await go("sync");
+        await page.locator("button", { hasText: "Refresh" }).click();
+        await page.waitForTimeout(4000);
+        await go("");
         check("outreach is on the tablet", await until(() => page.evaluate(() => document.body.innerText.includes("Tablet trip")), 40), await page.evaluate(() => document.body.innerText.slice(0, 600)));
         picture("home");
 
         adb("shell", "svc wifi disable");
         adb("shell", "svc data disable");
         check("knows that the network is gone", await until(() => page.evaluate(() => !navigator.onLine), 30));
-        await page.evaluate(() => document.querySelector('a[href="register"]').click());
+        await go("register");
         const field = name => page.locator("label", { hasText: name }).first();
         await field("Full name").locator("input").fill("Nobong Offline");
         await field("Sex *").locator("select").selectOption("Female");
@@ -93,14 +104,14 @@ async function until(what, seconds) {
         const text = JSON.stringify(await call("GET", "patients", null, admin));
         check("arrived once", text.split("Nobong Offline").length === 2, text.slice(0, 500));
 
-        await page.evaluate(() => document.querySelector('a[href="triage"]').click());
+        await go("triage");
         await page.waitForTimeout(3000);
         picture("triage");
         adb("shell", "input", "keyevent", "4");
         await page.waitForTimeout(1500);
         check("the back button goes back", await page.evaluate(() => !location.pathname.includes("triage")));
 
-        await page.evaluate(() => Blazor.navigateTo("device"));
+        await go("device");
         check("shows its version", await until(() => page.evaluate(() => /MedReach app, version 1\.3\.\d+/.test(document.body.innerText)), 15));
         adb("shell", "settings put system accelerometer_rotation 0");
         adb("shell", "settings put system user_rotation 1");
