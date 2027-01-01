@@ -33,6 +33,7 @@ internal sealed class MainForm : Form
     private readonly ToolStripDropDownButton _menu = new("Menu") { ShowDropDownArrow = true };
 
     private WebView2? _view;
+    private bool _failed;
     private (Version Version, string Sha256)? _newer;
     private DateTime _lookedForUpdate;
     private bool _starting, _closing, _toldAboutTray;
@@ -111,6 +112,7 @@ internal sealed class MainForm : Form
         }
 
         _starting = true;
+        _failed = false;
         _retry.Visible = _logs.Visible = false;
         _bar.Visible = true;
         _welcome.Visible = true;
@@ -144,6 +146,7 @@ internal sealed class MainForm : Form
             return;
         }
 
+        _failed = true;
         _timer.Stop();
         _strip.Visible = false;
         if (_view is not null)
@@ -167,6 +170,8 @@ internal sealed class MainForm : Form
                 var view = new WebView2 { Dock = DockStyle.Fill };
                 Controls.Add(view);
                 view.BringToFront();
+                // The welcome stays in front until the first page is there, instead of an empty window.
+                _welcome.BringToFront();
                 await view.EnsureCoreWebView2Async(environment);
                 var settings = view.CoreWebView2.Settings;
                 // Several people share this computer, so nothing typed here is remembered.
@@ -180,6 +185,13 @@ internal sealed class MainForm : Form
                 };
                 view.CoreWebView2.ProcessFailed += (_, _) => BeginInvoke(() => view.CoreWebView2.Navigate(Places.Web.ToString()));
                 _view = view;
+                var loaded = new TaskCompletionSource();
+                view.CoreWebView2.NavigationCompleted += (_, _) => loaded.TrySetResult();
+                view.CoreWebView2.Navigate(Places.Web.ToString());
+                await Task.WhenAny(loaded.Task, Task.Delay(TimeSpan.FromSeconds(30)));
+                // Unless a part stopped meanwhile: then the welcome shows why.
+                _welcome.Visible = _failed;
+                return;
             }
             catch (WebView2RuntimeNotFoundException)
             {

@@ -56,7 +56,7 @@ Check "starts by itself on a clean Windows" (Wait-For { (Invoke-WebRequest "http
 if ($script:Failed) { Picture "0-not-started"; Get-Content "$home_\logs\desktop.log" -Tail 20; & $tool info MedReach; throw "MedReach did not start." }
 Check "the records are in the user's own folder" (Test-Path "$home_\data\MedReach.mdf")
 Check "says it is new" ((Call $laptop GET "api/cloud-connection/start").Body.new -eq $true)
-Start-Sleep 6
+Start-Sleep 15
 Picture "1-new-computer"
 
 $code = Run "$app\MedReach.exe" "" 30
@@ -66,9 +66,13 @@ Check "nothing stays behind when the window is ended" (Wait-For { -not (Get-Proc
 
 "--- a pretend online server"
 & $tool create Online 16.0 -s | Out-Null
+# From a folder of its own: a program that is running cannot be replaced by the installer.
+$far = "$env:RUNNER_TEMP\online"
+New-Item -ItemType Directory -Force $far | Out-Null
+Copy-Item "$app\api", "$app\runtime" $far -Recurse
 $env:ASPNETCORE_ENVIRONMENT = "CloudTest"; $env:ASPNETCORE_URLS = $online
 $env:ConnectionStrings__DefaultConnection = "Server=(localdb)\Online;Database=Online;Trusted_Connection=True;TrustServerCertificate=True;MultipleActiveResultSets=True"
-$server = Start-Process "$app\api\Renaissance.Api.exe" -WorkingDirectory "$app\api" -PassThru -WindowStyle Hidden -RedirectStandardOutput "$Pictures\online.log"
+$server = Start-Process "$far\api\Renaissance.Api.exe" -WorkingDirectory "$far\api" -PassThru -WindowStyle Hidden -RedirectStandardOutput "$Pictures\online.log"
 $env:ASPNETCORE_ENVIRONMENT = $env:ASPNETCORE_URLS = $env:ConnectionStrings__DefaultConnection = $null
 Check "online server runs" (Wait-For { (Call $online GET "api/settings/public").Code -eq 200 } 120)
 $who = @{ organizationCode = "medreach"; userName = "admin"; password = "Admin@123" }
@@ -83,7 +87,8 @@ $before = Call $online POST "api/care-programs/register-patient" @{ careProgramI
 Check "patient registered online before the trip" ($before.Code -lt 300) ($before.Body | Out-String)
 Check "set to offline" ((Call $online PUT "api/care-programs/$id/setup/connection" @{ worksOffline = $true } $o).Code -eq 200)
 # A real online server has real staff, not the example accounts.
-$null = Call $online POST "api/users" @{ userName = "amina"; fullName = "Amina"; password = "River-stone-88"; roleId = "11111111-1111-1111-1111-111111111111"; isActive = $true } $o
+$staff = Call $online POST "api/users" @{ userName = "amina"; fullName = "Amina"; password = "River-stone-88"; roleId = "a1000000-0000-0000-0000-000000000004"; isActive = $true; careProgramIds = @($id) } $o
+Check "M&E officer added to the outreach" ($staff.Code -lt 300) ($staff.Body | Out-String)
 
 "--- the outreach computer"
 $env:Deployment__CloudApiBaseUrl = "$online/"
@@ -144,5 +149,5 @@ Check "Wi-Fi openings closed" (-not (Get-NetFirewallRule -DisplayName "MedReach 
 Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
 Copy-Item "$home_\logs" $Pictures -Recurse -Force
 
-if ($script:Failed) { throw "$($script:Failed) check(s) failed." }
+if ($script:Failed) { Get-Content "$home_\logs\desktop.log" -Tail 20 -ErrorAction SilentlyContinue; throw "$($script:Failed) check(s) failed." }
 "All checks passed."
