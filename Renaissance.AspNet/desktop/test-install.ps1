@@ -53,6 +53,7 @@ Check "Wi-Fi may connect, the internet not" ($rules.Count -eq 2 -and @($rules | 
 $clock = [Diagnostics.Stopwatch]::StartNew()
 Check "starts by itself on a clean Windows" (Wait-For { (Invoke-WebRequest "http://127.0.0.1:5281/forgot-password" -TimeoutSec 5).StatusCode -eq 200 } 240)
 "      took $([int]$clock.Elapsed.TotalSeconds) s"
+if ($script:Failed) { Picture "0-not-started"; Get-Content "$home_\logs\desktop.log" -Tail 20; & $tool info MedReach; throw "MedReach did not start." }
 Check "the records are in the user's own folder" (Test-Path "$home_\data\MedReach.mdf")
 Check "says it is new" ((Call $laptop GET "api/cloud-connection/start").Body.new -eq $true)
 Start-Sleep 6

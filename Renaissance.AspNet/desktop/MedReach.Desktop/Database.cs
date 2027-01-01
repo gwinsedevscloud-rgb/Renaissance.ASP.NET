@@ -29,26 +29,36 @@ internal static class Database
             throw new InvalidOperationException("The database is missing from this computer. Run the MedReach installer again.");
         }
 
-        var (exists, _) = await RunAsync(tool, $"info {Instance}", cancellationToken);
-        if (!exists)
+        // The tool ends with "no error" even when it failed, and its messages are in the language of Windows.
+        // So what counts is what it shows afterwards: the instance in its list, and the pipe of a running one.
+        if (!await ExistsAsync(tool, cancellationToken))
         {
-            await MustAsync(tool, $"create {Instance} {Version}", cancellationToken);
+            var created = await RunAsync(tool, $"create {Instance} {Version}", cancellationToken);
+            if (!await ExistsAsync(tool, cancellationToken))
+            {
+                throw Failed("create", created);
+            }
         }
 
-        await MustAsync(tool, $"start {Instance}", cancellationToken);
+        var started = await RunAsync(tool, $"start {Instance}", cancellationToken);
+        if (!(await RunAsync(tool, $"info {Instance}", cancellationToken)).Contains(@"np:\\", StringComparison.OrdinalIgnoreCase))
+        {
+            throw Failed("start", started);
+        }
     }
 
-    private static async Task MustAsync(string tool, string arguments, CancellationToken cancellationToken)
+    private static async Task<bool> ExistsAsync(string tool, CancellationToken cancellationToken) =>
+        (await RunAsync(tool, "info", cancellationToken))
+            .Split('\n', StringSplitOptions.TrimEntries)
+            .Contains(Instance, StringComparer.OrdinalIgnoreCase);
+
+    private static InvalidOperationException Failed(string step, string output)
     {
-        var (ok, output) = await RunAsync(tool, arguments, cancellationToken);
-        if (!ok)
-        {
-            Log.Write($"SqlLocalDB {arguments}: {output}");
-            throw new InvalidOperationException("The database could not start. Restart Windows and try again.");
-        }
+        Log.Write($"SqlLocalDB {step}: {output}");
+        return new InvalidOperationException("The database could not start. Restart Windows and try again.");
     }
 
-    private static async Task<(bool Ok, string Output)> RunAsync(string tool, string arguments, CancellationToken cancellationToken)
+    private static async Task<string> RunAsync(string tool, string arguments, CancellationToken cancellationToken)
     {
         using var process = Process.Start(new ProcessStartInfo(tool, arguments)
         {
@@ -60,6 +70,6 @@ internal static class Database
         var output = process.StandardOutput.ReadToEndAsync(cancellationToken);
         var errors = process.StandardError.ReadToEndAsync(cancellationToken);
         await process.WaitForExitAsync(cancellationToken);
-        return (process.ExitCode == 0, (await output + await errors).Trim());
+        return (await output + await errors).Trim();
     }
 }
