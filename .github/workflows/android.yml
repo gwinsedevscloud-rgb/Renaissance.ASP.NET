@@ -1,0 +1,79 @@
+name: MedReach Android
+
+# Builds the Android app for the tablets, tries it on a simulated tablet, and offers it for download from main.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, medreach-requirements]
+    paths:
+      - "Renaissance.AspNet/frontend/MedReach.Field/**"
+      - "Renaissance.AspNet/backend/Renaissance.Application/Common/**"
+      - "Renaissance.AspNet/android/**"
+      - ".github/workflows/android.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      APP_BUILD: ${{ github.run_number }}
+      SA: Tablet-${{ github.run_id }}-Only
+      PICTURES: ${{ github.workspace }}/pictures
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+      - name: Build the app, and an outreach computer to try it with
+        run: |
+          docker run -d --name sql -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD="$SA" -p 1433:1433 mcr.microsoft.com/mssql/server:2022-latest
+          dotnet publish Renaissance.AspNet/backend/Renaissance.Api -c Release -o "$RUNNER_TEMP/api" -v q
+          bash Renaissance.AspNet/android/build.sh Debug
+          mkdir -p "$PICTURES" "$RUNNER_TEMP/node"
+          cd "$RUNNER_TEMP/node" && npm init -y > /dev/null && npm install --silent --no-audit --no-fund playwright-core@1
+      - name: Start the outreach computer
+        run: |
+          cd "$RUNNER_TEMP/api"
+          for i in $(seq 60); do docker exec sql /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$SA" -C -Q "SELECT 1" > /dev/null 2>&1 && break; sleep 2; done
+          export ASPNETCORE_ENVIRONMENT=Lan ASPNETCORE_URLS=http://0.0.0.0:5280 Jwt__Key="tablet-test-only-$(printf 'k%.0s' {1..40})"
+          export ConnectionStrings__DefaultConnection="Server=localhost,1433;Database=Tablet;User Id=sa;Password=$SA;TrustServerCertificate=True;MultipleActiveResultSets=True"
+          nohup dotnet Renaissance.Api.dll > "$PICTURES/server.log" 2>&1 &
+          for i in $(seq 90); do curl -sf http://127.0.0.1:5280/api/lan/hello && exit 0; sleep 2; done
+          tail -50 "$PICTURES/server.log"; exit 1
+      - name: Let the simulated tablet run fast
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Use the app on a simulated tablet
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_tablet
+          cores: 3
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash Renaissance.AspNet/android/test/run.sh
+      - name: Keep pictures and logs of the test
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-test
+          path: pictures
+          retention-days: 7

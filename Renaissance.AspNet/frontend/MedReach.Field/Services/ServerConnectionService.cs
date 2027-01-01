@@ -56,7 +56,15 @@ public sealed class ServerConnectionService
         {
             Apply(TryNormalize(SuggestedHost, out var suggested) ? suggested : "http://127.0.0.1:5280/", configured: false);
         }
+
+        await StayOnWifiAsync(IsLocal);
     }
+
+    /// <summary>In the Android app: keeps to the Wi-Fi of the outreach computer, also when that has no internet.</summary>
+    private async Task StayOnWifiAsync(bool value) => await _js.InvokeVoidAsync("medreachDevice.stayOnWifi", value);
+
+    /// <summary>What the Android app sees on the Wi-Fi: likely addresses, and the ranges the tablet is in. Empty in a browser.</summary>
+    private sealed record Nearby(List<string> Hosts, List<string> Networks);
 
     private async Task<string?> ReadSavedAsync()
     {
@@ -83,6 +91,7 @@ public sealed class ServerConnectionService
         var offline = false;
         if (_pinnedApiBase is not null)
         {
+            await StayOnWifiAsync(false);
             switch (await AskOnlineAsync(code))
             {
                 case false:
@@ -97,6 +106,7 @@ public sealed class ServerConnectionService
         }
 
         tell(code is null ? "Looking for the outreach computer on this Wi-Fi…" : $"Looking for the {code} computer on this Wi-Fi…");
+        await StayOnWifiAsync(true);
         var (match, other) = await FindLocalAsync(code);
         if (match is not null)
         {
@@ -106,6 +116,7 @@ public sealed class ServerConnectionService
             return null;
         }
 
+        await StayOnWifiAsync(IsLocal);
         if (other is not null)
         {
             return other.Outreaches.Count > 0
@@ -125,9 +136,10 @@ public sealed class ServerConnectionService
     {
         var saved = await ReadSavedAsync();
         var named = code is null ? null : $"medreach-{code.ToLowerInvariant()}.local";
+        var near = await _js.InvokeAsync<Nearby>("medreachDevice.near", code);
 
         // Where it was last time, the names it announces, the page's own host, and the address of a Windows hotspot.
-        var likely = new[] { saved, named, "medreach.local", _suggestedFromPageHost, _pinnedApiBase is null ? ApiBaseUrl : null, "192.168.137.1" };
+        var likely = new[] { saved, named, "medreach.local", _suggestedFromPageHost, _pinnedApiBase is null ? ApiBaseUrl : null, "192.168.137.1" }.Concat(near.Hosts);
         var (match, other) = await AskAsync(likely, code, seconds: 7);
         if (match is not null)
         {
@@ -137,7 +149,7 @@ public sealed class ServerConnectionService
         // Some Wi-Fi routers block names, so go through the addresses near the last one, then the usual ranges.
         // Where names do work, a computer with this code would have answered to its own name already.
         IEnumerable<string?> ranges = other is null
-            ? new[] { saved, _suggestedFromPageHost }.Select(NetworkOf).Concat(["192.168.1.", "192.168.0.", "192.168.43.", "192.168.8."])
+            ? near.Networks.Concat(new[] { saved, _suggestedFromPageHost }.Select(NetworkOf)).Concat(["192.168.1.", "192.168.0.", "192.168.43.", "192.168.8."])
             : [NetworkOf(other.Url)];
         foreach (var range in ranges.OfType<string>().Distinct())
         {
@@ -247,6 +259,7 @@ public sealed class ServerConnectionService
         }
 
         Apply(normalized, configured: true);
+        await StayOnWifiAsync(IsLocal);
         await _js.InvokeVoidAsync("localStorage.setItem", StorageKey, normalized);
         Changed?.Invoke();
     }

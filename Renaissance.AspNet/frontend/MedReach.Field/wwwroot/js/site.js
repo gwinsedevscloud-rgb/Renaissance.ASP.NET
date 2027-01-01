@@ -39,6 +39,27 @@ window.renaissanceSyncHeaderHeight = () => {
     syncHeader();
 })();
 
+// The Android app can look around on the Wi-Fi and stay on it. In a browser these do nothing.
+window.medreachDevice = (() => {
+    const app = window.MedReachAndroid;
+    const waiting = new Map();
+    let last = 0;
+    return {
+        version: () => app ? app.version() : null,
+        stayOnWifi: (value) => { app?.stayOnWifi(value); },
+        near: (code) => !app ? { hosts: [], networks: [] } : new Promise((resolve) => {
+            const question = ++last;
+            waiting.set(question, resolve);
+            app.near(question, code || '');
+            setTimeout(() => window.medreachDevice.answer(question, { hosts: [], networks: [] }), 4000);
+        }),
+        answer: (question, found) => {
+            waiting.get(question)?.(found);
+            waiting.delete(question);
+        }
+    };
+})();
+
 // A logo is shown small, so only a small copy is kept on the tablet.
 window.medreachShrinkLogo = async function (url) {
     const image = new Image();

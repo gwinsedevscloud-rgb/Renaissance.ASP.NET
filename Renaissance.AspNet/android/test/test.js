@@ -1,0 +1,122 @@
+// Uses the app on an Android tablet the way an outreach does. The outreach computer runs on this machine, which the
+// emulator reaches at 10.0.2.2. Arguments: folder for pictures.
+const { _android: android } = require("playwright-core");
+const { execFileSync } = require("child_process");
+const fs = require("fs");
+
+const pictures = process.argv[2], app = "org.ecews.medreach", server = "http://127.0.0.1:5280/api/";
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const adb = (...args) => execFileSync("adb", args, { encoding: "utf8" });
+let failed = 0, step = 0;
+const check = (what, ok, more = "") => { if (!ok) failed++; console.log(ok ? "ok   " : "FAIL ", what, ok ? "" : more); };
+
+async function call(method, path, body, token) {
+    const reply = await fetch(server + path, {
+        method, body: body && JSON.stringify(body),
+        headers: { "content-type": "application/json", ...(token ? { authorization: "Bearer " + token } : {}) }
+    });
+    const text = await reply.text();
+    if (!reply.ok) console.log("     ", method, path, reply.status, text.slice(0, 300));
+    try { return JSON.parse(text); } catch { return text; }
+}
+
+async function until(what, seconds) {
+    for (const end = Date.now() + seconds * 1000; Date.now() < end; await wait(1000)) {
+        try { const got = await what(); if (got) return got; } catch { /* not yet */ }
+    }
+    return null;
+}
+
+(async () => {
+    const admin = (await call("POST", "auth/login", { organizationCode: "medreach", userName: "admin", password: "Admin@123" })).token;
+    const day = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
+    const trip = await call("POST", "care-programs", { name: "Tablet trip", programType: "Primary", outreachCode: "HIM9", startDate: day(0), endDate: day(4), patientIdMode: "AutoSerial", targetCommunity: "Uruk" }, admin);
+    await call("POST", `care-programs/${trip.id}/activate`, null, admin);
+    await call("PUT", `care-programs/${trip.id}/setup/connection`, { worksOffline: true }, admin);
+    await call("POST", "users", { userName: "amina", fullName: "Amina Test", password: "River-stone-88", roleId: "a1000000-0000-0000-0000-000000000004", isActive: true, careProgramIds: [trip.id] }, admin);
+
+    const [device] = await android.devices();
+    console.log("      ", device.model(), "Android", (await device.shell("getprop ro.build.version.release")).toString().trim());
+    device.setDefaultTimeout(60000);
+    const picture = name => fs.writeFileSync(`${pictures}/${++step}-${name}.png`, execFileSync("adb", ["exec-out", "screencap", "-p"], { maxBuffer: 5e7 }));
+    const problems = [];
+    const open = async () => {
+        adb("shell", "am", "start", "-W", "-n", `${app}/.MainActivity`);
+        const page = await (await device.webView({ pkg: app })).page();
+        page.on("pageerror", e => problems.push(e.message));
+        page.on("console", m => m.type() === "error" && problems.push(m.text()));
+        return page;
+    };
+    const queue = page => page.evaluate(() => medreachFieldStore.getAll());
+
+    let page = await open();
+    try {
+        await page.waitForSelector("#org", { timeout: 90000 });
+        check("opens at the login page, with medreach filled in", await page.inputValue("#org") === "medreach");
+        picture("login");
+        console.log("       sees", JSON.stringify(await page.evaluate(() => medreachDevice.near("HIM9"))));
+        await page.fill("#username", "amina@HIM9");
+        await page.fill("#password", "River-stone-88");
+        await page.click(".field-login-submit");
+        const inside = await until(() => page.evaluate(() => !!localStorage.getItem("mr.field.token") && !document.querySelector("#org")), 90);
+        check("finds the outreach computer and signs in", inside, await page.evaluate(() => document.body.innerText.slice(0, 600)));
+        check("remembers the computer", /10\.0\.2\.2:5280/.test(await page.evaluate(() => localStorage.getItem("mr.field.apiBaseUrl"))));
+        check("outreach is on the tablet", await until(() => page.evaluate(() => document.body.innerText.includes("Tablet trip")), 40), await page.evaluate(() => document.body.innerText.slice(0, 600)));
+        picture("home");
+
+        adb("shell", "svc wifi disable");
+        adb("shell", "svc data disable");
+        check("knows that the network is gone", await until(() => page.evaluate(() => !navigator.onLine), 30));
+        await page.evaluate(() => document.querySelector('a[href="register"]').click());
+        const field = name => page.locator("label", { hasText: name }).first();
+        await field("Full name").locator("input").fill("Nobong Offline");
+        await field("Sex *").locator("select").selectOption("Female");
+        await field("Age *").locator("input").fill("37");
+        picture("register-offline");
+        await page.locator('button[type="submit"]', { hasText: "Save offline" }).click();
+        const saved = await until(async () => (await queue(page)).find(x => x.displayName === "Nobong Offline" || x.patient?.fullName === "Nobong Offline"), 20);
+        check("patient is saved without network", saved?.status === "pending", JSON.stringify(saved) + await page.evaluate(() => document.body.innerText.slice(0, 800)));
+
+        adb("shell", "am", "force-stop", app);
+        await wait(2000);
+        page = await open();
+        const back = await until(() => page.evaluate(() => document.body.innerText.includes("Tablet trip") && !document.querySelector("#org")), 60);
+        check("opens again without network, still signed in", back, await page.evaluate(() => document.body.innerText.slice(0, 600)));
+        check("the patient is still there", (await queue(page)).filter(x => x.status === "pending").length === 1);
+        picture("opened-without-network");
+
+        // The app stays open behind another one, as when somebody presses Home.
+        adb("shell", "svc wifi enable");
+        adb("shell", "svc data enable");
+        const sent = await until(async () => (await queue(page)).every(x => x.status === "synced"), 150);
+        check("sends by itself when the network is back", sent, JSON.stringify(await queue(page)));
+        const text = JSON.stringify(await call("GET", "patients", null, admin));
+        check("arrived once", text.split("Nobong Offline").length === 2, text.slice(0, 500));
+
+        await page.evaluate(() => document.querySelector('a[href="triage"]').click());
+        await page.waitForTimeout(3000);
+        picture("triage");
+        adb("shell", "input", "keyevent", "4");
+        await page.waitForTimeout(1500);
+        check("the back button goes back", await page.evaluate(() => !location.pathname.includes("triage")));
+
+        await page.evaluate(() => Blazor.navigateTo("device"));
+        check("shows its version", await until(() => page.evaluate(() => /MedReach app, version 1\.3\.\d+/.test(document.body.innerText)), 15));
+        adb("shell", "settings put system accelerometer_rotation 0");
+        adb("shell", "settings put system user_rotation 1");
+        await page.waitForTimeout(3000);
+        check("turning the tablet keeps the page", await page.evaluate(() => location.pathname.endsWith("device")));
+        picture("turned");
+
+        await page.evaluate(() => medreachFieldStore.exportJson());
+        check("export asks where to save", await until(() => /documentsui/.test(adb("shell", "dumpsys activity activities | grep -i resumedactivity")), 15));
+        picture("export");
+    } catch (error) {
+        check("test ran to the end", false, error.stack.slice(0, 900));
+        picture("stopped-here");
+    }
+
+    console.log("       messages:", [...new Set(problems)].map(p => p.slice(0, 200)).join("\n         ") || "none");
+    console.log(failed ? `${failed} check(s) failed` : "All checks passed.");
+    process.exit(failed ? 1 : 0);
+})();

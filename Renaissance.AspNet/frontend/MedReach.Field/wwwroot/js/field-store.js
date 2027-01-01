@@ -128,11 +128,17 @@
     },
     async exportJson() {
       const all = await this.getAll();
+      const name = `medreach-field-queue-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.json`;
+      if (window.MedReachAndroid) {
+        window.MedReachAndroid.save(name, JSON.stringify(all, null, 2));
+        return true;
+      }
+
       const blob = new Blob([JSON.stringify(all, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `medreach-field-queue-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.json`;
+      a.download = name;
       a.click();
       URL.revokeObjectURL(url);
       return true;

@@ -5,6 +5,7 @@
 @inject ServerConnectionService Server
 @inject NotificationService Notifications
 @inject NavigationManager Nav
+@inject IJSRuntime Js
 
 <PageTitle>Device - MedReach</PageTitle>
 
@@ -31,6 +32,10 @@
             <button class="btn btn-outline-primary" type="button" @onclick="GoToServer">
                 <i class="bi bi-pencil-square me-1"></i> Type an address by hand
             </button>
+            @if (_appVersion is not null)
+            {
+                <p class="text-muted small mt-3 mb-0">MedReach app, version @_appVersion</p>
+            }
         </div>
     </div>
 
@@ -75,9 +80,11 @@
 @code {
     private string _deviceId = string.Empty;
     private string _label = string.Empty;
+    private string? _appVersion;
 
     protected override async Task OnInitializedAsync()
     {
+        _appVersion = await Js.InvokeAsync<string?>("medreachDevice.version");
         await Server.InitializeAsync();
         _deviceId = await DeviceIdentity.GetOrCreateAsync();
         _label = await DeviceIdentity.GetLabelAsync();
