@@ -72,3 +72,27 @@ window.medreachShrinkLogo = async function (url) {
     canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
     return canvas.toDataURL('image/png');
 };
+
+// Leaving a box can show or hide something above a button, such as the income box after an adult's age. The button then
+// moves while the finger is still on it and the tap lands beside it, so the tap is given to the button that was pressed.
+(function () {
+    let pressed = null;
+    window.addEventListener('pointerdown', (e) => {
+        const button = e.isPrimary && e.button === 0 ? e.target.closest?.('button, a[href]') : null;
+        pressed = button ? { button, x: e.clientX, y: e.clientY, at: e.timeStamp } : null;
+    }, true);
+    window.addEventListener('pointercancel', () => { pressed = null; }, true);
+    window.addEventListener('click', (e) => {
+        const press = pressed;
+        pressed = null;
+        if (!press || !e.isTrusted || e.detail === 0 || press.button.contains(e.target) || !press.button.isConnected
+            || press.button.disabled || e.timeStamp - press.at > 1500
+            || Math.hypot(e.clientX - press.x, e.clientY - press.y) > 12) {
+            return;
+        }
+
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        press.button.click();
+    }, true);
+})();

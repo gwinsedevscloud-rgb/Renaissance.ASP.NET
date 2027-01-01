@@ -88,7 +88,7 @@ async function until(what, seconds) {
         await page.evaluate(() => {
             window.presses = [];
             for (const kind of ["pointerdown", "pointerup", "click", "change", "submit"])
-                addEventListener(kind, e => presses.push(`${kind}:${e.target.tagName}.${e.target.className}`), true);
+                document.addEventListener(kind, e => presses.push(`${kind}:${e.target.tagName}.${e.target.className}`), true);
         });
         const save = page.locator('button[type="submit"]', { hasText: "Save offline" });
         await save.click();
@@ -99,18 +99,30 @@ async function until(what, seconds) {
             saved, age: await field("Age").locator("input").inputValue().catch(() => "gone"),
             presses: await page.evaluate(() => presses), queue: await queue(page),
             text: await page.evaluate(() => document.body.innerText) }));
-        if (!saved) {
-            await save.click();
-            saved = await until(find, 15);
-            console.log("       second press:", saved ? "saved" : "not saved either");
-        }
+
+        // The same with a finger instead of a mouse.
+        const touch = await page.context().newCDPSession(page);
+        const tap = async what => {
+            await what.scrollIntoViewIfNeeded();
+            const box = await what.boundingBox();
+            await touch.send("Input.synthesizeTapGesture", { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2), duration: 80, gestureSourceType: "touch" });
+        };
+        await field("Full name").locator("input").fill("Ebiere Touch");
+        await field("Sex").locator("select").selectOption("Male");
+        await tap(field("Age").locator("input"));
+        await page.keyboard.type("45");
+        await page.evaluate(() => { presses = []; });
+        await tap(save);
+        check("the same with a finger", await until(async () => (await queue(page)).length === 2, 15), JSON.stringify(await page.evaluate(() => presses)));
+        await page.waitForTimeout(1500);
+        check("one press saves once", (await queue(page)).length === 2);
 
         adb("shell", "am", "force-stop", app);
         await wait(2000);
         page = await open();
         const back = await until(() => page.evaluate(() => document.body.innerText.includes("Tablet trip") && !document.querySelector("#org")), 60);
         check("opens again without network, still signed in", back, await page.evaluate(() => document.body.innerText.slice(0, 600)));
-        check("the patient is still there", (await queue(page)).filter(x => x.status === "pending").length === 1);
+        check("the patients are still there", (await queue(page)).filter(x => x.status === "pending").length === 2);
         picture("opened-without-network");
 
         // The app stays open behind another one, as when somebody presses Home.
@@ -119,7 +131,7 @@ async function until(what, seconds) {
         const sent = await until(async () => (all => all.length > 0 && all.every(x => x.status === "synced"))(await queue(page)), 150);
         check("sends by itself when the network is back", sent, JSON.stringify(await queue(page)));
         const text = JSON.stringify(await call("GET", "patients", null, admin));
-        check("arrived once", text.split("Nobong Offline").length === 2, text.slice(0, 500));
+        check("arrived once", text.split("Nobong Offline").length === 2 && text.split("Ebiere Touch").length === 2, text.slice(0, 500));
 
         await go("triage");
         await page.waitForTimeout(3000);
