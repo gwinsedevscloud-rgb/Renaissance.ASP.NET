@@ -19,6 +19,15 @@ function Wait-For([scriptblock]$Ready, [int]$Seconds) {
     while ((Get-Date) -lt $until) { try { if (& $Ready) { return $true } } catch { }; Start-Sleep 1 }
     return $false
 }
+# Waits for the program itself. "Start-Process -Wait" also waits for MedReach, which the installer opens and nobody closes.
+function Run([string]$Program, [string]$With = "", [int]$Seconds = 600) {
+    $start = @{ FilePath = $Program; PassThru = $true }
+    if ($With) { $start.ArgumentList = $With }
+    $p = Start-Process @start
+    $null = $p.Handle
+    if (-not $p.WaitForExit($Seconds * 1000)) { return "still busy after $Seconds s" }
+    return $p.ExitCode
+}
 function Picture([string]$Name) {
     Add-Type -AssemblyName System.Windows.Forms, System.Drawing
     $area = [Windows.Forms.Screen]::PrimaryScreen.Bounds
@@ -33,8 +42,8 @@ $online = "http://127.0.0.1:5290"
 $home_ = "$env:LOCALAPPDATA\MedReach"
 $tool = "$env:ProgramFiles\Microsoft SQL Server\160\Tools\Binn\SqlLocalDB.exe"
 
-$installing = Start-Process $Setup "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=$Pictures\install.log" -Wait -PassThru
-Check "installed" ($installing.ExitCode -eq 0) $installing.ExitCode
+$code = Run $Setup "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=$Pictures\install.log"
+Check "installed" ($code -eq 0) $code
 Check "database installed" (Test-Path $tool)
 Check "no private settings inside" (-not (Get-ChildItem $app -Recurse -Filter "*Local.json"))
 $rules = @(Get-NetFirewallRule -DisplayName "MedReach Desktop" -ErrorAction SilentlyContinue)
@@ -49,8 +58,8 @@ Check "says it is new" ((Call $laptop GET "api/cloud-connection/start").Body.new
 Start-Sleep 6
 Picture "1-new-computer"
 
-Start-Process "$app\MedReach.exe" -Wait
-Check "a second opening does not start a second copy" (@(Get-Process MedReach).Count -eq 1)
+$code = Run "$app\MedReach.exe" "" 30
+Check "a second opening does not start a second copy" ($code -eq 0 -and @(Get-Process MedReach).Count -eq 1)
 Stop-Process -Name MedReach -Force
 Check "nothing stays behind when the window is ended" (Wait-For { -not (Get-Process Renaissance.Api, Renaissance.Web -ErrorAction SilentlyContinue) } 20)
 
@@ -121,14 +130,14 @@ Check "the key still works" (Wait-For { (Call $laptop GET "api/cloud-connection/
 "--- updated, then removed"
 Stop-Process -Name MedReach -Force
 Start-Sleep 2
-$again = Start-Process $Setup "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait -PassThru
-Check "installed over itself" ($again.ExitCode -eq 0) $again.ExitCode
+$code = Run $Setup "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"
+Check "installed over itself" ($code -eq 0) $code
 Check "opens after the update with its records" (Wait-For { (Call $laptop GET "api/cloud-connection/state").Body.connected } 120)
 Stop-Process -Name MedReach -Force
 Start-Sleep 2
-Start-Process (Get-ChildItem "$app\unins*.exe").FullName "/VERYSILENT /SUPPRESSMSGBOXES" -Wait
+$null = Run (Get-ChildItem "$app\unins*.exe").FullName "/VERYSILENT /SUPPRESSMSGBOXES" 120
+Check "program removed" (Wait-For { -not (Test-Path "$app\MedReach.exe") } 60)
 Start-Sleep 5
-Check "program removed" (-not (Test-Path "$app\MedReach.exe"))
 Check "records kept" (Test-Path "$home_\data\MedReach.mdf")
 Check "Wi-Fi openings closed" (-not (Get-NetFirewallRule -DisplayName "MedReach Desktop" -ErrorAction SilentlyContinue))
 Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue

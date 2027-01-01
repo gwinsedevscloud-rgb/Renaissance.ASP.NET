@@ -31,10 +31,15 @@ jobs:
         shell: pwsh
         run: ./Renaissance.AspNet/desktop/build.ps1 -Version "1.2.${{ github.run_number }}" -Out "$env:GITHUB_WORKSPACE/artifacts/desktop"
       - name: Install and use it
+        timeout-minutes: 20
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force pictures | Out-Null
           ./Renaissance.AspNet/desktop/test-install.ps1 -Setup "$env:GITHUB_WORKSPACE\artifacts\desktop\MedReach-Setup.exe" -Pictures "$env:GITHUB_WORKSPACE\pictures"
+      - name: Collect the program's own logs
+        if: always()
+        shell: pwsh
+        run: if (Test-Path "$env:LOCALAPPDATA\MedReach\logs") { Copy-Item "$env:LOCALAPPDATA\MedReach\logs" pictures -Recurse -Force -ErrorAction Continue }
       - name: Keep pictures and logs of the test
         if: always()
         uses: actions/upload-artifact@v4

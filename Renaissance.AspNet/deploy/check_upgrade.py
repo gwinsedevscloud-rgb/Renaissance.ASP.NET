@@ -206,8 +206,9 @@ if status == 200:
     check("blocked", call("field-sync/devices/computer-0123456789abcdef/block", {}, token)[0], 200)
     check("a blocked computer is refused", call("outreach-computers/push", sent, extra=computer)[0], 403)
 check("the online server is no outreach computer", (call("cloud-connection/start")[1], call("cloud-connection/state")[0]), ({"new": False}, 404))
+kept = sql(live)
 stop(process)
 
 stop(start(NEW, ASPNETCORE_ENVIRONMENT="Production"))
-check("a restart changes nothing", sql(live), "27")
+check("a restart changes nothing", sql(live), kept)
 sys.exit("Failed: " + ", ".join(failed) if failed else 0)
