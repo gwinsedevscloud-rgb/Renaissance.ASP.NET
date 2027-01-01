@@ -6,8 +6,8 @@
         {
             <i class="bi bi-flag-fill" aria-hidden="true"></i>
         }
-        <span>@(c.HasLabel ? c.Label : "Check range")</span>
-        @if (!Compact && c.HasLabel && !string.IsNullOrEmpty(c.RangeText))
+        <span>@(c.HasLabel ? c.Label : "Check range")@(Reason is null ? null : $": {Reason}")</span>
+        @if (!Compact && Reason is null && c.HasLabel && !string.IsNullOrEmpty(c.RangeText))
         {
             <small>@c.RangeText</small>
         }
@@ -16,6 +16,9 @@
 
 @code {
     [Parameter] public ClinicalCategory? Category { get; set; }
+
+    /// <summary>Why the value is outside the normal range. Shown after the label, in place of the range.</summary>
+    [Parameter] public string? Reason { get; set; }
 
     /// <summary>Leaves out the range, where there is little room.</summary>
     [Parameter] public bool Compact { get; set; }

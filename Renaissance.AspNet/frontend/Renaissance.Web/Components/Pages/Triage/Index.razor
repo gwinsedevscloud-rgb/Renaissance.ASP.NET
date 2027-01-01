@@ -113,7 +113,7 @@
                                 <strong>@(t.SystolicBp is not null && t.DiastolicBp is not null ? $"{t.SystolicBp}/{t.DiastolicBp}" : "—")</strong>
                                 @if (TriageVitalsHelper.BpLabel(t.SystolicBp, t.DiastolicBp) is { } bpLabel)
                                 {
-                                    <span class="triage-metric-flag">@bpLabel</span>
+                                    <span class="triage-metric-flag">@bpLabel@(Outreach.ChoosesProgramme && ClinicalRanges.BloodPressureReason(t.SystolicBp, t.DiastolicBp) is { } why ? $": {why}" : null)</span>
                                 }
                             </div>
                             @if (ClinicalRanges.Bmi(t.Weight, t.Height) is { } bmi)

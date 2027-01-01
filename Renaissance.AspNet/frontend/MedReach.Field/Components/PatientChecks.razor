@@ -34,7 +34,7 @@
                     <dl class="checks-vitals">
                         @if (ClinicalRanges.TakesBloodPressure(_ageYears) || v.SystolicBp is not null || v.DiastolicBp is not null)
                         {
-                            @Reading("Blood pressure", v.SystolicBp is null && v.DiastolicBp is null ? null : $"{Text(v.SystolicBp)}/{Text(v.DiastolicBp)}", "mmHg", ClinicalRanges.ClassifyBloodPressure(v.SystolicBp, v.DiastolicBp), true)
+                            @Reading("Blood pressure", v.SystolicBp is null && v.DiastolicBp is null ? null : $"{Text(v.SystolicBp)}/{Text(v.DiastolicBp)}", "mmHg", ClinicalRanges.ClassifyBloodPressure(v.SystolicBp, v.DiastolicBp), true, ClinicalRanges.BloodPressureReason(v.SystolicBp, v.DiastolicBp))
                         }
                         @Reading("Temperature", v.Temperature?.ToString("0.0"), "°C", ClinicalRanges.ClassifyTemperature(v.Temperature))
                         @Reading("Pulse", v.PulseRate?.ToString(), "per min", ClinicalRanges.ClassifyPulse(v.PulseRate, _ageYears))
@@ -246,7 +246,7 @@
 
     private static bool Asked(FieldVitalsDto v) => v.Diabetes is not null || v.Asthma is not null || v.SickleCell is not null || v.Smoking is not null;
 
-    private static RenderFragment Reading(string name, string? value, string? unit, ClinicalCategory? category = null, bool wide = false) =>
+    private static RenderFragment Reading(string name, string? value, string? unit, ClinicalCategory? category = null, bool wide = false, string? reason = null) =>
         @<div class="@(category?.CssSuffix) @(wide ? "is-wide" : null)">
             <dt>@name</dt>
             <dd>
@@ -254,7 +254,7 @@
                 else
                 {
                     <b>@value</b> <small>@unit</small>
-                    <ClinicalFlag Compact="true" Category="category" />
+                    <ClinicalFlag Compact="true" Category="category" Reason="@reason" />
                 }
             </dd>
         </div>;

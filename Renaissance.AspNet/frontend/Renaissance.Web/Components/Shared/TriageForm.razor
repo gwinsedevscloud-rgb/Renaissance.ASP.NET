@@ -101,7 +101,7 @@
             <div class="triage-monitor-card @TriageVitalsHelper.BpCssClass(Model.SystolicBp, Model.DiastolicBp)">
                 <span class="triage-monitor-label">Blood pressure</span>
                 <strong class="triage-monitor-value">@(Model.SystolicBp is not null && Model.DiastolicBp is not null ? $"{Model.SystolicBp}/{Model.DiastolicBp}" : "—")</strong>
-                <small>@(!TakesBp ? "Not taken under 5 years" : TriageVitalsHelper.BpLabel(Model.SystolicBp, Model.DiastolicBp) is { } bp ? $"{bp} · mmHg" : "mmHg")</small>
+                <small>@(!TakesBp ? "Not taken under 5 years" : TriageVitalsHelper.BpLabel(Model.SystolicBp, Model.DiastolicBp) is { } bp ? BpReason is { } why ? $"{bp}: {why}" : $"{bp} · mmHg" : "mmHg")</small>
             </div>
             <div class="triage-monitor-card @TriageVitalsHelper.TempCssClass(Model.Temperature)">
                 <span class="triage-monitor-label">Temperature</span>
@@ -202,6 +202,7 @@
     private double? Bmi => TriageVitalsHelper.CalculateBmi(Model.Weight, Model.Height);
     private ClinicalCategory? BmiCategory => ClinicalRanges.ClassifyBmi(Bmi, AgeYears);
     private bool TakesBp => !Outreach.ChoosesProgramme || ClinicalRanges.TakesBloodPressure(AgeYears);
+    private string? BpReason => Outreach.ChoosesProgramme ? ClinicalRanges.BloodPressureReason(Model.SystolicBp, Model.DiastolicBp) : null;
     private bool IsChild => AgeYears is < ClinicalRanges.AdultAgeYears;
     private string BmiRangeLabel => TriageVitalsHelper.BmiRangeLabel(BmiCategory);
     private string BmiCssClass => TriageVitalsHelper.BmiCssClass(BmiCategory);

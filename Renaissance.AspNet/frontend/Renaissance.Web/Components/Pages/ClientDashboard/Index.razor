@@ -131,7 +131,8 @@ else
                             <div class="pd-record-body">
                                 <span class="pd-record-title"><i class="bi bi-heart-pulse"></i> @(Outreach.ChoosesProgramme && t.SystolicBp is null && t.DiastolicBp is null ? null : $"BP {t.SystolicBp}/{t.DiastolicBp} · ")@(Outreach.ChoosesProgramme && t.Temperature is null ? "Vitals recorded" : $"{t.Temperature}°C")</span>
                                 <span class="pd-record-flags">
-                                    <ClinicalFlag Compact="true" Category="ClinicalRanges.ClassifyBloodPressure(t.SystolicBp, t.DiastolicBp)" />
+                                    <ClinicalFlag Compact="true" Category="ClinicalRanges.ClassifyBloodPressure(t.SystolicBp, t.DiastolicBp)"
+                                                  Reason="@(Outreach.ChoosesProgramme ? ClinicalRanges.BloodPressureReason(t.SystolicBp, t.DiastolicBp) : null)" />
                                     @if (ClinicalRanges.Bmi(t.Weight, t.Height) is { } bmi)
                                     {
                                         <span class="pd-record-bmi">BMI @bmi.ToString("0.0")</span>

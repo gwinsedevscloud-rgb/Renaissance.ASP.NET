@@ -132,6 +132,24 @@ public static partial class ClinicalRanges
         return new("Normal", ClinicalLevel.Normal, false, "90–140 / 50–90");
     }
 
+    /// <summary>Which number puts a reading outside the normal range, in plain words. Null when it is normal or incomplete.</summary>
+    public static string? BloodPressureReason(int? systolic, int? diastolic)
+    {
+        if (ClassifyBloodPressure(systolic, diastolic) is not { OutOfRange: true })
+        {
+            return null;
+        }
+
+        var upper = systolic > 140 ? "above 140" : systolic < 90 ? "below 90" : null;
+        var lower = diastolic > 90 ? "above 90" : diastolic < 50 ? "below 50" : null;
+        return (upper, lower) switch
+        {
+            (not null, null) => $"upper number {upper}",
+            (null, not null) => $"lower number {lower}",
+            _ => $"upper number {upper}, lower number {lower}"
+        };
+    }
+
     // ---------- Temperature and pulse ----------
 
     public static ClinicalCategory? ClassifyTemperature(double? celsius) => celsius switch

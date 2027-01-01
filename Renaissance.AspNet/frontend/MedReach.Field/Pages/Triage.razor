@@ -103,7 +103,7 @@
                         else if (ClinicalRanges.ClassifyBloodPressure(_form.SystolicBp, _form.DiastolicBp) is { } bp)
                         {
                             <strong>@_form.SystolicBp/@_form.DiastolicBp</strong>
-                            <ClinicalFlag Category="bp" />
+                            <ClinicalFlag Category="bp" Reason="@(Cache.UsesDrugList ? ClinicalRanges.BloodPressureReason(_form.SystolicBp, _form.DiastolicBp) : null)" />
                         }
                         else
                         {

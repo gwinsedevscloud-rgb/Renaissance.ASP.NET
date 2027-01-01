@@ -132,8 +132,8 @@ Check "missing files are missing" ((Invoke-WebRequest "http://127.0.0.1:5121/not
 Check "tablets find the outreach" ((Call $laptop GET "api/lan/hello?code=him9").Body.hasOutreach -eq $true)
 
 $chrome = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
-$tab = Start-Process $chrome "--headless=new --disable-gpu --window-size=900,1100 --virtual-time-budget=25000 --screenshot=$Pictures\3-tablet.png http://127.0.0.1:5121/login" -PassThru
-$null = $tab.WaitForExit(60000)
+$tab = Start-Process $chrome "--headless=new --disable-gpu --window-size=900,1100 --virtual-time-budget=60000 --screenshot=$Pictures\3-tablet.png http://127.0.0.1:5121/login" -PassThru
+$null = $tab.WaitForExit(90000)
 Start-Sleep 16
 Picture "2-connected"
 
