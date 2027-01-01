@@ -79,14 +79,31 @@ async function until(what, seconds) {
         adb("shell", "svc data disable");
         check("knows that the network is gone", await until(() => page.evaluate(() => !navigator.onLine), 30));
         await go("register");
-        const field = name => page.locator("label", { hasText: name }).first();
+        const field = name => page.locator("label.field-field", { has: page.locator(".field-field-label", { hasText: new RegExp(`^${name} \\*$`) }) });
         await field("Full name").locator("input").fill("Nobong Offline");
-        await field("Sex *").locator("select").selectOption("Female");
-        await field("Age *").locator("input").fill("37");
+        await field("Sex").locator("select").selectOption("Female");
+        // Typed like a person does, with Save pressed straight after the age.
+        await field("Age").locator("input").click();
+        await page.keyboard.type("37");
+        await page.evaluate(() => {
+            window.presses = [];
+            for (const kind of ["pointerdown", "pointerup", "click", "change", "submit"])
+                addEventListener(kind, e => presses.push(`${kind}:${e.target.tagName}.${e.target.className}`), true);
+        });
+        const save = page.locator('button[type="submit"]', { hasText: "Save offline" });
+        await save.click();
+        const find = async () => (await queue(page)).find(x => x.displayName === "Nobong Offline" || x.patient?.fullName === "Nobong Offline");
+        let saved = await until(find, 15);
         picture("register-offline");
-        await page.locator('button[type="submit"]', { hasText: "Save offline" }).click();
-        const saved = await until(async () => (await queue(page)).find(x => x.displayName === "Nobong Offline" || x.patient?.fullName === "Nobong Offline"), 20);
-        check("patient is saved without network", saved?.status === "pending", JSON.stringify(saved) + await page.evaluate(() => document.body.innerText.slice(0, 800)));
+        check("patient is saved without network, at the first press", saved?.status === "pending", JSON.stringify({
+            saved, age: await field("Age").locator("input").inputValue().catch(() => "gone"),
+            presses: await page.evaluate(() => presses), queue: await queue(page),
+            text: await page.evaluate(() => document.body.innerText) }));
+        if (!saved) {
+            await save.click();
+            saved = await until(find, 15);
+            console.log("       second press:", saved ? "saved" : "not saved either");
+        }
 
         adb("shell", "am", "force-stop", app);
         await wait(2000);
@@ -99,7 +116,7 @@ async function until(what, seconds) {
         // The app stays open behind another one, as when somebody presses Home.
         adb("shell", "svc wifi enable");
         adb("shell", "svc data enable");
-        const sent = await until(async () => (await queue(page)).every(x => x.status === "synced"), 150);
+        const sent = await until(async () => (all => all.length > 0 && all.every(x => x.status === "synced"))(await queue(page)), 150);
         check("sends by itself when the network is back", sent, JSON.stringify(await queue(page)));
         const text = JSON.stringify(await call("GET", "patients", null, admin));
         check("arrived once", text.split("Nobong Offline").length === 2, text.slice(0, 500));

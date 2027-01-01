@@ -38,6 +38,20 @@
         </div>
     </div>
 
+    @if (Auth.User?.BrandName == "Renaissance")
+    {
+        <div class="section-card p-4 mb-3">
+            <h2 class="h5 mb-1">MedReach app for Android tablets</h2>
+            <p class="text-muted mb-3">
+                Open this page on the tablet, download the app and open the file. Android asks once to allow it. Each tablet appears below after
+                its first sign-in and has to be authorized. Before you leave the browser version, let it send all its records.
+            </p>
+            <a class="btn btn-primary" href="https://github.com/gwinsedevscloud-rgb/Renaissance.ASP.NET/releases/download/android-latest/MedReach.apk">
+                <i class="bi bi-android2 me-1" aria-hidden="true"></i>Download for Android
+            </a>
+        </div>
+    }
+
     @if (!string.IsNullOrWhiteSpace(_message))
     {
         <div class="alert alert-success alert-dismissible fade show" role="alert">

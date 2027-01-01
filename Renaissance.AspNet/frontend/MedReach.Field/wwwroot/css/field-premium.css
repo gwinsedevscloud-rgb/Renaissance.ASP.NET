@@ -1444,6 +1444,11 @@ body:has(.field-login) #app {
   font-size: var(--fs-md);
 }
 
+.field-login-field .field-login-help {
+  color: var(--field-muted);
+  font-size: var(--fs-sm);
+}
+
 .field-login-footnote .field-login-help {
   margin-top: 0.3rem;
   font-size: var(--fs-xs);

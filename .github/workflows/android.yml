@@ -77,3 +77,31 @@ jobs:
           name: android-test
           path: pictures
           retention-days: 7
+      - name: Sign the app for the tablets
+        if: github.ref == 'refs/heads/main'
+        env:
+          KEY: ${{ secrets.MEDREACH_ANDROID_KEY }}
+          MEDREACH_KEYSTORE_PASSWORD: ${{ secrets.MEDREACH_ANDROID_KEY_PASSWORD }}
+          MEDREACH_KEYSTORE: ${{ runner.temp }}/medreach.keystore
+        run: |
+          if [ -z "$KEY" ]; then echo "The signing key is missing."; exit 1; fi
+          printf '%s' "$KEY" | base64 -d > "$MEDREACH_KEYSTORE"
+          bash Renaissance.AspNet/android/build.sh Release
+          mkdir -p release
+          cp Renaissance.AspNet/android/app/build/outputs/apk/release/app-release.apk release/MedReach.apk
+          echo "$APP_BUILD" > release/version.txt
+          "$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner" verify --print-certs release/MedReach.apk
+          rm "$MEDREACH_KEYSTORE"
+      - name: Offer it for download
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-latest
+          name: MedReach for Android (latest)
+          body: |
+            For Android tablets and phones with Android 8 or newer. Open **MedReach.apk** on the tablet to install it.
+            It contains no patient records or passwords. Each tablet has to be authorized by an administrator after its first sign-in.
+          files: |
+            release/MedReach.apk
+            release/version.txt
+          make_latest: false
