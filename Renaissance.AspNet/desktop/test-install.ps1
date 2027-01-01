@@ -131,9 +131,14 @@ Check "the tablet app has its icons" ($icons.Count -eq 3 -and -not ($icons | Whe
 Check "missing files are missing" ((Invoke-WebRequest "http://127.0.0.1:5121/nothing.js" -SkipHttpErrorCheck).StatusCode -eq 404)
 Check "tablets find the outreach" ((Call $laptop GET "api/lan/hello?code=him9").Body.hasOutreach -eq $true)
 
-$chrome = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
-$tab = Start-Process $chrome "--headless=new --disable-gpu --window-size=900,1100 --virtual-time-budget=60000 --screenshot=$Pictures\3-tablet.png http://127.0.0.1:5121/login" -PassThru
-$null = $tab.WaitForExit(90000)
+$browser = "$env:RUNNER_TEMP\browser"
+New-Item -ItemType Directory -Force $browser | Out-Null
+Copy-Item "$PSScriptRoot\test-tablet.js" $browser
+Push-Location $browser
+npm install --silent --no-audit --no-fund playwright-core@1 | Out-Null
+node test-tablet.js "http://127.0.0.1:5121/login" "$Pictures\3-tablet.png"
+Check "tablet login opens in a browser, with medreach filled in" ($LASTEXITCODE -eq 0)
+Pop-Location
 Start-Sleep 16
 Picture "2-connected"
 
