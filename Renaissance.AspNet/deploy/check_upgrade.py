@@ -85,6 +85,8 @@ sql(copy("tenant", f"Id='{MED}'", "Id='bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', Co
     + copy("patient", f"Archived=0 AND TenantId='{MED}'", "Id=NEWID(), ClientNumber='HIMX-0001', CreatedBy='nurse', CareProgramId='dddddddd-dddd-dddd-dddd-dddddddddddd'")
     + copy("app_user", "UserName='nurse'", "Id='eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee', UserName='meo', RoleId='a1000000-0000-0000-0000-000000000004'")
     + "INSERT INTO user_module_access (UserId, Module) VALUES ('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee','Administration'),('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee','Stakeholders');")
+# The example patients are dated from today. Old ones are those from before 30 December 2026, so the date must not move.
+sql("UPDATE patient SET CreatedDate='2026-12-01'; UPDATE secondary_outreach_registration SET CreatedDate='2026-12-01'")
 old = int(sql(f"SELECT COUNT(*) FROM patient WHERE TenantId='{MED}' AND Archived=0"))
 total = int(sql("SELECT COUNT(*) FROM patient"))
 print("Old MedReach patients:", old)
