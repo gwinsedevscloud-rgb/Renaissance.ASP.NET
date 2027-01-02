@@ -5,7 +5,7 @@
 @inject NotificationService Notifications
 @inject NavigationManager Nav
 
-<PageTitle>Laptop server - MedReach Field</PageTitle>
+<PageTitle>Server - MedReach Field</PageTitle>
 
 <div class="field-login">
     <LoginBackdrop />
@@ -29,22 +29,22 @@
                 <li>
                     <span class="field-login-point-icon" aria-hidden="true"><i class="bi bi-laptop"></i></span>
                     <span>
-                        <strong>Find the IP on the laptop</strong>
-                        <small>Web → Administration → LAN access → Laptop IP addresses.</small>
+                        <strong>Find the address on the computer</strong>
+                        <small>Administration → LAN access shows the numbers, like 192.168.1.20.</small>
                     </span>
                 </li>
                 <li>
                     <span class="field-login-point-icon" aria-hidden="true"><i class="bi bi-tablet"></i></span>
                     <span>
-                        <strong>Same Wi‑Fi as the laptop</strong>
-                        <small>Tablets must join the hotspot or clinic network.</small>
+                        <strong>Same Wi‑Fi as the computer</strong>
+                        <small>The tablet must join the outreach Wi-Fi first.</small>
                     </span>
                 </li>
                 <li>
                     <span class="field-login-point-icon" aria-hidden="true"><i class="bi bi-bookmark-check"></i></span>
                     <span>
                         <strong>Saved on this tablet</strong>
-                        <small>Change it later from Device if the laptop IP changes.</small>
+                        <small>Change it here if the computer’s address changes.</small>
                     </span>
                 </li>
             </ul>
@@ -53,8 +53,8 @@
         <section class="field-login-panel" aria-labelledby="server-heading">
             <header class="field-login-panel-head">
                 <div class="field-login-head-text">
-                    <h2 id="server-heading">Laptop address</h2>
-                    <p>API port defaults to 5280 when you enter only the IP.</p>
+                    <h2 id="server-heading">Choose the server</h2>
+                    <p>@(Server.KnowsOnline ? "Use the online website, or type the address of an outreach computer." : "Type the address of the outreach computer.")</p>
                 </div>
             </header>
 
@@ -67,19 +67,31 @@
                 <div class="field-login-alert is-success" role="status">@_success</div>
             }
 
+            @if (Server.KnowsOnline)
+            {
+                <div class="field-login-form mb-4">
+                    <button class="field-btn field-btn-primary field-login-submit" type="button" id="useOnline" disabled="@_busy" @onclick="UseOnlineAsync">
+                        <i class="bi bi-globe" aria-hidden="true"></i>
+                        Use the online website
+                    </button>
+                    <p class="field-login-help mb-0">This tablet needs internet. You do not type any address.</p>
+                </div>
+            }
+
             <EditForm Model="_model" OnValidSubmit="SaveAsync" class="field-login-form">
                 <div class="field-login-field">
-                    <label for="host">Laptop IP or URL</label>
+                    <label for="host">Outreach computer’s address</label>
                     <div class="field-login-input">
                         <i class="bi bi-hdd-network" aria-hidden="true"></i>
                         <InputText id="host"
                                    @bind-Value="_model.Host"
                                    autocomplete="off"
-                                   inputmode="decimal"
+                                   inputmode="url"
+                                   autocapitalize="none"
                                    placeholder="192.168.1.20" />
                     </div>
                     <p class="field-login-help mb-0 mt-2">
-                        Examples: <code>192.168.1.20</code> or <code>http://192.168.1.20:5280</code>
+                        Only for an outreach computer on this Wi-Fi.
                     </p>
                 </div>
 
@@ -91,7 +103,7 @@
                     </button>
                 }
 
-                <button class="field-btn field-btn-primary field-login-submit" type="submit" disabled="@_busy">
+                <button class="field-btn @(Server.KnowsOnline ? "field-btn-ghost" : "field-btn-primary") field-login-submit" type="submit" disabled="@_busy">
                     @if (_busy)
                     {
                         <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
@@ -100,7 +112,7 @@
                     {
                         <i class="bi bi-check2-circle" aria-hidden="true"></i>
                     }
-                    Save &amp; test connection
+                    Connect to this computer
                 </button>
             </EditForm>
 
@@ -108,7 +120,7 @@
                 <p>
                     <i class="bi bi-info-circle" aria-hidden="true"></i>
                     @(Server.IsConfigured
-                        ? $"Currently using {Server.DisplayHost}"
+                        ? Server.IsLocal ? $"Now using the outreach computer at {Server.DisplayHost}" : "Now using the online website"
                         : "Not saved yet.")
                 </p>
                 <p class="field-login-help"><a href="login">Back to sign in</a></p>
@@ -128,7 +140,7 @@
     {
         await Server.InitializeAsync();
         _model.Host = Server.IsConfigured
-            ? Server.DisplayHost
+            ? Server.IsLocal ? Server.DisplayHost : string.Empty
             : (string.IsNullOrWhiteSpace(Server.SuggestedHost) ? string.Empty : Server.SuggestedHost);
         _suggestedDisplay = Server.SuggestedHost;
     }
@@ -139,31 +151,28 @@
         await SaveAsync();
     }
 
-    private async Task SaveAsync()
+    private Task SaveAsync() => ConnectAsync(() => Server.UseAddressAsync(_model.Host));
+
+    private Task UseOnlineAsync() => ConnectAsync(Server.UseOnlineAsync);
+
+    private async Task ConnectAsync(Func<Task<string?>> connect)
     {
         _busy = true;
         _error = null;
         _success = null;
         try
         {
-            await Server.SaveAsync(_model.Host);
-            var (ok, message) = await Server.TestConnectionAsync();
-            if (!ok)
+            _error = await connect();
+            if (_error is not null)
             {
-                _error = message;
-                Notifications.ToastError("Cannot reach laptop", message);
+                Notifications.ToastError("Not connected", _error);
                 return;
             }
 
-            _success = message;
-            Notifications.ToastSuccess("Laptop connected", message);
+            _success = Server.IsLocal ? $"Connected to the outreach computer at {Server.DisplayHost}." : "Connected to the online website.";
+            Notifications.ToastSuccess("Connected", _success);
             await Task.Delay(400);
             Nav.NavigateTo("login");
-        }
-        catch (Exception ex)
-        {
-            _error = ex.Message;
-            Notifications.ToastError("Invalid address", ex.Message);
         }
         finally
         {

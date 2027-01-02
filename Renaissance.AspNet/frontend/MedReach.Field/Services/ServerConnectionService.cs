@@ -70,7 +70,8 @@ public sealed class ServerConnectionService
     {
         try
         {
-            return TryNormalize(await _js.InvokeAsync<string?>("localStorage.getItem", StorageKey), out var saved) ? saved : null;
+            // Earlier versions could keep the website's own address here as if it were an outreach computer.
+            return TryNormalize(await _js.InvokeAsync<string?>("localStorage.getItem", StorageKey), out var saved) && !IsOnlineHost(saved) ? saved : null;
         }
         catch (JSException)
         {
@@ -250,46 +251,61 @@ public sealed class ServerConnectionService
         return match.Success ? match.Groups[1].Value : null;
     }
 
-    public async Task SaveAsync(string hostOrUrl)
+    /// <summary>Whether this build also knows the online website.</summary>
+    public bool KnowsOnline => _pinnedApiBase is not null;
+
+    /// <summary>Goes back to the online website. Returns null when it answers, else what to tell the person.</summary>
+    public async Task<string?> UseOnlineAsync()
     {
+        await _js.InvokeVoidAsync("localStorage.removeItem", StorageKey);
+        Apply(WithSlash(_pinnedApiBase!), configured: true);
+        await StayOnWifiAsync(false);
+        Changed?.Invoke();
+        return await AskOnlineAsync(null) is null
+            ? "The online website did not answer. Check that this tablet has internet, and try again."
+            : null;
+    }
+
+    /// <summary>
+    /// Uses a typed address, and keeps it only when MedReach answers there. The website's own address means the online
+    /// website. Returns null when it answers, else what to tell the person.
+    /// </summary>
+    public async Task<string?> UseAddressAsync(string hostOrUrl)
+    {
+        if (IsOnlineHost(hostOrUrl))
+        {
+            return await UseOnlineAsync();
+        }
+
         if (!TryNormalize(hostOrUrl, out var normalized))
         {
-            throw new InvalidOperationException(
-                "Enter the laptop IP or address, for example 192.168.1.20 or http://192.168.1.20:5280");
+            return "Enter the address of the outreach computer, for example 192.168.1.20";
+        }
+
+        await StayOnWifiAsync(true);
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        if (await HelloAsync(normalized, null, stop.Token) is null)
+        {
+            await StayOnWifiAsync(IsLocal);
+            return $"No outreach computer answered at {new Uri(normalized).Authority}. Check the address, that this tablet is on the computer's Wi-Fi, and that the computer is on.";
         }
 
         Apply(normalized, configured: true);
-        await StayOnWifiAsync(IsLocal);
         await _js.InvokeVoidAsync("localStorage.setItem", StorageKey, normalized);
         Changed?.Invoke();
+        return null;
     }
 
-    public async Task<(bool Ok, string Message)> TestConnectionAsync(CancellationToken ct = default)
+    private bool IsOnlineHost(string? typed)
     {
-        try
+        if (_pinnedApiBase is null || string.IsNullOrWhiteSpace(typed))
         {
-            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts.CancelAfter(TimeSpan.FromSeconds(8));
-            using var response = await _http.GetAsync("api/settings/public", cts.Token);
-            if (!response.IsSuccessStatusCode)
-            {
-                return (false, $"Server responded with HTTP {(int)response.StatusCode}. Check the IP and that LAN is running.");
-            }
+            return false;
+        }
 
-            var json = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: cts.Token);
-            var facility = json.TryGetProperty("facilityName", out var name) ? name.GetString() : null;
-            return string.IsNullOrWhiteSpace(facility)
-                ? (true, "Connected to MedReach API.")
-                : (true, $"Connected to {facility}.");
-        }
-        catch (OperationCanceledException)
-        {
-            return (false, "Timed out. Confirm the laptop IP, Wi‑Fi, and that start-lan is running.");
-        }
-        catch (Exception ex)
-        {
-            return (false, $"Cannot reach the laptop API: {ex.Message}");
-        }
+        var host = Regex.Replace(typed.Trim(), @"^\w+://", string.Empty).Split('/', ':', '?')[0];
+        var online = new Uri(_pinnedApiBase).Host;
+        return host.Equals(online, StringComparison.OrdinalIgnoreCase) || host.Equals($"www.{online}", StringComparison.OrdinalIgnoreCase);
     }
 
     public static bool TryNormalize(string? input, out string normalized)
