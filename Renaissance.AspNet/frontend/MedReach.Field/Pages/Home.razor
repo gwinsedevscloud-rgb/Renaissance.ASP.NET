@@ -86,7 +86,7 @@ else
             </div>
         }
 
-        @if (ListsWaiting)
+        @if (ListsWaiting && !Consults)
         {
             <MedReach.Field.Components.WaitingList ProgramId="Cache.Chosen?.Program.Id" />
         }
@@ -138,6 +138,11 @@ else
                 </div>
             </div>
         </section>
+
+        @if (ListsWaiting && Consults)
+        {
+            <MedReach.Field.Components.WaitingList ProgramId="Cache.Chosen?.Program.Id" />
+        }
 
         @if (!ListsWaiting)
         {
@@ -217,6 +222,9 @@ else
 
     /// <summary>MedReach shows who is waiting; its service points open from that list and the Clinical menu.</summary>
     private bool ListsWaiting => Cache.Cached?.ChoosesProgramme == true;
+
+    /// <summary>Clinicians see the outreach progress first and the patients under it.</summary>
+    private bool Consults => Auth.HasModule("Consultations");
 
     private int _pending;
     private int _pendingOutreach;

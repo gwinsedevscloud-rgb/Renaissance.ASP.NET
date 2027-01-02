@@ -3421,6 +3421,23 @@ body:has(.field-login) #app {
 @media (max-width: 575.98px) {
   .field-waiting-tabs { flex-wrap: nowrap; margin-inline: -1rem; padding: 0 1rem 0.3rem; overflow-x: auto; }
   .field-waiting-tabs button { flex: none; }
+  .field-waiting-tabs.is-folding { flex-wrap: wrap; overflow-x: visible; }
+}
+.field-waiting-tabs.is-folding:not(.is-open) .is-other[aria-pressed="false"] { display: none; }
+.field-waiting-tabs .field-waiting-fold { justify-content: center; width: 2.75rem; padding: 0; color: var(--field-green-dark); }
+.field-waiting-fold .bi { display: inline-block; transition: transform 0.2s ease; }
+.field-waiting-fold[aria-expanded="true"] .bi { transform: rotate(180deg); }
+@media (min-width: 700px) {
+  .field-waiting-fold.is-phone-only { display: none !important; }
+}
+@media (max-width: 699.98px) {
+  .field-waiting-tabs.is-folding:not(.is-open) .is-second[aria-pressed="false"] { display: none; }
+  .field-waiting-tabs.is-folding button:not(.field-waiting-fold) { gap: 0.35rem; padding: 0 0.7rem; }
+}
+@media (max-width: 429.98px) {
+  .field-waiting-tabs.is-folding { gap: 0.35rem; }
+  .field-waiting-tabs.is-folding button:not(.field-waiting-fold) { padding: 0 0.6rem; }
+  .field-waiting-tabs.is-folding button:not(.field-waiting-fold) .bi { display: none; }
 }
 @keyframes field-waiting-spin { to { transform: rotate(360deg); } }
 @keyframes field-waiting-in { from { opacity: 0; transform: translateY(8px); } }

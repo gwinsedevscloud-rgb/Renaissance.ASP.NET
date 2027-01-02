@@ -20,12 +20,20 @@
 
         @if (_stations.Count > 1)
         {
-            <div class="field-waiting-tabs" role="group" aria-label="Service point">
+            <div class="field-waiting-tabs @(Folds ? "is-folding" : null) @(_unfolded ? "is-open" : null)" role="group" aria-label="Service point">
                 <button type="button" aria-pressed="@Pressed(Shown is null)" @onclick="() => _module = null">All <b>@_rows.Count</b></button>
                 @foreach (var station in _stations)
                 {
-                    <button type="button" aria-pressed="@Pressed(Shown == station)" @key="station.Module" @onclick="() => _module = station.Module">
+                    <button type="button" class="@FoldClass(station.Module)" aria-pressed="@Pressed(Shown == station)" @key="station.Module" @onclick="() => _module = station.Module">
                         <i class="bi @station.Icon" aria-hidden="true"></i>@station.Label <b>@_rows.Count(r => r.Station.Module == station.Module)</b>
+                    </button>
+                }
+                @if (Folds)
+                {
+                    var label = _unfolded ? "Show fewer service points" : "Show the other service points";
+                    <button type="button" class="field-waiting-fold @(_stations.Any(s => FoldClass(s.Module) == "is-other") ? null : "is-phone-only")"
+                            aria-expanded="@Pressed(_unfolded)" aria-label="@label" title="@label" @onclick="() => _unfolded = !_unfolded">
+                        <i class="bi bi-chevron-down" aria-hidden="true"></i>
                     </button>
                 }
             </div>
@@ -86,6 +94,7 @@
     private FieldAppModule? _module;
     private Guid? _loadedFor;
     private bool _all;
+    private bool _unfolded;
     private bool _busy;
     private bool _failed;
 
@@ -93,6 +102,17 @@
     [Parameter] public Guid? ProgramId { get; set; }
 
     private WaitingStation? Shown => _stations.FirstOrDefault(s => s.Module == _module);
+
+    /// <summary>A clinician attends at every service point, so only the main ones show until the arrow is pressed.</summary>
+    private bool Folds => _stations.Count > 2 && _stations.Any(s => s.Module == FieldAppModule.Consultations);
+
+    /// <summary>Consultation always shows, triage and laboratory hide on a phone, and the others hide everywhere.</summary>
+    private static string? FoldClass(FieldAppModule module) => module switch
+    {
+        FieldAppModule.Consultations => null,
+        FieldAppModule.Triage or FieldAppModule.Laboratory => "is-second",
+        _ => "is-other"
+    };
 
     private List<WaitingRow> Rows => Shown is { } station ? _rows.Where(r => r.Station.Module == station.Module).ToList() : _rows;
 
