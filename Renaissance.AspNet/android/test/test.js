@@ -103,9 +103,21 @@ async function until(what, seconds) {
         // The same with a finger instead of a mouse.
         const touch = await page.context().newCDPSession(page);
         const tap = async what => {
-            await what.scrollIntoViewIfNeeded();
-            const box = await what.boundingBox();
-            await touch.send("Input.synthesizeTapGesture", { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2), duration: 80, gestureSourceType: "touch" });
+            // Like a person: wait for the keyboard to finish moving the page, and press what can be seen.
+            let spot, before = "";
+            const ready = await until(async () => {
+                spot = await what.evaluate(element => {
+                    element.scrollIntoView({ block: "center", behavior: "instant" });
+                    const box = element.getBoundingClientRect(), x = Math.round(box.x + box.width / 2), y = Math.round(box.y + box.height / 2);
+                    return { x, y, height: innerHeight, seen: element.contains(document.elementFromPoint(x, y)) };
+                });
+                await page.waitForTimeout(700);
+                const now = JSON.stringify(spot), still = now === before;
+                before = now;
+                return still && spot.seen;
+            }, 20);
+            check("can be pressed", ready, JSON.stringify(spot));
+            await touch.send("Input.synthesizeTapGesture", { x: spot.x, y: spot.y, duration: 80, gestureSourceType: "touch" });
         };
         await field("Full name").locator("input").fill("Ebiere Touch");
         await field("Sex").locator("select").selectOption("Male");
