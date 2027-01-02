@@ -3,7 +3,15 @@
 <network-security-config>
     <base-config cleartextTrafficPermitted="true" />
     <domain-config cleartextTrafficPermitted="false">
-        <domain includeSubdomains="true">ecews.org</domain>
         <domain includeSubdomains="true">github.com</domain>
+    </domain-config>
+    <!-- Older Android does not know SSL.com's certificates of 2022, which the website uses. Browsers bring their own list. -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">ecews.org</domain>
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/sslcom_rsa_2022" />
+            <certificates src="@raw/sslcom_ecc_2022" />
+        </trust-anchors>
     </domain-config>
 </network-security-config>
