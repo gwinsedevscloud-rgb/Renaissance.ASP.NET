@@ -298,7 +298,8 @@ public sealed class ServerConnectionService
 
     private bool IsOnlineHost(string? typed)
     {
-        if (_pinnedApiBase is null || string.IsNullOrWhiteSpace(typed))
+        // Only a name can mean the website; a number is always a computer on the Wi-Fi.
+        if (_pinnedApiBase is null || string.IsNullOrWhiteSpace(typed) || new Uri(_pinnedApiBase).HostNameType != UriHostNameType.Dns)
         {
             return false;
         }
