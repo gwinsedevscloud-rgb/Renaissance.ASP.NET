@@ -57,8 +57,25 @@ async function until(what, seconds) {
         console.log("       sees", JSON.stringify(await page.evaluate(() => medreachDevice.near("HIM9"))));
         await page.fill("#username", "amina@HIM9");
         await page.fill("#password", "River-stone-88");
-        await page.click(".field-login-submit");
-        const inside = await until(() => page.evaluate(() => !!localStorage.getItem("mr.field.token") && !document.querySelector("#org")), 90);
+        // The simulated tablet sometimes loses its Wi-Fi for a moment. Then the app says so, and the person presses again.
+        // Without such a loss it has to work at the first press.
+        const onWifi = () => /inet 10\./.test(adb("shell", "ip -4 addr show wlan0 || true"));
+        let calm = 0;
+        check("the tablet is on the Wi-Fi", await until(() => (calm = onWifi() ? calm + 1 : 0) >= 8, 60));
+        let inside = null;
+        for (let press = 1; press <= 3 && !inside; press++) {
+            let lost = false;
+            await page.click(".field-login-submit");
+            const answer = await until(async () => {
+                lost = !onWifi() || lost;
+                return page.evaluate(() => localStorage.getItem("mr.field.token") && !document.querySelector("#org") ? "inside"
+                    : document.body.innerText.includes("No server was found") && !document.querySelector(".field-login-submit")?.disabled ? "none" : null);
+            }, 90);
+            inside = answer === "inside";
+            console.log(`       press ${press}: ${answer}${lost ? ", the Wi-Fi was lost meanwhile" : ""}`);
+            if (!inside && !lost) break;
+            if (!inside) await until(onWifi, 60);
+        }
         check("finds the outreach computer and signs in", inside, await page.evaluate(() => document.body.innerText.slice(0, 600)));
         check("remembers the computer", /10\.0\.2\.2:5280/.test(await page.evaluate(() => localStorage.getItem("mr.field.apiBaseUrl"))));
         check("a new tablet waits for approval", await until(() => page.evaluate(() => document.body.innerText.includes("waiting for administrator approval")), 30));
@@ -158,8 +175,7 @@ async function until(what, seconds) {
         await page.waitForTimeout(3000);
         picture("triage");
         adb("shell", "input", "keyevent", "4");
-        await page.waitForTimeout(1500);
-        check("the back button goes back", await page.evaluate(() => !location.pathname.includes("triage")));
+        check("the back button goes back", await until(() => page.evaluate(() => !location.pathname.includes("triage")), 10), await page.evaluate(() => `${location.pathname} ${history.length}`));
 
         await go("device");
         check("shows its version", await until(() => page.evaluate(() => /MedReach app, version 1\.3\.\d+/.test(document.body.innerText)), 15));
