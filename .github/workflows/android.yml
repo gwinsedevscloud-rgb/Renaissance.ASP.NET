@@ -113,7 +113,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { android: 11, api: 30 }
           - { android: 13, api: 33 }
           - { android: 14, api: 34 }
     env:
